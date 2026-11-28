@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -33,7 +34,9 @@ import com.github.soundpod.utils.DisposableListener
 @Composable
 fun PlayerMediaItem(
     onGoToArtist: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     contentAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+    horizontalPadding: Dp = 18.dp,
 ) {
     val binder = LocalPlayerServiceBinder.current
     val player = binder?.player
@@ -41,8 +44,6 @@ fun PlayerMediaItem(
     var currentItem by remember(player) {
         mutableStateOf(player?.currentMediaItem, neverEqualPolicy())
     }
-
-    // Update when player changes
     player?.DisposableListener {
         object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -53,11 +54,10 @@ fun PlayerMediaItem(
 
     Column(
         horizontalAlignment = contentAlignment,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = horizontalPadding)
     ) {
-        // TITLE
         Text(
             text = currentItem?.mediaMetadata?.title?.toString() ?: stringResource(R.string.no_song_playing),
             color = MaterialTheme.colorScheme.onSurface,
@@ -70,7 +70,6 @@ fun PlayerMediaItem(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        //ARTIST
         val rawArtist = currentItem?.mediaMetadata?.artist?.toString().orEmpty()
         val primaryArtist = remember(rawArtist) {
             rawArtist

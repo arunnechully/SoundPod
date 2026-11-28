@@ -53,6 +53,7 @@ import com.github.soundpod.models.SearchQuery
 import com.github.soundpod.models.Song
 import com.github.soundpod.models.SongAlbumMap
 import com.github.soundpod.models.SongArtistMap
+import com.github.soundpod.models.SongLikeData
 import com.github.soundpod.models.SongPlaylistMap
 import com.github.soundpod.models.SongWithContentLength
 import com.github.soundpod.models.SortedSongPlaylistMap
@@ -248,6 +249,12 @@ interface Database {
 
     @Query("SELECT * FROM Lyrics WHERE songId = :songId")
     fun lyrics(songId: String): Flow<Lyrics?>
+
+    @Query("SELECT * FROM SongLikeData WHERE songId = :songId")
+    fun likeData(songId: String): Flow<SongLikeData?>
+
+    @Query("SELECT * FROM SongLikeData WHERE songId = :songId")
+    fun getLikeData(songId: String): SongLikeData?
 
     @Query("SELECT * FROM Artist WHERE followedAt IS NOT NULL ORDER BY followedAt DESC")
     fun followedArtists(): Flow<List<Artist>>
@@ -724,6 +731,9 @@ interface Database {
     fun upsert(lyrics: Lyrics)
 
     @Upsert
+    fun upsert(likeData: SongLikeData)
+
+    @Upsert
     fun upsert(album: Album, songAlbumMaps: List<SongAlbumMap>)
 
     @Upsert
@@ -754,10 +764,10 @@ interface Database {
         Song::class, SongPlaylistMap::class, Playlist::class, Artist::class,
         SongArtistMap::class, Album::class, SongAlbumMap::class, SearchQuery::class,
         QueuedMediaItem::class, Format::class, Event::class, Lyrics::class,
-        PrecachedSong::class, DownloadedSong::class
+        PrecachedSong::class, DownloadedSong::class, SongLikeData::class
     ],
     views = [SortedSongPlaylistMap::class],
-    version = 29,
+    version = 30,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -783,6 +793,7 @@ interface Database {
         AutoMigration(from = 26, to = 27),
         AutoMigration(from = 27, to = 28),
         AutoMigration(from = 28, to = 29),
+        AutoMigration(from = 29, to = 30),
     ],
 )
 @TypeConverters(Converters::class)

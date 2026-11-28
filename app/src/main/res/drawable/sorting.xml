@@ -4,7 +4,7 @@
             
         <clip-path android:pathData="M0,0h24v24h-24z"/>
             
-        <path android:fillColor="#00000000" android:pathData="M4,6H20M4,12H14M4,18H8" android:strokeColor="#292929" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.5"/>
+        <path android:fillColor="#00000000" android:pathData="M4,6H20M4,12H14M4,18H8" android:strokeColor="#000000" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.5"/>
           
     </group>
     

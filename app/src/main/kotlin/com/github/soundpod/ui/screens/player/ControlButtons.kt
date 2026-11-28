@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -695,6 +696,7 @@ fun PlayerTopControl(
     val binder = LocalPlayerServiceBinder.current
 
     val context = LocalContext.current
+    val resources = LocalResources.current
 
     val activityResultLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
@@ -796,7 +798,7 @@ fun PlayerTopControl(
                     try {
                         activityResultLauncher.launch(intent)
                     } catch (_: ActivityNotFoundException) {
-                        context.toast(context.getString(R.string.equalizer_not_found))
+                        context.toast(resources.getString(R.string.equalizer_not_found))
                     }
                 }
             }
@@ -870,7 +872,7 @@ fun PlayerTopControl(
                         if (!isFullyCached) {
                             currentMediaItem?.let { mediaItem ->
                                 binder.preCacheManager.cacheFull(mediaItem)
-                                context.toast(context.getString(R.string.downloading_offline))
+                                context.toast(resources.getString(R.string.downloading_offline))
                             }
                         }
                     },
@@ -960,7 +962,7 @@ fun PlayerSeekBar(
 }
 
 @Composable
-private fun PlayerSeekBarDefault(
+fun PlayerSeekBarDefault(
     mediaId: String,
     position: Long,
     duration: Long,
@@ -1005,7 +1007,7 @@ private fun PlayerSeekBarDefault(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = 14.dp)
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val maxWidthDp = maxWidth

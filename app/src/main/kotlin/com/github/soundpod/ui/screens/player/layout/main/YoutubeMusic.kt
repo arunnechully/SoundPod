@@ -6,7 +6,6 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,9 +18,13 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -34,36 +37,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.ContentMetadata
 import com.github.core.ui.LocalAppearance
+import com.github.innertube.Innertube
+import com.github.innertube.requests.likeData
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.db
-import com.github.soundpod.enums.ProgressBar
+import com.github.soundpod.models.SongLikeData
 import com.github.soundpod.query
 import com.github.soundpod.ui.screens.player.ActionChipItem
 import com.github.soundpod.ui.screens.player.PlayerMediaItem
-import com.github.soundpod.ui.screens.player.PlayerSeekBar
+import com.github.soundpod.ui.screens.player.PlayerSeekBarDefault
 import com.github.soundpod.ui.screens.player.PlayerTabs
 import com.github.soundpod.ui.screens.player.PlayerTopControl
 import com.github.soundpod.ui.styling.Dimensions
 import com.github.soundpod.utils.PlayerLayout
 import com.github.soundpod.utils.forceSeekToNext
 import com.github.soundpod.utils.forceSeekToPrevious
-import com.github.soundpod.utils.progressBarStyle
 import com.github.soundpod.utils.queueLoopEnabledKey
 import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.shuffleQueue
 import com.github.soundpod.utils.trackLoopEnabledKey
 import com.github.soundpod.viewmodels.PlayerViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 
-@OptIn(UnstableApi::class)
+private val LIKE_DATA_CACHE_TTL_MS = TimeUnit.DAYS.toMillis(3)
+
+@OptIn(UnstableApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun YoutubePlayer(
     layoutMode: PlayerLayout,
@@ -143,269 +153,316 @@ fun YoutubePlayer(
         }
     }
 
-    val progressBarStyleState = rememberPreference(progressBarStyle, ProgressBar.Default)
-    val currentProgressStyle = progressBarStyleState.value
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    bottom = WindowInsets.navigationBars.asPaddingValues()
-                        .calculateBottomPadding() + 48.dp
-                )
-        ) {
-            Spacer(modifier = Modifier.height(Dimensions.spacer))
-
-            PlayerTopControl(
-                onGoToAlbum = albumId?.let { id -> { handleGoToAlbum(id) } },
-                onGoToArtist = if (isSingleArtist && artistId != null) {
-                    { handleGoToArtist(artistId) }
-                } else null,
-                onTrackDetailsClick = onTrackDetailsClick,
-                onLyricsClick = onLyricsClick,
-                onSettingsClick = onSettingsClick,
-                onSleepTimerClick = onSleepTimerClick,
-                onBack = {
-                    if (showPlaylist) onTogglePlaylist(false) else onBack()
-                },
-                isPlaylistShowing = if (layoutMode == PlayerLayout.SamsungMusic) showPlaylist || showLyrics else showPlaylist,
-                isFullyCached = isFullyCached
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                bottom = WindowInsets.navigationBars.asPaddingValues()
+                    .calculateBottomPadding() + 48.dp
             )
+    ) {
+        Spacer(modifier = Modifier.height(Dimensions.spacer))
 
-            Box(Modifier.weight(1f)) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Spacer(modifier = Modifier.weight(1f))
+        PlayerTopControl(
+            onGoToAlbum = albumId?.let { id -> { handleGoToAlbum(id) } },
+            onGoToArtist = if (isSingleArtist && artistId != null) {
+                { handleGoToArtist(artistId) }
+            } else null,
+            onTrackDetailsClick = onTrackDetailsClick,
+            onLyricsClick = onLyricsClick,
+            onSettingsClick = onSettingsClick,
+            onSleepTimerClick = onSleepTimerClick,
+            onBack = {
+                if (showPlaylist) onTogglePlaylist(false) else onBack()
+            },
+            isPlaylistShowing = if (layoutMode == PlayerLayout.SamsungMusic) showPlaylist || showLyrics else showPlaylist,
+            isFullyCached = isFullyCached
+        )
 
-                    PlayerMediaItem(
-                        onGoToArtist = if (isSingleArtist && artistId != null) {
-                            { handleGoToArtist(artistId) }
-                        } else null,
-                        contentAlignment = Alignment.Start
-                    )
+        Box(Modifier.weight(1f)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Spacer(modifier = Modifier.weight(1f))
 
-                    Spacer(modifier = Modifier.height(Dimensions.spacer))
+                PlayerMediaItem(
+                    onGoToArtist = if (isSingleArtist && artistId != null) {
+                        { handleGoToArtist(artistId) }
+                    } else null,
+                    contentAlignment = Alignment.Start
+                )
 
-                    val mediaId = mediaItem?.mediaId
+                Spacer(modifier = Modifier.height(Dimensions.spacer))
 
-                    var likedAt by remember(mediaId) { mutableStateOf<Long?>(null) }
-                    var blacklistedAt by remember(mediaId) { mutableStateOf<Long?>(null) }
+                val mediaId = mediaItem?.mediaId
 
-                    LaunchedEffect(mediaId) {
-                        if (mediaId != null) {
-                            db.likedAt(mediaId).distinctUntilChanged().collect { likedAt = it }
-                        } else {
-                            likedAt = null
-                        }
+                var likedAt by remember(mediaId) { mutableStateOf<Long?>(null) }
+                var blacklistedAt by remember(mediaId) { mutableStateOf<Long?>(null) }
+                var likeData by remember(mediaId) { mutableStateOf<SongLikeData?>(null) }
+
+                LaunchedEffect(mediaId) {
+                    if (mediaId != null) {
+                        db.likedAt(mediaId).distinctUntilChanged().collect { likedAt = it }
+                    } else {
+                        likedAt = null
                     }
+                }
 
-                    LaunchedEffect(mediaId) {
-                        if (mediaId != null) {
-                            db.blacklistedAt(mediaId).distinctUntilChanged().collect { blacklistedAt = it }
-                        } else {
-                            blacklistedAt = null
-                        }
+                LaunchedEffect(mediaId) {
+                    if (mediaId != null) {
+                        db.blacklistedAt(mediaId).distinctUntilChanged()
+                            .collect { blacklistedAt = it }
+                    } else {
+                        blacklistedAt = null
                     }
+                }
 
-                    val isLiked = likedAt != null
-                    val isDisliked = blacklistedAt != null
+                LaunchedEffect(mediaId) {
+                    if (mediaId != null) {
+                        db.likeData(mediaId).distinctUntilChanged().collect { likeData = it }
+                    } else {
+                        likeData = null
+                    }
+                }
 
-                    PlayerTabs(
-                        isLiked = isLiked,
-                        isDisliked = isDisliked,
-                        onLikeClick = {
-                            val currentMediaItem = binder.player.currentMediaItem ?: return@PlayerTabs
-                            val id = currentMediaItem.mediaId
-                            query {
-                                val newLikedAt = if (likedAt == null) System.currentTimeMillis() else null
-                                if (db.like(id, newLikedAt) == 0) {
-                                    db.insert(currentMediaItem) { song ->
-                                        song.copy(likedAt = newLikedAt, blacklistedAt = null)
-                                    }
-                                }
-                            }
-                        },
-                        onDislikeClick = {
-                            val currentMediaItem = binder.player.currentMediaItem ?: return@PlayerTabs
-                            val id = currentMediaItem.mediaId
-                            val isCurrentlyBlacklisted = blacklistedAt != null
-                            query {
-                                val newBlacklistedAt = if (isCurrentlyBlacklisted) null else System.currentTimeMillis()
-                                if (db.blacklist(id, newBlacklistedAt) == 0) {
-                                    db.insert(currentMediaItem) { song ->
-                                        song.copy(blacklistedAt = newBlacklistedAt, likedAt = null)
-                                    }
-                                }
-                            }
-                            if (!isCurrentlyBlacklisted) {
-                                val player = binder.player
-                                val currentIndex = player.currentMediaItemIndex
-                                if (currentIndex >= 0) {
-                                    player.removeMediaItem(currentIndex)
-                                }
-                            }
-                        },
-                        likeIcon = R.drawable.like,
-                        likeFilledIcon = R.drawable.like_filled,
-                        dislikeIcon = R.drawable.dislike,
-                        dislikeFilledIcon = R.drawable.dislike_filled,
-                        pillBackgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                        contentColor = colorPalette.text,
-                        extraActions = listOf(
-                            ActionChipItem(
-                                id = "Playlist",
-                                icon = R.drawable.save_playlist,
-                                label = "Save",
-                                onClick = { onAddToPlaylist() }
-                            ),
-                            ActionChipItem(
-                                id = "share",
-                                icon = R.drawable.share,
-                                label = "Share",
-                                onClick = {
-                                    val sendIntent = Intent().apply {
-                                        action = Intent.ACTION_SEND
-                                        type = "text/plain"
-                                        putExtra(
-                                            Intent.EXTRA_TEXT,
-                                            "https://music.youtube.com/watch?v=${mediaItem?.mediaId}"
+                LaunchedEffect(mediaId) {
+                    if (!mediaId.isNullOrBlank() &&
+                        !mediaId.startsWith("http") &&
+                        !mediaId.startsWith("content://") &&
+                        !mediaId.startsWith("file://")
+                    ) {
+                        withContext(Dispatchers.IO) {
+                            val cached = db.getLikeData(mediaId)
+                            val isExpired = cached == null ||
+                                (System.currentTimeMillis() - cached.updatedAt) >= LIKE_DATA_CACHE_TTL_MS
+                            if (isExpired) {
+                                val result = Innertube.likeData(mediaId)
+                                if (result != null && result.isSuccess) {
+                                    val fetched = result.getOrNull()
+                                    db.upsert(
+                                        SongLikeData(
+                                            songId = mediaId,
+                                            likeCountIfIndifferent = fetched?.likeCountIfIndifferent,
+                                            likeCountIfLiked = fetched?.likeCountIfLiked,
+                                            likeCountIfDisliked = fetched?.likeCountIfDisliked,
+                                            expandedLikeCountIfIndifferent = fetched?.expandedLikeCountIfIndifferent,
+                                            expandedLikeCountIfLiked = fetched?.expandedLikeCountIfLiked,
+                                            expandedLikeCountIfDisliked = fetched?.expandedLikeCountIfDisliked,
+                                            likeCountNumber = fetched?.likeCountNumber,
+                                            likeCountIfLikedNumber = fetched?.likeCountIfLikedNumber,
+                                            likeCountIfDislikedNumber = fetched?.likeCountIfDislikedNumber,
+                                            updatedAt = System.currentTimeMillis()
                                         )
-                                    }
-
-                                    context.startActivity(Intent.createChooser(sendIntent, null))
+                                    )
                                 }
-                            ),
-                            ActionChipItem(
-                                id = "download",
-                                icon = R.drawable.download,
-                                label = "Download",
-                                onClick = { /* share track */ }
-                            ),
-                            ActionChipItem(
-                                id = "lyrics",
-                                icon = R.drawable.quote,
-                                label = "Lyrics",
-                                onClick = { onLyricsClick() }
-                            )
+                            }
+                        }
+                    }
+                }
+
+                val isLiked = likedAt != null
+                val isDisliked = blacklistedAt != null
+                val likeCount = when {
+                    isLiked -> likeData?.likeCountIfLiked ?: likeData?.likeCountIfIndifferent
+                    isDisliked -> likeData?.likeCountIfDisliked ?: likeData?.likeCountIfIndifferent
+                    else -> likeData?.likeCountIfIndifferent
+                }
+
+                PlayerTabs(
+                    isLiked = isLiked,
+                    isDisliked = isDisliked,
+                    onLikeClick = {
+                        val currentMediaItem =
+                            binder.player.currentMediaItem ?: return@PlayerTabs
+                        val id = currentMediaItem.mediaId
+                        query {
+                            val newLikedAt =
+                                if (likedAt == null) System.currentTimeMillis() else null
+                            if (db.like(id, newLikedAt) == 0) {
+                                db.insert(currentMediaItem) { song ->
+                                    song.copy(likedAt = newLikedAt, blacklistedAt = null)
+                                }
+                            }
+                        }
+                    },
+                    onDislikeClick = {
+                        val currentMediaItem =
+                            binder.player.currentMediaItem ?: return@PlayerTabs
+                        val id = currentMediaItem.mediaId
+                        val isCurrentlyBlacklisted = blacklistedAt != null
+                        query {
+                            val newBlacklistedAt =
+                                if (isCurrentlyBlacklisted) null else System.currentTimeMillis()
+                            if (db.blacklist(id, newBlacklistedAt) == 0) {
+                                db.insert(currentMediaItem) { song ->
+                                    song.copy(blacklistedAt = newBlacklistedAt, likedAt = null)
+                                }
+                            }
+                        }
+                        if (!isCurrentlyBlacklisted) {
+                            val player = binder.player
+                            val currentIndex = player.currentMediaItemIndex
+                            if (currentIndex >= 0) {
+                                player.removeMediaItem(currentIndex)
+                            }
+                        }
+                    },
+                    likeIcon = R.drawable.like,
+                    likeFilledIcon = R.drawable.like_filled,
+                    likeCount = likeCount,
+                    dislikeIcon = R.drawable.dislike,
+                    dislikeFilledIcon = R.drawable.dislike_filled,
+                    pillBackgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                    contentColor = colorPalette.text,
+                    extraActions = listOf(
+                        ActionChipItem(
+                            id = stringResource(id = R.string.save),
+                            icon = R.drawable.save_playlist,
+                            label = stringResource(id = R.string.save),
+                            onClick = { onAddToPlaylist() }
+                        ),
+                        ActionChipItem(
+                            id = stringResource(id = R.string.share),
+                            icon = R.drawable.share,
+                            label = stringResource(id = R.string.share),
+                            onClick = {
+                                val sendIntent = Intent().apply {
+                                    action = Intent.ACTION_SEND
+                                    type = "text/plain"
+                                    putExtra(
+                                        Intent.EXTRA_TEXT,
+                                        "https://music.youtube.com/watch?v=${mediaItem?.mediaId}"
+                                    )
+                                }
+
+                                context.startActivity(Intent.createChooser(sendIntent, null))
+                            }
+                        ),
+                        ActionChipItem(
+                            id = stringResource(id = R.string.download),
+                            icon = R.drawable.download,
+                            label = stringResource(id = R.string.download),
+                            onClick = { /* Download track */ }
+                        ),
+                        ActionChipItem(
+                            id = stringResource(id = R.string.lyrics),
+                            icon = R.drawable.quote,
+                            label = stringResource(id = R.string.lyrics),
+                            onClick = { onLyricsClick() }
                         )
                     )
-                }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(Dimensions.spacer))
+
+        PlayerSeekBarDefault(
+            mediaId = mediaItem?.mediaId ?: "",
+            position =currentPositionMs,
+            duration = durationMs,
+            onDraggingStateChange = { isDraggingSeekBar = it }
+        )
+
+        Spacer(modifier = Modifier.height(Dimensions.spacer))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+        ) {
+            // Shuffle
+            IconButton(
+                onClick = {
+                    player.shuffleModeEnabled = !player.shuffleModeEnabled
+                    player.shuffleQueue()
+                },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.shuffle),
+                    contentDescription = stringResource(id = R.string.shuffle),
+                    tint = colorPalette.iconColor,
+                    modifier = Modifier.size(34.dp)
+                )
             }
 
-            Spacer(modifier = Modifier.height(Dimensions.spacer))
-
-            PlayerSeekBar(
-                mediaId = mediaItem?.mediaId ?: "",
-                position = currentPositionMs,
-                duration = durationMs,
-                progressBarStyle = currentProgressStyle,
-                isPlaying = shouldBePlaying,
-                onDraggingStateChange = { isDraggingSeekBar = it }
-            )
-
-            Spacer(modifier = Modifier.height(Dimensions.spacer))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
+            // Previous
+            IconButton(
+                onClick = { player.forceSeekToPrevious() },
+                modifier = Modifier.size(48.dp)
             ) {
-                // Shuffle
-                IconButton(
-                    onClick = {
-                        player.shuffleModeEnabled = !player.shuffleModeEnabled
-                        player.shuffleQueue()
-                    },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.shuffle),
-                        contentDescription = "Shuffle",
-                        tint = colorPalette.iconColor,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
+                Icon(
+                    painter = painterResource(id = R.drawable.play_skip_back),
+                    contentDescription = stringResource(id = R.string.play_back),
+                    tint = colorPalette.iconColor,
+                    modifier = Modifier.size(44.dp)
+                )
+            }
 
-                // Previous
-                IconButton(
-                    onClick = { player.forceSeekToPrevious() },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.play_skip_back),
-                        contentDescription = "Previous",
-                        tint = colorPalette.iconColor,
-                        modifier = Modifier.size(44.dp)
-                    )
-                }
+            IconButton(
+                onClick = { playerViewModel.togglePlayPause() },
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(colorPalette.iconColor)
+            ) {
+                Icon(
+                    painter = painterResource(id = if (shouldBePlaying) R.drawable.pause else R.drawable.play),
+                    contentDescription = null,
+                    tint = colorPalette.background4.copy(alpha = 1f),
+                    modifier = Modifier.size(44.dp)
+                )
+            }
 
-                IconButton(
-                    onClick = { playerViewModel.togglePlayPause() },
+            // Next
+            IconButton(
+                onClick = { player.forceSeekToNext() },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.play_skip_forward),
+                    contentDescription = stringResource(id = R.string.play_next),
+                    tint = colorPalette.iconColor,
+                    modifier = Modifier.size(44.dp)
+                )
+            }
+
+            // Repeat
+            IconButton(
+                onClick = {
+                    if (trackLoopEnabled) {
+                        trackLoopEnabled = false
+                    } else if (queueLoopEnabled) {
+                        queueLoopEnabled = false
+                        trackLoopEnabled = true
+                    } else {
+                        queueLoopEnabled = true
+                    }
+                },
+                modifier = Modifier.size(48.dp)
+            ) {
+                val repeatMode = when {
+                    trackLoopEnabled -> Player.REPEAT_MODE_ONE
+                    queueLoopEnabled -> Player.REPEAT_MODE_ALL
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                val icon = when (repeatMode) {
+                    Player.REPEAT_MODE_ONE -> painterResource(R.drawable.repeat_one)
+                    Player.REPEAT_MODE_ALL -> painterResource(R.drawable.repeat)
+                    else -> painterResource(R.drawable.repeat_off)
+                }
+                Icon(
+                    painter = icon,
+                    tint = colorPalette.iconColor,
+                    contentDescription = null,
                     modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(colorPalette.iconColor)
-                ) {
-                    Icon(
-                        painter = painterResource(id = if (shouldBePlaying) R.drawable.pause else R.drawable.play),
-                        contentDescription = null,
-                        tint = colorPalette.background4.copy(alpha = 1f),
-                        modifier = Modifier.size(44.dp)
-                    )
-                }
-
-                // Next
-                IconButton(
-                    onClick = { player.forceSeekToNext() },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.play_skip_forward),
-                        contentDescription = "Next",
-                        tint = colorPalette.iconColor,
-                        modifier = Modifier.size(44.dp)
-                    )
-                }
-
-                // Repeat
-                IconButton(
-                    onClick = {
-                        if (trackLoopEnabled) {
-                            trackLoopEnabled = false
-                        } else if (queueLoopEnabled) {
-                            queueLoopEnabled = false
-                            trackLoopEnabled = true
-                        } else {
-                            queueLoopEnabled = true
-                        }
-                    },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    val repeatMode = when {
-                        trackLoopEnabled -> Player.REPEAT_MODE_ONE
-                        queueLoopEnabled -> Player.REPEAT_MODE_ALL
-                        else -> Player.REPEAT_MODE_OFF
-                    }
-                    val icon = when (repeatMode) {
-                        Player.REPEAT_MODE_ONE -> painterResource(R.drawable.repeat_one)
-                        Player.REPEAT_MODE_ALL -> painterResource(R.drawable.repeat)
-                        else -> painterResource(R.drawable.repeat_off)
-                    }
-                    Icon(
-                        painter = icon,
-                        tint = colorPalette.iconColor,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(34.dp)
-                    )
-                }
+                        .size(34.dp)
+                )
             }
         }
     }
