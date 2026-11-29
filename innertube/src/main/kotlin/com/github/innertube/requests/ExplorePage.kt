@@ -12,7 +12,6 @@ import com.github.innertube.utils.findSectionByTitle
 import com.github.innertube.utils.from
 import com.github.innertube.utils.runCatchingNonCancellable
 import kotlinx.coroutines.CancellationException
-import java.util.Locale
 
 suspend fun Innertube.charts(): Result<List<Innertube.SongItem>?>? = runCatchingNonCancellable {
     if (!hasRequiredTokens) {
@@ -27,7 +26,7 @@ suspend fun Innertube.charts(): Result<List<Innertube.SongItem>?>? = runCatching
                         browseId = browseId,
                         context = YouTubeClient.WEB_REMIX.toContext(
                             hl = "en",
-                            gl = Locale.getDefault().country.ifBlank { "US" },
+                            gl = Innertube.resolvedRegionCode(),
                         )
                     )
                 )
@@ -73,7 +72,7 @@ suspend fun Innertube.newReleases(): Result<List<Innertube.AlbumItem>?>? = runCa
                 browseId = "FEmusic_new_releases",
                 context = YouTubeClient.WEB_REMIX.toContext(
                     hl = "en",
-                    gl = Locale.getDefault().country.ifBlank { "US" },
+                    gl = Innertube.resolvedRegionCode(),
                 )
             )
         )

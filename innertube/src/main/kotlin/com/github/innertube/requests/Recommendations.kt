@@ -11,7 +11,6 @@ import com.github.innertube.models.bodies.BrowseBody
 import com.github.innertube.utils.findSectionByTitle
 import com.github.innertube.utils.from
 import com.github.innertube.utils.runCatchingNonCancellable
-import java.util.Locale
 
 suspend fun Innertube.recommendations(): Result<List<Innertube.SongItem>?>? = runCatchingNonCancellable {
     if (!hasRequiredTokens) {
@@ -23,8 +22,8 @@ suspend fun Innertube.recommendations(): Result<List<Innertube.SongItem>?>? = ru
             BrowseBody(
                 browseId = "FEmusic_home",
                 context = YouTubeClient.WEB_REMIX.toContext(
-                    hl = Locale.getDefault().language.ifBlank { "en" },
-                    gl = Locale.getDefault().country.ifBlank { "US" },
+                    hl = "en",
+                    gl = Innertube.resolvedRegionCode(),
                     visitorData = visitorData
                 )
             )

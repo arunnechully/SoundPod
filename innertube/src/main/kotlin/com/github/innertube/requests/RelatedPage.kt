@@ -14,7 +14,6 @@ import com.github.innertube.utils.findSectionByStrapline
 import com.github.innertube.utils.findSectionByTitle
 import com.github.innertube.utils.from
 import com.github.innertube.utils.runCatchingNonCancellable
-import java.util.Locale
 
 suspend fun Innertube.relatedPage(videoId: String) = runCatchingNonCancellable {
     if (!hasRequiredTokens) {
@@ -48,7 +47,7 @@ suspend fun Innertube.relatedPage(videoId: String) = runCatchingNonCancellable {
                 browseId = browseId,
                 context = YouTubeClient.WEB_REMIX.toContext(
                     hl = "en",
-                    gl = Locale.getDefault().country.ifBlank { "US" },
+                    gl = Innertube.resolvedRegionCode(),
                 )
             )
         )

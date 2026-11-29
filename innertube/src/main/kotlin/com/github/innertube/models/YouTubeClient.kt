@@ -1,5 +1,6 @@
 package com.github.innertube.models
 
+import com.github.innertube.Innertube
 import java.util.Locale
 
 @Suppress("SpellCheckingInspection")
@@ -76,9 +77,11 @@ enum class YouTubeClient(
                 else -> "DESKTOP"
             },
             userAgent = userAgent,
-            gl = gl ?: if (localized) Locale.getDefault().country.takeIf { it.length == 2 } ?: "US" else "US",
-            hl = hl ?: if (localized) Locale.getDefault().language.ifBlank { "en" } else "en",
-            visitorData = visitorData ?: ""
+            gl = gl?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.length == 2 && it.all(Char::isLetter) }
+                ?: Innertube.resolvedRegionCode(),
+            hl = hl?.trim()?.takeIf { it.isNotBlank() }
+                ?: if (localized) Innertube.resolvedLanguageCode() else "en",
+            visitorData = visitorData ?: Innertube.visitorData
         )
     )
 }

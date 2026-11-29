@@ -12,6 +12,7 @@ import org.json.JSONObject
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
@@ -65,6 +66,8 @@ data class SoundcoreLaunchData(
 @Suppress("unused")
 object Soundcore {
     private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
@@ -72,19 +75,48 @@ object Soundcore {
     private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14; SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36"
 
     var cookieProvider: (() -> String?)? = null
+    var regionCode: String? = null
 
-    private fun buildRequest(url: String): Request {
+    fun resolvedRegionCode(): String {
+        val override = regionCode?.trim()?.lowercase(Locale.ROOT)
+        if (override != null && override.length == 2 && override.all(Char::isLetter)) {
+            return override
+        }
+        return Innertube.resolvedRegionCode().lowercase(Locale.ROOT)
+    }
+
+    private inline fun <T> withRegionFallback(
+        isEmpty: (T) -> Boolean,
+        block: (cc: String, includeCookies: Boolean) -> T,
+    ): T {
+        val primaryCc = resolvedRegionCode()
+        val primary = block(primaryCc, true)
+        if (primaryCc != "in" && isEmpty(primary)) {
+            val fallback = block("in", false)
+            if (!isEmpty(fallback)) return fallback
+        }
+        return primary
+    }
+
+    private fun buildRequest(
+        url: String,
+        cc: String = resolvedRegionCode(),
+        includeCookies: Boolean = true,
+    ): Request {
+        val upperCc = cc.uppercase(Locale.ROOT)
         val builder = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
             .header("Referer", "https://www.jiosaavn.com/")
             .header("Accept", "application/json, text/plain, */*")
-            .header("Accept-Language", "en-US,en;q=0.9")
+            .header("Accept-Language", "en-$upperCc,en;q=0.9")
 
-        runCatching {
-            val cookies = cookieProvider?.invoke()
-            if (!cookies.isNullOrBlank()) {
-                builder.header("Cookie", cookies)
+        if (includeCookies) {
+            runCatching {
+                val cookies = cookieProvider?.invoke()
+                if (!cookies.isNullOrBlank()) {
+                    builder.header("Cookie", cookies)
+                }
             }
         }
 
@@ -266,10 +298,10 @@ object Soundcore {
         val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
 
         val encUrl = (moreInfo?.optNonBlankString("encrypted_media_url") ?: obj.optNonBlankString("encrypted_media_url"))
-        var streamUrl: String? = encUrl?.let { decryptUrl(it) }
+        var streamUrl: String? = encUrl?.let { decryptUrl(it) }?.takeIf { it.isNotBlank() }
         if (streamUrl.isNullOrBlank()) {
             val mediaUrl = (moreInfo?.optNonBlankString("media_url") ?: obj.optNonBlankString("media_url"))
-            streamUrl = mediaUrl?.replace("http://", "https://")
+            streamUrl = mediaUrl?.replace("http://", "https://")?.takeIf { it.isNotBlank() }
         }
 
         val albumTitle = unescapeHtml(moreInfo?.optNonBlankString("album") ?: obj.optNonBlankString("album"))
@@ -289,38 +321,40 @@ object Soundcore {
         if (query.isBlank()) return emptyList()
         return try {
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
-            val url = "https://www.jiosaavn.com/api.php?__call=search.getMoreResults&q=$encodedQuery&cat=songs&n=20&p=1&_format=json&_marker=0&api_version=4"
-            val request = buildRequest(url)
-            val list = mutableListOf<SoundcoreSong>()
+            withRegionFallback(isEmpty = { it.isEmpty() || it.all { s -> s.streamUrl.isNullOrBlank() } }) { cc, includeCookies ->
+                val url = "https://www.jiosaavn.com/api.php?__call=search.getMoreResults&q=$encodedQuery&cat=songs&n=20&p=1&cc=$cc&_format=json&_marker=0&api_version=4"
+                val request = buildRequest(url, cc = cc, includeCookies = includeCookies)
+                val list = mutableListOf<SoundcoreSong>()
 
-            client.newCall(request).execute().use { response ->
-                val body = response.body.string()
-                val json = runCatching { JSONObject(body) }.getOrNull()
-                val resultsArray = json?.optJSONArray("results")
-                    ?: json?.optJSONArray("songs")
-                    ?: runCatching { JSONArray(body) }.getOrNull()
-                    ?: JSONArray()
-
-                for (i in 0 until resultsArray.length()) {
-                    val obj = resultsArray.optJSONObject(i) ?: continue
-                    parseSongObject(obj)?.let { list.add(it) }
-                }
-            }
-
-            if (list.isEmpty()) {
-                val fallbackUrl = "https://www.jiosaavn.com/api.php?__call=search.getResults&q=$encodedQuery&_format=json&_marker=0&api_version=4"
-                client.newCall(buildRequest(fallbackUrl)).execute().use { response ->
+                client.newCall(request).execute().use { response ->
                     val body = response.body.string()
                     val json = runCatching { JSONObject(body) }.getOrNull()
-                    val results = json?.optJSONArray("results") ?: JSONArray()
-                    for (i in 0 until results.length()) {
-                        val obj = results.optJSONObject(i) ?: continue
+                    val resultsArray = json?.optJSONArray("results")
+                        ?: json?.optJSONArray("songs")
+                        ?: runCatching { JSONArray(body) }.getOrNull()
+                        ?: JSONArray()
+
+                    for (i in 0 until resultsArray.length()) {
+                        val obj = resultsArray.optJSONObject(i) ?: continue
                         parseSongObject(obj)?.let { list.add(it) }
                     }
                 }
-            }
 
-            list
+                if (list.isEmpty()) {
+                    val fallbackUrl = "https://www.jiosaavn.com/api.php?__call=search.getResults&q=$encodedQuery&cc=$cc&_format=json&_marker=0&api_version=4"
+                    client.newCall(buildRequest(fallbackUrl, cc = cc, includeCookies = includeCookies)).execute().use { response ->
+                        val body = response.body.string()
+                        val json = runCatching { JSONObject(body) }.getOrNull()
+                        val results = json?.optJSONArray("results") ?: JSONArray()
+                        for (i in 0 until results.length()) {
+                            val obj = results.optJSONObject(i) ?: continue
+                            parseSongObject(obj)?.let { list.add(it) }
+                        }
+                    }
+                }
+
+                list
+            }
         } catch (e: Exception) {
             System.err.println("SoundPod-Soundcore: Search songs failed for $query - ${e.message}")
             emptyList()
@@ -331,78 +365,19 @@ object Soundcore {
         if (query.isBlank()) return emptyList()
         return try {
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
-            val list = mutableListOf<SoundcoreAlbum>()
+            withRegionFallback(isEmpty = List<SoundcoreAlbum>::isEmpty) { cc, includeCookies ->
+                val list = mutableListOf<SoundcoreAlbum>()
 
-            val url1 = "https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&q=$encodedQuery&n=20&p=1&_format=json&_marker=0&api_version=4"
-            client.newCall(buildRequest(url1)).execute().use { response ->
-                val body = response.body.string()
-                val json = runCatching { JSONObject(body) }.getOrNull()
-                val resultsArray = json?.optJSONArray("results")
-                    ?: json?.optJSONArray("albums")
-                    ?: json?.optJSONObject("albums")?.optJSONArray("data")
-                    ?: runCatching { JSONArray(body) }.getOrNull()
-                    ?: JSONArray()
-
-                for (i in 0 until resultsArray.length()) {
-                    val obj = resultsArray.optJSONObject(i) ?: continue
-                    val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("albumid") ?: continue
-                    val title = unescapeHtml(obj.optNonBlankString("title") ?: obj.optNonBlankString("name") ?: obj.optNonBlankString("album")) ?: continue
-                    val rawImage = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
-                    val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
-                    val moreInfo = obj.optJSONObject("more_info")
-                    val artistsText = extractArtistsText(obj, moreInfo)
-                    val year = moreInfo?.optNonBlankString("year") ?: obj.optNonBlankString("year")
-
-                    list.add(
-                        SoundcoreAlbum(
-                            id = id,
-                            title = title,
-                            thumbnailUrl = thumbnailUrl,
-                            artistsText = artistsText,
-                            year = year
-                        )
-                    )
-                }
-            }
-
-            if (list.isEmpty()) {
-                val url2 = "https://www.jiosaavn.com/api.php?__call=search.getResults&q=$encodedQuery&_format=json&_marker=0&api_version=4"
-                client.newCall(buildRequest(url2)).execute().use { response ->
+                val url1 = "https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&q=$encodedQuery&n=20&p=1&cc=$cc&_format=json&_marker=0&api_version=4"
+                client.newCall(buildRequest(url1, cc = cc, includeCookies = includeCookies)).execute().use { response ->
                     val body = response.body.string()
                     val json = runCatching { JSONObject(body) }.getOrNull()
-                    val albumsArray = json?.optJSONObject("albums")?.optJSONArray("data")
+                    val resultsArray = json?.optJSONArray("results")
                         ?: json?.optJSONArray("albums")
+                        ?: json?.optJSONObject("albums")?.optJSONArray("data")
+                        ?: runCatching { JSONArray(body) }.getOrNull()
                         ?: JSONArray()
 
-                    for (i in 0 until albumsArray.length()) {
-                        val obj = albumsArray.optJSONObject(i) ?: continue
-                        val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("albumid") ?: continue
-                        val title = unescapeHtml(obj.optNonBlankString("title") ?: obj.optNonBlankString("name") ?: obj.optNonBlankString("album")) ?: continue
-                        val rawImage = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
-                        val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
-                        val moreInfo = obj.optJSONObject("more_info")
-                        val artistsText = extractArtistsText(obj, moreInfo)
-                        val year = moreInfo?.optNonBlankString("year") ?: obj.optNonBlankString("year")
-
-                        list.add(
-                            SoundcoreAlbum(
-                                id = id,
-                                title = title,
-                                thumbnailUrl = thumbnailUrl,
-                                artistsText = artistsText,
-                                year = year
-                            )
-                        )
-                    }
-                }
-            }
-
-            if (list.isEmpty()) {
-                val url3 = "https://www.jiosaavn.com/api.php?__call=search.getMoreResults&q=$encodedQuery&cat=albums&n=20&p=1&_format=json&_marker=0&api_version=4"
-                client.newCall(buildRequest(url3)).execute().use { response ->
-                    val body = response.body.string()
-                    val json = runCatching { JSONObject(body) }.getOrNull()
-                    val resultsArray = json?.optJSONArray("results") ?: json?.optJSONArray("albums") ?: JSONArray()
                     for (i in 0 until resultsArray.length()) {
                         val obj = resultsArray.optJSONObject(i) ?: continue
                         val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("albumid") ?: continue
@@ -424,9 +399,70 @@ object Soundcore {
                         )
                     }
                 }
-            }
 
-            list.distinctBy { it.id }
+                if (list.isEmpty()) {
+                    val url2 = "https://www.jiosaavn.com/api.php?__call=search.getResults&q=$encodedQuery&cc=$cc&_format=json&_marker=0&api_version=4"
+                    client.newCall(buildRequest(url2, cc = cc, includeCookies = includeCookies)).execute().use { response ->
+                        val body = response.body.string()
+                        val json = runCatching { JSONObject(body) }.getOrNull()
+                        val albumsArray = json?.optJSONObject("albums")?.optJSONArray("data")
+                            ?: json?.optJSONArray("albums")
+                            ?: JSONArray()
+
+                        for (i in 0 until albumsArray.length()) {
+                            val obj = albumsArray.optJSONObject(i) ?: continue
+                            val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("albumid") ?: continue
+                            val title = unescapeHtml(obj.optNonBlankString("title") ?: obj.optNonBlankString("name") ?: obj.optNonBlankString("album")) ?: continue
+                            val rawImage = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
+                            val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
+                            val moreInfo = obj.optJSONObject("more_info")
+                            val artistsText = extractArtistsText(obj, moreInfo)
+                            val year = moreInfo?.optNonBlankString("year") ?: obj.optNonBlankString("year")
+
+                            list.add(
+                                SoundcoreAlbum(
+                                    id = id,
+                                    title = title,
+                                    thumbnailUrl = thumbnailUrl,
+                                    artistsText = artistsText,
+                                    year = year
+                                )
+                            )
+                        }
+                    }
+                }
+
+                if (list.isEmpty()) {
+                    val url3 = "https://www.jiosaavn.com/api.php?__call=search.getMoreResults&q=$encodedQuery&cat=albums&n=20&p=1&cc=$cc&_format=json&_marker=0&api_version=4"
+                    client.newCall(buildRequest(url3, cc = cc, includeCookies = includeCookies)).execute().use { response ->
+                        val body = response.body.string()
+                        val json = runCatching { JSONObject(body) }.getOrNull()
+                        val resultsArray = json?.optJSONArray("results") ?: json?.optJSONArray("albums") ?: JSONArray()
+                        for (i in 0 until resultsArray.length()) {
+                            val obj = resultsArray.optJSONObject(i) ?: continue
+                            val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("albumid") ?: continue
+                            val title = unescapeHtml(obj.optNonBlankString("title") ?: obj.optNonBlankString("name") ?: obj.optNonBlankString("album")) ?: continue
+                            val rawImage = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
+                            val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
+                            val moreInfo = obj.optJSONObject("more_info")
+                            val artistsText = extractArtistsText(obj, moreInfo)
+                            val year = moreInfo?.optNonBlankString("year") ?: obj.optNonBlankString("year")
+
+                            list.add(
+                                SoundcoreAlbum(
+                                    id = id,
+                                    title = title,
+                                    thumbnailUrl = thumbnailUrl,
+                                    artistsText = artistsText,
+                                    year = year
+                                )
+                            )
+                        }
+                    }
+                }
+
+                list.distinctBy { it.id }
+            }
         } catch (e: Exception) {
             System.err.println("SoundPod-Soundcore: Search albums failed for $query - ${e.message}")
             emptyList()
@@ -437,68 +473,19 @@ object Soundcore {
         if (query.isBlank()) return emptyList()
         return try {
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
-            val list = mutableListOf<SoundcoreArtist>()
+            withRegionFallback(isEmpty = List<SoundcoreArtist>::isEmpty) { cc, includeCookies ->
+                val list = mutableListOf<SoundcoreArtist>()
 
-            val url1 = "https://www.jiosaavn.com/api.php?__call=search.getArtistResults&q=$encodedQuery&n=20&p=1&_format=json&_marker=0&api_version=4"
-            client.newCall(buildRequest(url1)).execute().use { response ->
-                val body = response.body.string()
-                val json = runCatching { JSONObject(body) }.getOrNull()
-                val resultsArray = json?.optJSONArray("results")
-                    ?: json?.optJSONArray("artists")
-                    ?: json?.optJSONObject("artists")?.optJSONArray("data")
-                    ?: runCatching { JSONArray(body) }.getOrNull()
-                    ?: JSONArray()
-
-                for (i in 0 until resultsArray.length()) {
-                    val obj = resultsArray.optJSONObject(i) ?: continue
-                    val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("artistid") ?: continue
-                    val title = unescapeHtml(obj.optNonBlankString("name") ?: obj.optNonBlankString("title") ?: obj.optNonBlankString("artist")) ?: continue
-                    val rawImage = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
-                    val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
-
-                    list.add(
-                        SoundcoreArtist(
-                            id = id,
-                            title = title,
-                            thumbnailUrl = thumbnailUrl
-                        )
-                    )
-                }
-            }
-
-            if (list.isEmpty()) {
-                val url2 = "https://www.jiosaavn.com/api.php?__call=search.getResults&q=$encodedQuery&_format=json&_marker=0&api_version=4"
-                client.newCall(buildRequest(url2)).execute().use { response ->
+                val url1 = "https://www.jiosaavn.com/api.php?__call=search.getArtistResults&q=$encodedQuery&n=20&p=1&cc=$cc&_format=json&_marker=0&api_version=4"
+                client.newCall(buildRequest(url1, cc = cc, includeCookies = includeCookies)).execute().use { response ->
                     val body = response.body.string()
                     val json = runCatching { JSONObject(body) }.getOrNull()
-                    val artistsArray = json?.optJSONObject("artists")?.optJSONArray("data")
+                    val resultsArray = json?.optJSONArray("results")
                         ?: json?.optJSONArray("artists")
+                        ?: json?.optJSONObject("artists")?.optJSONArray("data")
+                        ?: runCatching { JSONArray(body) }.getOrNull()
                         ?: JSONArray()
 
-                    for (i in 0 until artistsArray.length()) {
-                        val obj = artistsArray.optJSONObject(i) ?: continue
-                        val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("artistid") ?: continue
-                        val title = unescapeHtml(obj.optNonBlankString("name") ?: obj.optNonBlankString("title") ?: obj.optNonBlankString("artist")) ?: continue
-                        val rawImage = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
-                        val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
-
-                        list.add(
-                            SoundcoreArtist(
-                                id = id,
-                                title = title,
-                                thumbnailUrl = thumbnailUrl
-                            )
-                        )
-                    }
-                }
-            }
-
-            if (list.isEmpty()) {
-                val url3 = "https://www.jiosaavn.com/api.php?__call=search.getMoreResults&q=$encodedQuery&cat=artists&n=20&p=1&_format=json&_marker=0&api_version=4"
-                client.newCall(buildRequest(url3)).execute().use { response ->
-                    val body = response.body.string()
-                    val json = runCatching { JSONObject(body) }.getOrNull()
-                    val resultsArray = json?.optJSONArray("results") ?: json?.optJSONArray("artists") ?: JSONArray()
                     for (i in 0 until resultsArray.length()) {
                         val obj = resultsArray.optJSONObject(i) ?: continue
                         val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("artistid") ?: continue
@@ -515,9 +502,60 @@ object Soundcore {
                         )
                     }
                 }
-            }
 
-            list.distinctBy { it.id }
+                if (list.isEmpty()) {
+                    val url2 = "https://www.jiosaavn.com/api.php?__call=search.getResults&q=$encodedQuery&cc=$cc&_format=json&_marker=0&api_version=4"
+                    client.newCall(buildRequest(url2, cc = cc, includeCookies = includeCookies)).execute().use { response ->
+                        val body = response.body.string()
+                        val json = runCatching { JSONObject(body) }.getOrNull()
+                        val artistsArray = json?.optJSONObject("artists")?.optJSONArray("data")
+                            ?: json?.optJSONArray("artists")
+                            ?: JSONArray()
+
+                        for (i in 0 until artistsArray.length()) {
+                            val obj = artistsArray.optJSONObject(i) ?: continue
+                            val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("artistid") ?: continue
+                            val title = unescapeHtml(obj.optNonBlankString("name") ?: obj.optNonBlankString("title") ?: obj.optNonBlankString("artist")) ?: continue
+                            val rawImage = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
+                            val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
+
+                            list.add(
+                                SoundcoreArtist(
+                                    id = id,
+                                    title = title,
+                                    thumbnailUrl = thumbnailUrl
+                                )
+                            )
+                        }
+                    }
+                }
+
+                if (list.isEmpty()) {
+                    val url3 = "https://www.jiosaavn.com/api.php?__call=search.getMoreResults&q=$encodedQuery&cat=artists&n=20&p=1&cc=$cc&_format=json&_marker=0&api_version=4"
+                    client.newCall(buildRequest(url3, cc = cc, includeCookies = includeCookies)).execute().use { response ->
+                        val body = response.body.string()
+                        val json = runCatching { JSONObject(body) }.getOrNull()
+                        val resultsArray = json?.optJSONArray("results") ?: json?.optJSONArray("artists") ?: JSONArray()
+                        for (i in 0 until resultsArray.length()) {
+                            val obj = resultsArray.optJSONObject(i) ?: continue
+                            val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("artistid") ?: continue
+                            val title = unescapeHtml(obj.optNonBlankString("name") ?: obj.optNonBlankString("title") ?: obj.optNonBlankString("artist")) ?: continue
+                            val rawImage = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
+                            val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
+
+                            list.add(
+                                SoundcoreArtist(
+                                    id = id,
+                                    title = title,
+                                    thumbnailUrl = thumbnailUrl
+                                )
+                            )
+                        }
+                    }
+                }
+
+                list.distinctBy { it.id }
+            }
         } catch (e: Exception) {
             System.err.println("SoundPod-Soundcore: Search artists failed for $query - ${e.message}")
             emptyList()
@@ -528,34 +566,36 @@ object Soundcore {
         if (query.isBlank()) return emptyList()
         return try {
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
-            val url = "https://www.jiosaavn.com/api.php?__call=search.getMoreResults&q=$encodedQuery&cat=playlists&n=20&p=1&_format=json&_marker=0&api_version=4"
-            val list = mutableListOf<SoundcorePlaylist>()
+            withRegionFallback(isEmpty = List<SoundcorePlaylist>::isEmpty) { cc, includeCookies ->
+                val url = "https://www.jiosaavn.com/api.php?__call=search.getMoreResults&q=$encodedQuery&cat=playlists&n=20&p=1&cc=$cc&_format=json&_marker=0&api_version=4"
+                val list = mutableListOf<SoundcorePlaylist>()
 
-            client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body.string()
-                val json = runCatching { JSONObject(body) }.getOrNull()
-                val resultsArray = json?.optJSONArray("results") ?: json?.optJSONArray("playlists") ?: JSONArray()
+                client.newCall(buildRequest(url, cc = cc, includeCookies = includeCookies)).execute().use { response ->
+                    val body = response.body.string()
+                    val json = runCatching { JSONObject(body) }.getOrNull()
+                    val resultsArray = json?.optJSONArray("results") ?: json?.optJSONArray("playlists") ?: JSONArray()
 
-                for (i in 0 until resultsArray.length()) {
-                    val obj = resultsArray.optJSONObject(i) ?: continue
-                    val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("listid") ?: continue
-                    val title = unescapeHtml(obj.optNonBlankString("title") ?: obj.optNonBlankString("listname") ?: obj.optNonBlankString("name")) ?: continue
-                    val rawImage = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
-                    val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
-                    val songCount = obj.optJSONObject("more_info")?.optNonBlankString("song_count")?.toIntOrNull() ?: obj.optNonBlankString("song_count")?.toIntOrNull()
+                    for (i in 0 until resultsArray.length()) {
+                        val obj = resultsArray.optJSONObject(i) ?: continue
+                        val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("listid") ?: continue
+                        val title = unescapeHtml(obj.optNonBlankString("title") ?: obj.optNonBlankString("listname") ?: obj.optNonBlankString("name")) ?: continue
+                        val rawImage = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
+                        val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
+                        val songCount = obj.optJSONObject("more_info")?.optNonBlankString("song_count")?.toIntOrNull() ?: obj.optNonBlankString("song_count")?.toIntOrNull()
 
-                    list.add(
-                        SoundcorePlaylist(
-                            id = id,
-                            title = title,
-                            thumbnailUrl = thumbnailUrl,
-                            songCount = songCount
+                        list.add(
+                            SoundcorePlaylist(
+                                id = id,
+                                title = title,
+                                thumbnailUrl = thumbnailUrl,
+                                songCount = songCount
+                            )
                         )
-                    )
+                    }
                 }
+                list
             }
-            list
-         } catch (e: Exception) {
+        } catch (e: Exception) {
             System.err.println("SoundPod-Soundcore: Search playlists failed for $query - ${e.message}")
             emptyList()
         }
@@ -564,32 +604,34 @@ object Soundcore {
     fun getPlaylistDetails(playlistId: String): SoundcorePlaylistDetails? {
         if (playlistId.isBlank()) return null
         return try {
-            val url = "https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=$playlistId&_format=json&_marker=0&api_version=4&ctx=web6dot0"
-            client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body.string()
-                val json = JSONObject(body)
-                val rawTitle = json.optNonBlankString("title") ?: json.optNonBlankString("listname") ?: json.optNonBlankString("name")
-                val title = unescapeHtml(rawTitle) ?: "Playlist"
-                val rawImage = (json.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
-                val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
-                val artistsText = extractArtistsText(json, json.optJSONObject("more_info"))
-                val year = json.optNonBlankString("year") ?: json.optJSONObject("more_info")?.optNonBlankString("year")
+            withRegionFallback(isEmpty = { it.songs.isEmpty() }) { cc, includeCookies ->
+                val url = "https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=$playlistId&cc=$cc&_format=json&_marker=0&api_version=4&ctx=web6dot0"
+                client.newCall(buildRequest(url, cc = cc, includeCookies = includeCookies)).execute().use { response ->
+                    val body = response.body.string()
+                    val json = JSONObject(body)
+                    val rawTitle = json.optNonBlankString("title") ?: json.optNonBlankString("listname") ?: json.optNonBlankString("name")
+                    val title = unescapeHtml(rawTitle) ?: "Playlist"
+                    val rawImage = (json.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
+                    val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
+                    val artistsText = extractArtistsText(json, json.optJSONObject("more_info"))
+                    val year = json.optNonBlankString("year") ?: json.optJSONObject("more_info")?.optNonBlankString("year")
 
-                val songsArray = json.optJSONArray("list") ?: json.optJSONArray("songs") ?: JSONArray()
-                val songs = mutableListOf<SoundcoreSong>()
-                for (i in 0 until songsArray.length()) {
-                    val obj = songsArray.optJSONObject(i) ?: continue
-                    parseSongObject(obj)?.let { songs.add(it) }
+                    val songsArray = json.optJSONArray("list") ?: json.optJSONArray("songs") ?: JSONArray()
+                    val songs = mutableListOf<SoundcoreSong>()
+                    for (i in 0 until songsArray.length()) {
+                        val obj = songsArray.optJSONObject(i) ?: continue
+                        parseSongObject(obj)?.let { songs.add(it) }
+                    }
+
+                    SoundcorePlaylistDetails(
+                        id = playlistId,
+                        title = title,
+                        thumbnailUrl = thumbnailUrl,
+                        artistsText = artistsText,
+                        year = year,
+                        songs = songs
+                    )
                 }
-
-                SoundcorePlaylistDetails(
-                    id = playlistId,
-                    title = title,
-                    thumbnailUrl = thumbnailUrl,
-                    artistsText = artistsText,
-                    year = year,
-                    songs = songs
-                )
             }
         } catch (e: Exception) {
             System.err.println("SoundPod-Soundcore: Failed to get playlist details for $playlistId - ${e.message}")
@@ -600,16 +642,18 @@ object Soundcore {
     fun getSongDetails(songId: String): SoundcoreSong? {
         if (songId.isBlank()) return null
         return try {
-            val url = "https://www.jiosaavn.com/api.php?__call=song.getDetails&cc=in&_marker=0&_format=json&api_version=4&pids=$songId"
-            client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body.string()
-                val json = JSONObject(body)
+            withRegionFallback(isEmpty = { it == null || it.streamUrl.isNullOrBlank() }) { cc, includeCookies ->
+                val url = "https://www.jiosaavn.com/api.php?__call=song.getDetails&cc=$cc&_marker=0&_format=json&api_version=4&pids=$songId"
+                client.newCall(buildRequest(url, cc = cc, includeCookies = includeCookies)).execute().use { response ->
+                    val body = response.body.string()
+                    val json = JSONObject(body)
 
-                val songObj = json.optJSONObject(songId)
-                    ?: json.optJSONArray("songs")?.optJSONObject(0)
-                    ?: json.keys().asSequence().firstOrNull()?.let { json.optJSONObject(it) }
+                    val songObj = json.optJSONObject(songId)
+                        ?: json.optJSONArray("songs")?.optJSONObject(0)
+                        ?: json.keys().asSequence().firstOrNull()?.let { json.optJSONObject(it) }
 
-                songObj?.let { parseSongObject(it) }
+                    songObj?.let { parseSongObject(it) }
+                }
             }
         } catch (e: Exception) {
             System.err.println("SoundPod-Soundcore: Failed to get song details for $songId - ${e.message}")
@@ -620,22 +664,24 @@ object Soundcore {
     fun getRecommendations(songId: String): List<SoundcoreSong> {
         if (songId.isBlank()) return emptyList()
         return try {
-            val url = "https://www.jiosaavn.com/api.php?__call=reco.getreco&pid=$songId&_format=json&_marker=0&api_version=4"
-            val list = mutableListOf<SoundcoreSong>()
+            withRegionFallback(isEmpty = List<SoundcoreSong>::isEmpty) { cc, includeCookies ->
+                val url = "https://www.jiosaavn.com/api.php?__call=reco.getreco&pid=$songId&cc=$cc&_format=json&_marker=0&api_version=4"
+                val list = mutableListOf<SoundcoreSong>()
 
-            client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body.string()
-                val jsonArray = runCatching { JSONArray(body) }.getOrNull()
-                    ?: runCatching { JSONObject(body).optJSONArray("songs") }.getOrNull()
-                    ?: runCatching { JSONObject(body).optJSONArray("results") }.getOrNull()
-                    ?: JSONArray()
+                client.newCall(buildRequest(url, cc = cc, includeCookies = includeCookies)).execute().use { response ->
+                    val body = response.body.string()
+                    val jsonArray = runCatching { JSONArray(body) }.getOrNull()
+                        ?: runCatching { JSONObject(body).optJSONArray("songs") }.getOrNull()
+                        ?: runCatching { JSONObject(body).optJSONArray("results") }.getOrNull()
+                        ?: JSONArray()
 
-                for (i in 0 until jsonArray.length()) {
-                    val obj = jsonArray.optJSONObject(i) ?: continue
-                    parseSongObject(obj)?.let { list.add(it) }
+                    for (i in 0 until jsonArray.length()) {
+                        val obj = jsonArray.optJSONObject(i) ?: continue
+                        parseSongObject(obj)?.let { list.add(it) }
+                    }
                 }
+                list
             }
-            list
         } catch (e: Exception) {
             System.err.println("SoundPod-Soundcore: Failed to get recommendations for $songId - ${e.message}")
             emptyList()
@@ -651,63 +697,67 @@ object Soundcore {
 
     fun getLaunchData(): SoundcoreLaunchData {
         return try {
-            val url = "https://www.jiosaavn.com/api.php?__call=launch.getLaunchData&_format=json&_marker=0&api_version=4"
-            client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body.string()
-                val json = JSONObject(body)
+            withRegionFallback(
+                isEmpty = { it.trendingSongs.isEmpty() && it.topAlbums.isEmpty() && it.topPlaylists.isEmpty() }
+            ) { cc, includeCookies ->
+                val url = "https://www.jiosaavn.com/api.php?__call=launch.getLaunchData&cc=$cc&_format=json&_marker=0&api_version=4"
+                client.newCall(buildRequest(url, cc = cc, includeCookies = includeCookies)).execute().use { response ->
+                    val body = response.body.string()
+                    val json = JSONObject(body)
 
-                val trendingSongs = mutableListOf<SoundcoreSong>()
-                val topAlbums = mutableListOf<SoundcoreAlbum>()
-                val topPlaylists = mutableListOf<SoundcorePlaylist>()
+                    val trendingSongs = mutableListOf<SoundcoreSong>()
+                    val topAlbums = mutableListOf<SoundcoreAlbum>()
+                    val topPlaylists = mutableListOf<SoundcorePlaylist>()
 
-                val trendingArray = json.optJSONArray("new_trending") ?: json.optJSONArray("top_shows") ?: JSONArray()
-                for (i in 0 until trendingArray.length()) {
-                    val obj = trendingArray.optJSONObject(i) ?: continue
-                    val type = obj.optNonBlankString("type")
-                    if (type == "song" || obj.has("song")) {
-                        parseSongObject(obj)?.let { trendingSongs.add(it) }
-                    } else if (type == "album") {
+                    val trendingArray = json.optJSONArray("new_trending") ?: json.optJSONArray("top_shows") ?: JSONArray()
+                    for (i in 0 until trendingArray.length()) {
+                        val obj = trendingArray.optJSONObject(i) ?: continue
+                        val type = obj.optNonBlankString("type")
+                        if (type == "song" || obj.has("song")) {
+                            parseSongObject(obj)?.let { trendingSongs.add(it) }
+                        } else if (type == "album") {
+                            val id = obj.optNonBlankString("id") ?: continue
+                            val title = unescapeHtml(obj.optNonBlankString("title") ?: obj.optNonBlankString("name"))
+                            val rawImg = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
+                            val img = if (rawImg.isNotBlank()) rawImg.replace("http://", "https://") else null
+                            val artistsText = extractArtistsText(obj, obj.optJSONObject("more_info"))
+                            title?.let {
+                                topAlbums.add(SoundcoreAlbum(id = id, title = it, thumbnailUrl = img, artistsText = artistsText))
+                            }
+                        }
+                    }
+
+                    val playlistsArray = json.optJSONArray("top_playlists") ?: json.optJSONArray("charts") ?: JSONArray()
+                    for (i in 0 until playlistsArray.length()) {
+                        val obj = playlistsArray.optJSONObject(i) ?: continue
+                        val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("listid") ?: continue
+                        val title = unescapeHtml(obj.optNonBlankString("title") ?: obj.optNonBlankString("listname"))
+                        val rawImg = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
+                        val img = if (rawImg.isNotBlank()) rawImg.replace("http://", "https://") else null
+                        title?.let {
+                            topPlaylists.add(SoundcorePlaylist(id = id, title = it, thumbnailUrl = img))
+                        }
+                    }
+
+                    val albumsArray = json.optJSONArray("new_albums") ?: JSONArray()
+                    for (i in 0 until albumsArray.length()) {
+                        val obj = albumsArray.optJSONObject(i) ?: continue
                         val id = obj.optNonBlankString("id") ?: continue
                         val title = unescapeHtml(obj.optNonBlankString("title") ?: obj.optNonBlankString("name"))
                         val rawImg = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
                         val img = if (rawImg.isNotBlank()) rawImg.replace("http://", "https://") else null
                         val artistsText = extractArtistsText(obj, obj.optJSONObject("more_info"))
-                        title?.let {
+                        title?.takeIf { topAlbums.none { a -> a.id == id } }?.let {
                             topAlbums.add(SoundcoreAlbum(id = id, title = it, thumbnailUrl = img, artistsText = artistsText))
                         }
                     }
-                }
 
-                val playlistsArray = json.optJSONArray("top_playlists") ?: json.optJSONArray("charts") ?: JSONArray()
-                for (i in 0 until playlistsArray.length()) {
-                    val obj = playlistsArray.optJSONObject(i) ?: continue
-                    val id = obj.optNonBlankString("id") ?: obj.optNonBlankString("listid") ?: continue
-                    val title = unescapeHtml(obj.optNonBlankString("title") ?: obj.optNonBlankString("listname"))
-                    val rawImg = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
-                    val img = if (rawImg.isNotBlank()) rawImg.replace("http://", "https://") else null
-                    title?.let {
-                        topPlaylists.add(SoundcorePlaylist(id = id, title = it, thumbnailUrl = img))
-                    }
+                    SoundcoreLaunchData(
+                        trendingSongs = trendingSongs,
+                        topAlbums = topAlbums,
+                        topPlaylists = topPlaylists
+                    )
                 }
-
-                val albumsArray = json.optJSONArray("new_albums") ?: JSONArray()
-                for (i in 0 until albumsArray.length()) {
-                    val obj = albumsArray.optJSONObject(i) ?: continue
-                    val id = obj.optNonBlankString("id") ?: continue
-                    val title = unescapeHtml(obj.optNonBlankString("title") ?: obj.optNonBlankString("name"))
-                    val rawImg = (obj.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
-                    val img = if (rawImg.isNotBlank()) rawImg.replace("http://", "https://") else null
-                    val artistsText = extractArtistsText(obj, obj.optJSONObject("more_info"))
-                    title?.takeIf { topAlbums.none { a -> a.id == id } }?.let {
-                        topAlbums.add(SoundcoreAlbum(id = id, title = it, thumbnailUrl = img, artistsText = artistsText))
-                    }
-                }
-
-                SoundcoreLaunchData(
-                    trendingSongs = trendingSongs,
-                    topAlbums = topAlbums,
-                    topPlaylists = topPlaylists
-                )
             }
         } catch (e: Exception) {
             System.err.println("SoundPod-Soundcore: Failed to fetch launch data - ${e.message}")
@@ -718,32 +768,34 @@ object Soundcore {
     fun getAlbumDetails(albumId: String): SoundcoreAlbum? {
         if (albumId.isBlank()) return null
         return try {
-            val url = "https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&albumid=$albumId&_format=json&_marker=0&api_version=4&ctx=web6dot0"
-            client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body.string()
-                val json = JSONObject(body)
-                val rawTitle = json.optNonBlankString("title") ?: json.optNonBlankString("name")
-                val title = unescapeHtml(rawTitle) ?: "Album"
-                val rawImage = (json.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
-                val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
-                val artistsText = extractArtistsText(json, json.optJSONObject("more_info"))
-                val year = json.optNonBlankString("year") ?: json.optJSONObject("more_info")?.optNonBlankString("year")
+            withRegionFallback(isEmpty = { it.songs.isEmpty() }) { cc, includeCookies ->
+                val url = "https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&albumid=$albumId&cc=$cc&_format=json&_marker=0&api_version=4&ctx=web6dot0"
+                client.newCall(buildRequest(url, cc = cc, includeCookies = includeCookies)).execute().use { response ->
+                    val body = response.body.string()
+                    val json = JSONObject(body)
+                    val rawTitle = json.optNonBlankString("title") ?: json.optNonBlankString("name")
+                    val title = unescapeHtml(rawTitle) ?: "Album"
+                    val rawImage = (json.optNonBlankString("image") ?: "").replace("150x150", "500x500").replace("50x50", "500x500")
+                    val thumbnailUrl = if (rawImage.isNotBlank()) rawImage.replace("http://", "https://") else null
+                    val artistsText = extractArtistsText(json, json.optJSONObject("more_info"))
+                    val year = json.optNonBlankString("year") ?: json.optJSONObject("more_info")?.optNonBlankString("year")
 
-                val songsArray = json.optJSONArray("songs") ?: JSONArray()
-                val songs = mutableListOf<SoundcoreSong>()
-                for (i in 0 until songsArray.length()) {
-                    val obj = songsArray.optJSONObject(i) ?: continue
-                    parseSongObject(obj)?.let { songs.add(it) }
+                    val songsArray = json.optJSONArray("songs") ?: JSONArray()
+                    val songs = mutableListOf<SoundcoreSong>()
+                    for (i in 0 until songsArray.length()) {
+                        val obj = songsArray.optJSONObject(i) ?: continue
+                        parseSongObject(obj)?.let { songs.add(it) }
+                    }
+
+                    SoundcoreAlbum(
+                        id = albumId,
+                        title = title,
+                        thumbnailUrl = thumbnailUrl,
+                        artistsText = artistsText,
+                        year = year,
+                        songs = songs
+                    )
                 }
-
-                SoundcoreAlbum(
-                    id = albumId,
-                    title = title,
-                    thumbnailUrl = thumbnailUrl,
-                    artistsText = artistsText,
-                    year = year,
-                    songs = songs
-                )
             }
         } catch (e: Exception) {
             System.err.println("SoundPod-Soundcore: Failed to get album details for $albumId - ${e.message}")
@@ -755,37 +807,39 @@ object Soundcore {
         if (query.isBlank()) return emptyList()
         return try {
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
-            val url = "https://www.jiosaavn.com/api.php?__call=autocomplete.get&_format=json&_marker=0&api_version=4&query=$encodedQuery"
-            client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body.string()
-                val json = JSONObject(body)
-                val suggestions = LinkedHashSet<String>()
+            withRegionFallback(isEmpty = List<String>::isEmpty) { cc, includeCookies ->
+                val url = "https://www.jiosaavn.com/api.php?__call=autocomplete.get&cc=$cc&_format=json&_marker=0&api_version=4&query=$encodedQuery"
+                client.newCall(buildRequest(url, cc = cc, includeCookies = includeCookies)).execute().use { response ->
+                    val body = response.body.string()
+                    val json = JSONObject(body)
+                    val suggestions = LinkedHashSet<String>()
 
-                json.optJSONObject("topquery")?.optJSONArray("data")?.let { topQueryData ->
-                    for (i in 0 until topQueryData.length()) {
-                        val item = topQueryData.optJSONObject(i) ?: continue
-                        val title = unescapeHtml(item.optNonBlankString("title") ?: item.optNonBlankString("query"))
-                        if (!title.isNullOrBlank()) suggestions.add(title)
+                    json.optJSONObject("topquery")?.optJSONArray("data")?.let { topQueryData ->
+                        for (i in 0 until topQueryData.length()) {
+                            val item = topQueryData.optJSONObject(i) ?: continue
+                            val title = unescapeHtml(item.optNonBlankString("title") ?: item.optNonBlankString("query"))
+                            if (!title.isNullOrBlank()) suggestions.add(title)
+                        }
                     }
-                }
 
-                json.optJSONObject("songs")?.optJSONArray("data")?.let { songsData ->
-                    for (i in 0 until songsData.length()) {
-                        val item = songsData.optJSONObject(i) ?: continue
-                        val title = unescapeHtml(item.optNonBlankString("title"))
-                        if (!title.isNullOrBlank()) suggestions.add(title)
+                    json.optJSONObject("songs")?.optJSONArray("data")?.let { songsData ->
+                        for (i in 0 until songsData.length()) {
+                            val item = songsData.optJSONObject(i) ?: continue
+                            val title = unescapeHtml(item.optNonBlankString("title"))
+                            if (!title.isNullOrBlank()) suggestions.add(title)
+                        }
                     }
-                }
 
-                json.optJSONObject("albums")?.optJSONArray("data")?.let { albumsData ->
-                    for (i in 0 until albumsData.length()) {
-                        val item = albumsData.optJSONObject(i) ?: continue
-                        val title = unescapeHtml(item.optNonBlankString("title"))
-                        if (!title.isNullOrBlank()) suggestions.add(title)
+                    json.optJSONObject("albums")?.optJSONArray("data")?.let { albumsData ->
+                        for (i in 0 until albumsData.length()) {
+                            val item = albumsData.optJSONObject(i) ?: continue
+                            val title = unescapeHtml(item.optNonBlankString("title"))
+                            if (!title.isNullOrBlank()) suggestions.add(title)
+                        }
                     }
-                }
 
-                suggestions.toList().take(10)
+                    suggestions.toList().take(10)
+                }
             }
         } catch (e: Exception) {
             System.err.println("SoundPod-Soundcore: Failed to get suggestions for $query - ${e.message}")

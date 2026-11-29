@@ -26,6 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -40,22 +41,121 @@ object Innertube {
     var onVisitorDataChanged: ((String?) -> Unit)? = null
     var cookies: String? = null
     var apiKey: String = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
+    var regionCode: String? = null
+
+    private val TIMEZONE_COUNTRY_FALLBACKS = mapOf(
+        "Asia/Kolkata" to "IN",
+        "Asia/Calcutta" to "IN",
+        "Asia/Karachi" to "PK",
+        "Asia/Dhaka" to "BD",
+        "Asia/Colombo" to "LK",
+        "Asia/Kathmandu" to "NP",
+        "Asia/Katmandu" to "NP",
+        "Asia/Dubai" to "AE",
+        "Asia/Riyadh" to "SA",
+        "Asia/Qatar" to "QA",
+        "Asia/Kuwait" to "KW",
+        "Asia/Muscat" to "OM",
+        "Asia/Bahrain" to "BH",
+        "Asia/Singapore" to "SG",
+        "Asia/Kuala_Lumpur" to "MY",
+        "Asia/Jakarta" to "ID",
+        "Asia/Bangkok" to "TH",
+        "Asia/Manila" to "PH",
+        "Asia/Ho_Chi_Minh" to "VN",
+        "Asia/Saigon" to "VN",
+        "Asia/Tokyo" to "JP",
+        "Asia/Seoul" to "KR",
+        "Asia/Taipei" to "TW",
+        "Asia/Hong_Kong" to "HK",
+        "Europe/London" to "GB",
+        "Europe/Paris" to "FR",
+        "Europe/Berlin" to "DE",
+        "Europe/Madrid" to "ES",
+        "Europe/Rome" to "IT",
+        "Europe/Amsterdam" to "NL",
+        "Europe/Zurich" to "CH",
+        "Europe/Stockholm" to "SE",
+        "Europe/Oslo" to "NO",
+        "Europe/Copenhagen" to "DK",
+        "Europe/Helsinki" to "FI",
+        "Europe/Warsaw" to "PL",
+        "Europe/Moscow" to "RU",
+        "Europe/Istanbul" to "TR",
+        "Europe/Dublin" to "IE",
+        "Europe/Lisbon" to "PT",
+        "Europe/Vienna" to "AT",
+        "Europe/Brussels" to "BE",
+        "America/Toronto" to "CA",
+        "America/Vancouver" to "CA",
+        "America/Montreal" to "CA",
+        "America/Mexico_City" to "MX",
+        "America/Sao_Paulo" to "BR",
+        "America/Argentina/Buenos_Aires" to "AR",
+        "America/Bogota" to "CO",
+        "America/Santiago" to "CL",
+        "America/Lima" to "PE",
+        "Australia/Sydney" to "AU",
+        "Australia/Melbourne" to "AU",
+        "Australia/Brisbane" to "AU",
+        "Australia/Perth" to "AU",
+        "Pacific/Auckland" to "NZ",
+        "Africa/Johannesburg" to "ZA",
+        "Africa/Cairo" to "EG",
+        "Africa/Lagos" to "NG",
+        "Africa/Nairobi" to "KE",
+    )
+
+    private fun String?.toValidIsoCountry(): String? {
+        val trimmed = this?.trim()?.uppercase(Locale.ROOT) ?: return null
+        return trimmed.takeIf { it.length == 2 && it[0] in 'A'..'Z' && it[1] in 'A'..'Z' }
+    }
+
+    fun resolvedRegionCode(): String {
+        regionCode.toValidIsoCountry()?.let { return it }
+        Locale.getDefault().country.toValidIsoCountry()?.let { return it }
+        val tzId = TimeZone.getDefault().id
+        TIMEZONE_COUNTRY_FALLBACKS[tzId]?.let { return it }
+        if (tzId.startsWith("Australia/")) return "AU"
+        return "US"
+    }
+
+    fun resolvedLanguageCode(): String {
+        val raw = Locale.getDefault().language.trim().lowercase(Locale.ROOT)
+        return when (raw) {
+            "iw" -> "he"
+            "in" -> "id"
+            "ji" -> "yi"
+            else -> raw.takeIf { it.length in 2..3 && it.all(Char::isLetter) } ?: "en"
+        }
+    }
 
     val client = HttpClient(OkHttp) {
         expectSuccess = true
 
         engine {
             addInterceptor { chain ->
-                val request = chain.request().newBuilder()
+                val original = chain.request()
+                val request = original.newBuilder()
                 cookies?.let { request.addHeader("Cookie", it) }
                 visitorData?.let { request.addHeader("X-Goog-Visitor-Id", it) }
-                
+                if (original.header("Accept-Language") == null) {
+                    val gl = resolvedRegionCode()
+                    val hl = resolvedLanguageCode()
+                    val acceptLanguage = if (hl == "en") {
+                        "en-$gl,en;q=0.9"
+                    } else {
+                        "$hl-$gl,$hl;q=0.9,en;q=0.8"
+                    }
+                    request.addHeader("Accept-Language", acceptLanguage)
+                }
+
                 // Add Authorization SAPISIDHASH if possible
                 val authHeader = generateAuthHeader(cookies)
                 if (authHeader != null) {
                     request.addHeader("Authorization", authHeader)
                 }
-                
+
                 chain.proceed(request.build())
             }
         }
@@ -119,7 +219,17 @@ object Innertube {
     suspend fun fetchVisitorData(): String? {
         return runCatching {
             client.post("https://music.youtube.com/youtubei/v1/music/get_search_suggestions") {
-                setBody(mapOf("context" to YouTubeClient.WEB_REMIX.toContext(localized = false), "input" to ""))
+                setBody(
+                    mapOf(
+                        "context" to YouTubeClient.WEB_REMIX.toContext(
+                            localized = false,
+                            gl = resolvedRegionCode(),
+                            hl = "en",
+                            visitorData = null,
+                        ),
+                        "input" to "",
+                    )
+                )
             }.body<VisitorDataResponse>().responseContext.visitorData
         }.getOrNull()?.also {
             visitorData = it
