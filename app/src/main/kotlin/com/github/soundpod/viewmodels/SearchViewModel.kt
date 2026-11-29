@@ -1,3 +1,5 @@
+@file:Suppress("SpellCheckingInspection")
+
 package com.github.soundpod.viewmodels
 
 import androidx.compose.runtime.getValue
@@ -9,7 +11,9 @@ import com.github.innertube.Innertube
 import com.github.innertube.requests.searchPage
 import com.github.innertube.utils.from
 import com.github.soundcore.Soundcore
+import com.github.soundcore.asSoundcoreAlbumItem
 import com.github.soundcore.asSoundcoreArtistItem
+import com.github.soundcore.asSoundcorePlaylistItem
 import com.github.soundcore.asSoundcoreSongItem
 import com.github.soundpod.db
 import kotlinx.coroutines.Dispatchers
@@ -147,7 +151,9 @@ class SearchViewModel : ViewModel() {
                     }.getOrNull()
                 }
                 val soundcoreSongsDeferred = async { runCatching { Soundcore.searchSongs(query) }.getOrDefault(emptyList()) }
+                val soundcoreAlbumsDeferred = async { runCatching { Soundcore.searchAlbums(query) }.getOrDefault(emptyList()) }
                 val soundcoreArtistsDeferred = async { runCatching { Soundcore.searchArtists(query) }.getOrDefault(emptyList()) }
+                val soundcorePlaylistsDeferred = async { runCatching { Soundcore.searchPlaylists(query) }.getOrDefault(emptyList()) }
 
                 val innertubeSongs = songsDeferred.await()?.getOrNull()?.items
                 val innertubeAlbums = albumsDeferred.await()?.getOrNull()?.items
@@ -156,16 +162,18 @@ class SearchViewModel : ViewModel() {
                 val innertubePlaylists = playlistsDeferred.await()?.getOrNull()?.items
 
                 val soundcoreSongs = soundcoreSongsDeferred.await()
+                val soundcoreAlbums = soundcoreAlbumsDeferred.await()
                 val soundcoreArtists = soundcoreArtistsDeferred.await()
+                val soundcorePlaylists = soundcorePlaylistsDeferred.await()
 
                 val blacklistedIds = runCatching { db.getBlacklistedSongIds().toSet() }.getOrDefault(emptySet())
 
                 songResults = mergeItems(innertubeSongs, soundcoreSongs.map { it.asSoundcoreSongItem })
                     .filterNot { it.key in blacklistedIds }
                     .take(10)
-                albumResults = innertubeAlbums?.take(10)
+                albumResults = mergeItems(innertubeAlbums, soundcoreAlbums.map { it.asSoundcoreAlbumItem }).take(10)
                 artistResults = mergeItems(innertubeArtists, soundcoreArtists.map { it.asSoundcoreArtistItem }).take(10)
-                playlistResults = innertubePlaylists?.take(10)
+                playlistResults = mergeItems(innertubePlaylists, soundcorePlaylists.map { it.asSoundcorePlaylistItem }).take(10)
                 videoResults = innertubeVideos
                     ?.filterNot { it.key in blacklistedIds }
                     ?.take(6)

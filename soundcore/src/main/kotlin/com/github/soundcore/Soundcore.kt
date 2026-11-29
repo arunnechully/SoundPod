@@ -1,3 +1,5 @@
+@file:Suppress("SpellCheckingInspection")
+
 package com.github.soundcore
 
 import com.github.innertube.Innertube
@@ -206,6 +208,7 @@ object Soundcore {
         }
     }
 
+    @Suppress("GetInstance")
     fun decryptUrl(encryptedUrl: String): String {
         if (encryptedUrl.isBlank()) return ""
         return try {
@@ -291,7 +294,7 @@ object Soundcore {
             val list = mutableListOf<SoundcoreSong>()
 
             client.newCall(request).execute().use { response ->
-                val body = response.body?.string() ?: ""
+                val body = response.body.string()
                 val json = runCatching { JSONObject(body) }.getOrNull()
                 val resultsArray = json?.optJSONArray("results")
                     ?: json?.optJSONArray("songs")
@@ -307,7 +310,7 @@ object Soundcore {
             if (list.isEmpty()) {
                 val fallbackUrl = "https://www.jiosaavn.com/api.php?__call=search.getResults&q=$encodedQuery&_format=json&_marker=0&api_version=4"
                 client.newCall(buildRequest(fallbackUrl)).execute().use { response ->
-                    val body = response.body?.string() ?: ""
+                    val body = response.body.string()
                     val json = runCatching { JSONObject(body) }.getOrNull()
                     val results = json?.optJSONArray("results") ?: JSONArray()
                     for (i in 0 until results.length()) {
@@ -332,7 +335,7 @@ object Soundcore {
 
             val url1 = "https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&q=$encodedQuery&n=20&p=1&_format=json&_marker=0&api_version=4"
             client.newCall(buildRequest(url1)).execute().use { response ->
-                val body = response.body?.string() ?: ""
+                val body = response.body.string()
                 val json = runCatching { JSONObject(body) }.getOrNull()
                 val resultsArray = json?.optJSONArray("results")
                     ?: json?.optJSONArray("albums")
@@ -365,7 +368,7 @@ object Soundcore {
             if (list.isEmpty()) {
                 val url2 = "https://www.jiosaavn.com/api.php?__call=search.getResults&q=$encodedQuery&_format=json&_marker=0&api_version=4"
                 client.newCall(buildRequest(url2)).execute().use { response ->
-                    val body = response.body?.string() ?: ""
+                    val body = response.body.string()
                     val json = runCatching { JSONObject(body) }.getOrNull()
                     val albumsArray = json?.optJSONObject("albums")?.optJSONArray("data")
                         ?: json?.optJSONArray("albums")
@@ -397,7 +400,7 @@ object Soundcore {
             if (list.isEmpty()) {
                 val url3 = "https://www.jiosaavn.com/api.php?__call=search.getMoreResults&q=$encodedQuery&cat=albums&n=20&p=1&_format=json&_marker=0&api_version=4"
                 client.newCall(buildRequest(url3)).execute().use { response ->
-                    val body = response.body?.string() ?: ""
+                    val body = response.body.string()
                     val json = runCatching { JSONObject(body) }.getOrNull()
                     val resultsArray = json?.optJSONArray("results") ?: json?.optJSONArray("albums") ?: JSONArray()
                     for (i in 0 until resultsArray.length()) {
@@ -438,7 +441,7 @@ object Soundcore {
 
             val url1 = "https://www.jiosaavn.com/api.php?__call=search.getArtistResults&q=$encodedQuery&n=20&p=1&_format=json&_marker=0&api_version=4"
             client.newCall(buildRequest(url1)).execute().use { response ->
-                val body = response.body?.string() ?: ""
+                val body = response.body.string()
                 val json = runCatching { JSONObject(body) }.getOrNull()
                 val resultsArray = json?.optJSONArray("results")
                     ?: json?.optJSONArray("artists")
@@ -466,7 +469,7 @@ object Soundcore {
             if (list.isEmpty()) {
                 val url2 = "https://www.jiosaavn.com/api.php?__call=search.getResults&q=$encodedQuery&_format=json&_marker=0&api_version=4"
                 client.newCall(buildRequest(url2)).execute().use { response ->
-                    val body = response.body?.string() ?: ""
+                    val body = response.body.string()
                     val json = runCatching { JSONObject(body) }.getOrNull()
                     val artistsArray = json?.optJSONObject("artists")?.optJSONArray("data")
                         ?: json?.optJSONArray("artists")
@@ -493,7 +496,7 @@ object Soundcore {
             if (list.isEmpty()) {
                 val url3 = "https://www.jiosaavn.com/api.php?__call=search.getMoreResults&q=$encodedQuery&cat=artists&n=20&p=1&_format=json&_marker=0&api_version=4"
                 client.newCall(buildRequest(url3)).execute().use { response ->
-                    val body = response.body?.string() ?: ""
+                    val body = response.body.string()
                     val json = runCatching { JSONObject(body) }.getOrNull()
                     val resultsArray = json?.optJSONArray("results") ?: json?.optJSONArray("artists") ?: JSONArray()
                     for (i in 0 until resultsArray.length()) {
@@ -529,7 +532,7 @@ object Soundcore {
             val list = mutableListOf<SoundcorePlaylist>()
 
             client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body?.string() ?: ""
+                val body = response.body.string()
                 val json = runCatching { JSONObject(body) }.getOrNull()
                 val resultsArray = json?.optJSONArray("results") ?: json?.optJSONArray("playlists") ?: JSONArray()
 
@@ -563,7 +566,7 @@ object Soundcore {
         return try {
             val url = "https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=$playlistId&_format=json&_marker=0&api_version=4&ctx=web6dot0"
             client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body?.string() ?: ""
+                val body = response.body.string()
                 val json = JSONObject(body)
                 val rawTitle = json.optNonBlankString("title") ?: json.optNonBlankString("listname") ?: json.optNonBlankString("name")
                 val title = unescapeHtml(rawTitle) ?: "Playlist"
@@ -599,7 +602,7 @@ object Soundcore {
         return try {
             val url = "https://www.jiosaavn.com/api.php?__call=song.getDetails&cc=in&_marker=0&_format=json&api_version=4&pids=$songId"
             client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body?.string() ?: ""
+                val body = response.body.string()
                 val json = JSONObject(body)
 
                 val songObj = json.optJSONObject(songId)
@@ -621,7 +624,7 @@ object Soundcore {
             val list = mutableListOf<SoundcoreSong>()
 
             client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body?.string() ?: ""
+                val body = response.body.string()
                 val jsonArray = runCatching { JSONArray(body) }.getOrNull()
                     ?: runCatching { JSONObject(body).optJSONArray("songs") }.getOrNull()
                     ?: runCatching { JSONObject(body).optJSONArray("results") }.getOrNull()
@@ -650,7 +653,7 @@ object Soundcore {
         return try {
             val url = "https://www.jiosaavn.com/api.php?__call=launch.getLaunchData&_format=json&_marker=0&api_version=4"
             client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body?.string() ?: ""
+                val body = response.body.string()
                 val json = JSONObject(body)
 
                 val trendingSongs = mutableListOf<SoundcoreSong>()
@@ -717,7 +720,7 @@ object Soundcore {
         return try {
             val url = "https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&albumid=$albumId&_format=json&_marker=0&api_version=4&ctx=web6dot0"
             client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body?.string() ?: ""
+                val body = response.body.string()
                 val json = JSONObject(body)
                 val rawTitle = json.optNonBlankString("title") ?: json.optNonBlankString("name")
                 val title = unescapeHtml(rawTitle) ?: "Album"
@@ -754,7 +757,7 @@ object Soundcore {
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
             val url = "https://www.jiosaavn.com/api.php?__call=autocomplete.get&_format=json&_marker=0&api_version=4&query=$encodedQuery"
             client.newCall(buildRequest(url)).execute().use { response ->
-                val body = response.body?.string() ?: ""
+                val body = response.body.string()
                 val json = JSONObject(body)
                 val suggestions = LinkedHashSet<String>()
 

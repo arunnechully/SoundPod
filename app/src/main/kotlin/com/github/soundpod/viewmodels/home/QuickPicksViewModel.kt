@@ -15,7 +15,9 @@ import com.github.innertube.utils.from
 import com.github.soundcore.Soundcore
 import com.github.soundcore.SoundcoreRecommender
 import com.github.soundcore.SoundcoreSong
+import com.github.soundcore.asSoundcoreAlbumItem
 import com.github.soundcore.asSoundcoreArtistItem
+import com.github.soundcore.asSoundcorePlaylistItem
 import com.github.soundcore.asSoundcoreSongItem
 import com.github.soundpod.appContext
 import com.github.soundpod.db
@@ -147,15 +149,20 @@ class QuickPicksViewModel : ViewModel() {
                     )
 
                     val searchArtistDeferreds = seedArtistNames.take(3).map { name -> async { Soundcore.searchArtists(name) } }
+                    val launchDataDeferred = async { runCatching { Soundcore.getLaunchData() }.getOrNull() }
 
                     val soundcoreSongs = recommendedSongs.map { it.asSoundcoreSongItem }
                     val soundcoreArtists = interleave(searchArtistDeferreds.map { it.await().map { a -> a.asSoundcoreArtistItem } }).take(15)
 
+                    val launchData = launchDataDeferred.await()
+                    val soundcoreAlbums = launchData?.topAlbums?.map { it.asSoundcoreAlbumItem }.orEmpty()
+                    val soundcorePlaylists = launchData?.topPlaylists?.map { it.asSoundcorePlaylistItem }.orEmpty()
+
                     val page = Innertube.RelatedPage(
                         songs = soundcoreSongs.ifEmpty { null },
-                        albums = null,
+                        albums = soundcoreAlbums.ifEmpty { null },
                         artists = soundcoreArtists.ifEmpty { null },
-                        playlists = null
+                        playlists = soundcorePlaylists.ifEmpty { null }
                     )
 
                     if (soundcoreSongs.isNotEmpty()) {

@@ -66,7 +66,7 @@ object SoundcoreRecommender {
             }
 
             val durationSeconds = SoundcoreMatcher.parseDurationSeconds(song.durationText)
-            if (durationSeconds != null && (durationSeconds < 45 || durationSeconds > 900)) {
+            if (durationSeconds != null && (durationSeconds !in 45..900)) {
                 finalScore -= 10.0
             }
 
@@ -75,20 +75,20 @@ object SoundcoreRecommender {
 
         // 5. Diversity selection (at most 3 songs per artist)
         val result = mutableListOf<SoundcoreSong>()
-        for (item in scoredList) {
-            val primaryArtist = item.song.artistsText?.split(",", "&")?.firstOrNull()?.trim() ?: "unknown"
+        for ((song) in scoredList) {
+            val primaryArtist = song.artistsText?.split(",", "&")?.firstOrNull()?.trim() ?: "unknown"
             val count = artistFrequency[primaryArtist] ?: 0
             if (count < 3) {
-                result.add(item.song)
+                result.add(song)
                 artistFrequency[primaryArtist] = count + 1
             }
             if (result.size >= limit) break
         }
 
         if (result.size < limit) {
-            for (item in scoredList) {
-                if (result.none { it.id == item.song.id }) {
-                    result.add(item.song)
+            for ((song) in scoredList) {
+                if (result.none { it.id == song.id }) {
+                    result.add(song)
                 }
                 if (result.size >= limit) break
             }

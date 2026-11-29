@@ -20,7 +20,9 @@ import com.github.innertube.Innertube
 import com.github.innertube.requests.searchPage
 import com.github.innertube.utils.from
 import com.github.soundcore.Soundcore
+import com.github.soundcore.asSoundcoreAlbumItem
 import com.github.soundcore.asSoundcoreArtistItem
+import com.github.soundcore.asSoundcorePlaylistItem
 import com.github.soundcore.asSoundcoreSongItem
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
@@ -84,7 +86,7 @@ private fun <T : Innertube.Item> mergeItems(list1: List<T>?, list2: List<T>?): L
     return result
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalAnimationApi::class)
+@OptIn(ExperimentalAnimationApi::class)
 @UnstableApi
 @Composable
 fun NewSearchResult(
@@ -234,11 +236,14 @@ fun NewSearchResult(
                         tag = "searchResults/$query/albums",
                         itemsPageProvider = { continuation ->
                             if (continuation == null) {
-                                Innertube.searchPage(
+                                val innertubePage = Innertube.searchPage(
                                     query = query,
                                     params = Innertube.SearchFilter.Album.value,
                                     fromMusicShelfRendererContent = Innertube.AlbumItem::from
-                                )
+                                )?.getOrNull()
+                                val soundcoreAlbums = runCatching { Soundcore.searchAlbums(query) }.getOrDefault(emptyList())
+                                val merged = mergeItems(innertubePage?.items, soundcoreAlbums.map { it.asSoundcoreAlbumItem })
+                                Result.success(Innertube.ItemsPage(items = merged, continuation = innertubePage?.continuation))
                             } else {
                                 Innertube.searchPage(
                                     continuation = continuation,
@@ -293,11 +298,14 @@ fun NewSearchResult(
                         tag = "searchResults/$query/playlists",
                         itemsPageProvider = { continuation ->
                             if (continuation == null) {
-                                Innertube.searchPage(
+                                val innertubePage = Innertube.searchPage(
                                     query = query,
                                     params = Innertube.SearchFilter.CommunityPlaylist.value,
                                     fromMusicShelfRendererContent = Innertube.PlaylistItem::from
-                                )
+                                )?.getOrNull()
+                                val soundcorePlaylists = runCatching { Soundcore.searchPlaylists(query) }.getOrDefault(emptyList())
+                                val merged = mergeItems(innertubePage?.items, soundcorePlaylists.map { it.asSoundcorePlaylistItem })
+                                Result.success(Innertube.ItemsPage(items = merged, continuation = innertubePage?.continuation))
                             } else {
                                 Innertube.searchPage(
                                     continuation = continuation,
