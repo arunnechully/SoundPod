@@ -45,18 +45,26 @@ object MusicBrainzService {
         "music director", "musical director", "director",
         "conductor", "orchestrator"
     )
-    private val COMPOSER_TYPES = setOf("composer", "writer", "co-composer")
-    private val LYRICIST_TYPES = setOf("lyricist", "librettist")
+    private val COMPOSER_TYPES = setOf("composer", "co-composer")
+    private val LYRICIST_TYPES = setOf("lyricist", "librettist", "writer")
     private val ARRANGER_TYPES = setOf("arranger", "orchestrator", "instrumentator")
     private val PRODUCER_TYPES = setOf("producer", "executive producer", "co-producer")
     private val SINGER_TYPES = setOf("vocal", "vocals", "lead vocals", "performer", "artist")
+    private val BAND_ARTIST_TYPES = setOf("group", "orchestra", "choir")
+
+    data class MusicBrainzResult(
+        val credits: SongCredits,
+        val isBand: Boolean,
+        val isSoundtrack: Boolean,
+        val primaryArtist: String?,
+    )
 
     suspend fun fetchCredits(
         songId: String,
         title: String,
         artist: String = "",
         album: String? = null,
-    ): SongCredits? = withContext(Dispatchers.IO) {
+    ): MusicBrainzResult? = withContext(Dispatchers.IO) {
         runCatching {
             val urlRecordingId = if (!songId.startsWith("content://") && songId.isNotBlank()) {
                 lookupRecordingByYouTubeId(songId)
@@ -68,10 +76,42 @@ object MusicBrainzService {
 
             Log.d(TAG, "Best MusicBrainz match for '$title' ($songId): $recordingId")
 
-            val relations = fetchRecordingRelations(recordingId)
-            Log.d(TAG, "Fetched ${relations.size} relations for recording $recordingId")
+            val detail = fetchRecordingDetail(recordingId)
+            val direct = detail.relations.orEmpty()
+            val workRelations = direct
+                .filter { it.type == "performance" }
+                .flatMap { it.work?.relations.orEmpty() }
+            val allRelations = direct + workRelations
 
-            parseCredits(songId = songId, title = title, artist = artist, relations = relations)
+            val artistCredits = detail.artistCredit.orEmpty()
+            val isBand = artistCredits.any { credit ->
+                credit.artist?.type?.lowercase() in BAND_ARTIST_TYPES
+            }
+            val primaryArtist = artistCredits
+                .mapNotNull { it.name ?: it.artist?.name }
+                .firstOrNull { it.isNotBlank() }
+
+            val isSoundtrack = detail.releases.orEmpty().any { release ->
+                release.releaseGroup?.secondaryTypes.orEmpty().any {
+                    it.equals("Soundtrack", ignoreCase = true)
+                }
+            }
+
+            val credits = parseCredits(
+                songId = songId,
+                title = title,
+                artist = artist,
+                relations = allRelations,
+                primaryArtist = primaryArtist,
+                isBand = isBand,
+            )
+
+            MusicBrainzResult(
+                credits = credits,
+                isBand = isBand,
+                isSoundtrack = isSoundtrack,
+                primaryArtist = primaryArtist,
+            )
         }.onFailure { e ->
             Log.w(TAG, "MusicBrainz lookup failed for '$title': ${e.message}")
         }.getOrNull()
@@ -132,20 +172,11 @@ object MusicBrainzService {
             .replace(Regex("\\s+"), " ")
             .trim()
 
-    private suspend fun fetchRecordingRelations(recordingId: String): List<MBRelation> {
-        val response: MBRecordingDetail = client.get("$BASE_URL/recording/$recordingId") {
-            parameter("inc", "artist-rels+work-rels+work-level-rels")
+    private suspend fun fetchRecordingDetail(recordingId: String): MBRecordingDetail {
+        return client.get("$BASE_URL/recording/$recordingId") {
+            parameter("inc", "artists+releases+release-groups+artist-rels+work-rels+work-level-rels")
             parameter("fmt", "json")
         }.body()
-
-        val direct = response.relations.orEmpty()
-
-        val workRelations = response.relations
-            ?.filter { it.type == "performance" }
-            ?.flatMap { it.work?.relations.orEmpty() }
-            .orEmpty()
-
-        return direct + workRelations
     }
 
     private fun parseCredits(
@@ -153,6 +184,8 @@ object MusicBrainzService {
         title: String,
         artist: String,
         relations: List<MBRelation>,
+        primaryArtist: String?,
+        isBand: Boolean,
     ): SongCredits {
         fun namesFor(types: Set<String>): String? = relations
             .filter { rel ->
@@ -173,6 +206,8 @@ object MusicBrainzService {
             producer = namesFor(PRODUCER_TYPES),
             conductor = namesFor(setOf("conductor")),
             singer = namesFor(SINGER_TYPES),
+            primaryArtist = primaryArtist,
+            isBand = isBand,
         )
     }
 
@@ -204,7 +239,28 @@ object MusicBrainzService {
     private data class MBRecordingDetail(
         val id: String? = null,
         val title: String? = null,
+        @SerialName("artist-credit") val artistCredit: List<MBArtistCredit>? = null,
+        val releases: List<MBRelease>? = null,
         val relations: List<MBRelation>? = null,
+    )
+
+    @Serializable
+    private data class MBArtistCredit(
+        val name: String? = null,
+        val artist: MBArtist? = null,
+    )
+
+    @Serializable
+    private data class MBRelease(
+        val id: String? = null,
+        val title: String? = null,
+        @SerialName("release-group") val releaseGroup: MBReleaseGroup? = null,
+    )
+
+    @Serializable
+    private data class MBReleaseGroup(
+        @SerialName("primary-type") val primaryType: String? = null,
+        @SerialName("secondary-types") val secondaryTypes: List<String>? = null,
     )
 
     @Serializable
@@ -219,6 +275,7 @@ object MusicBrainzService {
     private data class MBArtist(
         val id: String? = null,
         val name: String? = null,
+        val type: String? = null,
     )
 
     @Serializable

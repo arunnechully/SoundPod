@@ -42,8 +42,11 @@ object SongDetailRepository {
         // ── 1. Check saved local metadata first (no web or YTM calls needed) ──
         val cached = db.getSongCredits(songId)
         if (cached != null) {
-            val isPermanent = cached.hasSavedResolution || (cached.hasMeaningfulCredit() && !cached.isStale)
-            val isRecentFallback = !cached.creditsSource.isNullOrBlank() &&
+            val isPermanent = cached.hasSavedResolution ||
+                (cached.resolutionVersion >= SongCredits.CURRENT_RESOLUTION_VERSION &&
+                    cached.hasMeaningfulCredit() && !cached.isStale)
+            val isRecentFallback = cached.resolutionVersion >= SongCredits.CURRENT_RESOLUTION_VERSION &&
+                !cached.creditsSource.isNullOrBlank() &&
                 ((System.currentTimeMillis() - cached.fetchedAt) < NEGATIVE_CACHE_TTL_MS)
 
             if (isPermanent || isRecentFallback) {
@@ -63,12 +66,13 @@ object SongDetailRepository {
         }
 
         // ── 2. Gather details from all sources first (Web, MusicBrainz, YTM) ──
-        val (webResult, mbCredits, ytAlbumAuthor) = coroutineScope {
+        val (webResult, mbResult, ytAlbumAuthor) = coroutineScope {
             val webDeferred = async {
                 InternetSongSearchService.searchBySongId(
                     songId = songId,
                     fallbackTitle = songTitle.ifBlank { null },
                     fallbackAlbum = albumTitle,
+                    fallbackArtist = ytTrackArtist,
                 )
             }
             val mbDeferred = async {
@@ -87,8 +91,8 @@ object SongDetailRepository {
 
         val effectiveTitle = webResult.resolvedTitle ?: songTitle.ifBlank { null }
         val effectiveAlbum = albumTitle ?: webResult.resolvedAlbum
+        val mbCredits = mbResult?.credits
 
-        // Merge rich credits (singer, composer, lyricist, arranger, producer, conductor)
         val mergedCredits = InternetSongSearchService.mergeCredits(
             songId = songId,
             title = effectiveTitle.orEmpty(),
@@ -98,14 +102,21 @@ object SongDetailRepository {
             webResult.ddgCredits,
         )
 
-        // ── 3. Consensus algorithm: check if "Music by" / artist is same everywhere ──
-        val resolution = resolveMusicDirector(
+        // ── 3. Band vs Solo Artist vs Film/Soundtrack Music Director resolution ──
+        val isBand = mbResult?.isBand == true || webResult.isBand
+        val isSoundtrack = mbResult?.isSoundtrack == true || webResult.isSoundtrack
+
+        val resolution = resolveDisplayCredit(
+            isBand = isBand,
+            isSoundtrack = isSoundtrack,
             ytTrackArtist = ytTrackArtist,
             ytAlbumAuthor = ytAlbumAuthor,
-            wikiDirector = webResult.wikiCredits?.bestDirectorOrComposer(),
-            mbDirector = mbCredits?.bestDirectorOrComposer(),
-            descDirector = webResult.descCredits?.bestDirectorOrComposer(),
-            ddgDirector = webResult.ddgCredits?.bestDirectorOrComposer(),
+            mbArtist = mbResult?.primaryArtist,
+            wikiArtist = webResult.wikiArtist,
+            wikiDirector = webResult.wikiCredits?.explicitDirector(allowComposer = isSoundtrack),
+            mbDirector = mbCredits?.explicitDirector(allowComposer = isSoundtrack),
+            descDirector = webResult.descCredits?.explicitDirector(allowComposer = isSoundtrack),
+            ddgDirector = webResult.ddgCredits?.explicitDirector(allowComposer = isSoundtrack),
         )
 
         // ── 4. Always save the resolved metadata to Room DB for future plays ──
@@ -120,14 +131,19 @@ object SongDetailRepository {
             conductor = mergedCredits?.conductor,
             singer = mergedCredits?.singer ?: ytTrackArtist,
             creditsSource = resolution.source.name,
+            primaryArtist = resolution.primaryArtist,
+            isBand = isBand,
+            resolutionVersion = SongCredits.CURRENT_RESOLUTION_VERSION,
         )
         db.upsert(creditsToSave)
 
-        // Also persist album authorsText locally if album exists and was empty
-        if (albumId != null && !resolution.musicDirector.isNullOrBlank()) {
+        val albumAuthorToSave = resolution.primaryArtist?.takeIf { isBand }
+            ?: resolution.musicDirector
+            ?: resolution.primaryArtist
+        if (albumId != null && !albumAuthorToSave.isNullOrBlank()) {
             val localAlbum = db.getAlbum(albumId)
             if (localAlbum != null && localAlbum.authorsText.isNullOrBlank()) {
-                db.update(localAlbum.copy(authorsText = resolution.musicDirector))
+                db.update(localAlbum.copy(authorsText = albumAuthorToSave))
             }
         }
 
@@ -142,97 +158,134 @@ object SongDetailRepository {
         )
     }
 
-    private data class DirectorResolution(
+    private data class CreditResolution(
         val musicDirector: String?,
+        val primaryArtist: String?,
         val source: CreditsSource,
     )
 
-    /**
-     * Checks if the "Music by" / artist name is the same everywhere across local/YTM
-     * and online sources. If it differs, selects the verified music director from the
-     * online search sources by consensus vote / source authority.
-     */
-    private fun resolveMusicDirector(
+    private fun resolveDisplayCredit(
+        isBand: Boolean,
+        isSoundtrack: Boolean,
         ytTrackArtist: String?,
         ytAlbumAuthor: String?,
+        mbArtist: String?,
+        wikiArtist: String?,
         wikiDirector: String?,
         mbDirector: String?,
         descDirector: String?,
         ddgDirector: String?,
-    ): DirectorResolution {
-        val onlineCandidates = listOfNotNull(
+    ): CreditResolution {
+        // Rule A: Band / Group song (e.g. "Believer" by Imagine Dragons)
+        // Always show the band name — never an individual band member or songwriter.
+        if (isBand) {
+            val bandCandidates = listOfNotNull(
+                mbArtist?.let { it to CreditsSource.MUSICBRAINZ },
+                wikiArtist?.let { it to CreditsSource.INTERNET_SEARCH },
+                ytAlbumAuthor?.let { it to CreditsSource.YOUTUBE_MUSIC },
+                ytTrackArtist?.let { it to CreditsSource.TRACK_ARTIST },
+            ).filter { it.first.isNotBlank() }
+
+            val distinctNormalized = bandCandidates.map { normalizeName(it.first) }.distinct()
+            val winner = if (bandCandidates.size >= 2 && distinctNormalized.size == 1) {
+                bandCandidates.first().first to CreditsSource.CONSENSUS
+            } else {
+                val voted = bandCandidates
+                    .groupBy { normalizeName(it.first) }
+                    .filterKeys { it.isNotBlank() }
+                    .values
+                    .maxByOrNull { it.size }
+                    ?.firstOrNull()
+                voted ?: (ytTrackArtist to CreditsSource.NONE)
+            }
+
+            return CreditResolution(
+                musicDirector = null,
+                primaryArtist = winner.first,
+                source = winner.second,
+            )
+        }
+
+        // Rule B: Explicit Music Director / Soundtrack song (e.g. film songs where YTM shows singer first)
+        val onlineDirectorCandidates = listOfNotNull(
             wikiDirector?.let { it to CreditsSource.INTERNET_SEARCH },
             mbDirector?.let { it to CreditsSource.MUSICBRAINZ },
             descDirector?.let { it to CreditsSource.INTERNET_SEARCH },
             ddgDirector?.let { it to CreditsSource.INTERNET_SEARCH },
-        )
+        ).filter { it.first.isNotBlank() }
 
-        val allSources = buildList {
-            ytTrackArtist?.takeIf { it.isNotBlank() }?.let { add(it) }
-            ytAlbumAuthor?.takeIf { it.isNotBlank() }?.let { add(it) }
-            onlineCandidates.forEach { (name, _) ->
-                if (name.isNotBlank()) add(name)
+        if (isSoundtrack || onlineDirectorCandidates.isNotEmpty()) {
+            val allDirectorSources = buildList {
+                ytTrackArtist?.takeIf { it.isNotBlank() }?.let { add(it) }
+                ytAlbumAuthor?.takeIf { it.isNotBlank() }?.let { add(it) }
+                onlineDirectorCandidates.forEach { (name, _) -> add(name) }
+            }
+
+            if (allDirectorSources.size >= 2) {
+                val distinctNormalized = allDirectorSources.map { normalizeName(it) }.distinct()
+                if (distinctNormalized.size == 1 && distinctNormalized.first().isNotBlank()) {
+                    val agreed = onlineDirectorCandidates.firstOrNull()?.first
+                        ?: ytAlbumAuthor
+                        ?: ytTrackArtist
+                    return CreditResolution(
+                        musicDirector = agreed,
+                        primaryArtist = mbArtist ?: wikiArtist ?: ytAlbumAuthor ?: ytTrackArtist,
+                        source = CreditsSource.CONSENSUS,
+                    )
+                }
+            }
+
+            if (onlineDirectorCandidates.isNotEmpty()) {
+                val winningGroup = onlineDirectorCandidates
+                    .groupBy { normalizeName(it.first) }
+                    .filterKeys { it.isNotBlank() }
+                    .values
+                    .maxByOrNull { it.size }
+                    ?.firstOrNull()
+
+                if (winningGroup != null) {
+                    return CreditResolution(
+                        musicDirector = winningGroup.first,
+                        primaryArtist = mbArtist ?: wikiArtist ?: ytAlbumAuthor ?: ytTrackArtist,
+                        source = winningGroup.second,
+                    )
+                }
             }
         }
 
-        // Case 1: "Music by" / artist name is the same everywhere across all available sources
-        if (allSources.size >= 2) {
-            val distinctNormalized = allSources.map { normalizeName(it) }.distinct()
+        // Rule C: Solo Artist / Person song (e.g. Ed Sheeran) — keep the recording artist, not co-writers.
+        val artistCandidates = listOfNotNull(
+            mbArtist?.let { it to CreditsSource.MUSICBRAINZ },
+            wikiArtist?.let { it to CreditsSource.INTERNET_SEARCH },
+            ytAlbumAuthor?.let { it to CreditsSource.YOUTUBE_MUSIC },
+            ytTrackArtist?.let { it to CreditsSource.TRACK_ARTIST },
+        ).filter { it.first.isNotBlank() }
+
+        if (artistCandidates.size >= 2) {
+            val distinctNormalized = artistCandidates.map { normalizeName(it.first) }.distinct()
             if (distinctNormalized.size == 1 && distinctNormalized.first().isNotBlank()) {
-                val agreedName = onlineCandidates.firstOrNull()?.first
-                    ?: ytAlbumAuthor
-                    ?: ytTrackArtist
-                return DirectorResolution(
-                    musicDirector = agreedName,
+                return CreditResolution(
+                    musicDirector = null,
+                    primaryArtist = artistCandidates.first().first,
                     source = CreditsSource.CONSENSUS,
                 )
             }
         }
 
-        // Case 2: Sources differ (e.g., YTM shows singer first) -> rely on online search data
-        if (onlineCandidates.isNotEmpty()) {
-            val groupedByNormalized = onlineCandidates.groupBy { normalizeName(it.first) }
-                .filterKeys { it.isNotBlank() }
-
-            // Prefer the online candidate that appears across the most online sources;
-            // tie-breaker respects authority order (Wikipedia -> MusicBrainz -> YT Desc -> DDG)
-            val winningGroup = groupedByNormalized.values
-                .maxByOrNull { it.size }
-                ?.firstOrNull()
-
-            if (winningGroup != null) {
-                return DirectorResolution(
-                    musicDirector = winningGroup.first,
-                    source = winningGroup.second,
-                )
-            }
-        }
-
-        // Case 3: No online "Music by" found -> fallback to YTM album author, then track artist
-        if (!ytAlbumAuthor.isNullOrBlank()) {
-            return DirectorResolution(
-                musicDirector = ytAlbumAuthor,
-                source = CreditsSource.YOUTUBE_MUSIC,
-            )
-        }
-
-        if (!ytTrackArtist.isNullOrBlank()) {
-            return DirectorResolution(
-                musicDirector = ytTrackArtist,
-                source = CreditsSource.TRACK_ARTIST,
-            )
-        }
-
-        return DirectorResolution(
+        val bestArtist = artistCandidates.firstOrNull()
+        return CreditResolution(
             musicDirector = null,
-            source = CreditsSource.NONE,
+            primaryArtist = bestArtist?.first,
+            source = bestArtist?.second ?: CreditsSource.NONE,
         )
     }
 
-    private fun SongCredits.bestDirectorOrComposer(): String? =
-        (musicDirector ?: composer ?: arranger ?: conductor)
-            ?.firstCredit()
-            ?.takeIf { it.isNotBlank() }
+    private fun SongCredits.explicitDirector(allowComposer: Boolean): String? {
+        val raw = musicDirector
+            ?: (if (allowComposer) composer else null)
+            ?: conductor
+        return raw?.firstCredit()?.takeIf { it.isNotBlank() }
+    }
 
     private fun normalizeName(name: String): String =
         name.lowercase()
@@ -270,6 +323,8 @@ object SongDetailRepository {
         albumTitle = albumTitle,
         albumId = albumId,
         musicDirector = credits.musicDirector?.firstCredit(),
+        primaryArtist = credits.primaryArtist?.firstCredit(),
+        isBand = credits.isBand,
         singer = credits.singer?.firstCredit(),
         composer = credits.composer?.firstCredit(),
         lyricist = credits.lyricist?.firstCredit(),
@@ -281,6 +336,7 @@ object SongDetailRepository {
 
     private fun SongCredits.hasMeaningfulCredit(): Boolean =
         !musicDirector.isNullOrBlank() ||
+            !primaryArtist.isNullOrBlank() ||
             !composer.isNullOrBlank() ||
             !arranger.isNullOrBlank() ||
             !conductor.isNullOrBlank()

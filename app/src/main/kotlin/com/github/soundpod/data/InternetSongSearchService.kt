@@ -49,6 +49,9 @@ object InternetSongSearchService {
     data class WebSearchResult(
         val resolvedTitle: String? = null,
         val resolvedAlbum: String? = null,
+        val isBand: Boolean = false,
+        val isSoundtrack: Boolean = false,
+        val wikiArtist: String? = null,
         val descCredits: SongCredits? = null,
         val wikiCredits: SongCredits? = null,
         val ddgCredits: SongCredits? = null,
@@ -59,6 +62,7 @@ object InternetSongSearchService {
         songId: String,
         fallbackTitle: String? = null,
         fallbackAlbum: String? = null,
+        fallbackArtist: String? = null,
     ): WebSearchResult = withContext(Dispatchers.IO) {
         if (songId.isBlank() || songId.startsWith("content://")) {
             return@withContext WebSearchResult(
@@ -75,14 +79,14 @@ object InternetSongSearchService {
 
         val ddgCredits = searchDuckDuckGo(songId, cleanTitle, albumHint)
 
-        val wikiCredits = if (cleanTitle.isNotBlank()) {
-            searchWikipedia(songId, cleanTitle, albumHint)
+        val wikiResult = if (cleanTitle.isNotBlank()) {
+            searchWikipedia(songId, cleanTitle, albumHint, fallbackArtist)
         } else null
 
         val merged = mergeCredits(
             songId = songId,
             title = cleanTitle.ifBlank { rawTitle },
-            wikiCredits,
+            wikiResult?.credits,
             descCredits,
             ddgCredits,
         )
@@ -90,8 +94,14 @@ object InternetSongSearchService {
         WebSearchResult(
             resolvedTitle = cleanTitle.ifBlank { null },
             resolvedAlbum = albumHint,
+            isBand = wikiResult?.isBand == true,
+            isSoundtrack = wikiResult?.isSoundtrack == true ||
+                (!watchInfo?.description.isNullOrBlank() &&
+                    Regex("""(?i)\b(?:music director|soundtrack|from\s+["']|film|movie)\b""")
+                        .containsMatchIn(watchInfo.description)),
+            wikiArtist = wikiResult?.primaryArtist,
             descCredits = descCredits,
-            wikiCredits = wikiCredits,
+            wikiCredits = wikiResult?.credits,
             ddgCredits = ddgCredits,
             credits = merged,
         )
@@ -220,15 +230,23 @@ object InternetSongSearchService {
             Log.d(TAG, "DuckDuckGo search failed for '$query': ${it.message}")
         }.getOrDefault("")
 
+    private data class WikiResult(
+        val credits: SongCredits?,
+        val primaryArtist: String?,
+        val isBand: Boolean,
+        val isSoundtrack: Boolean,
+    )
+
     private suspend fun searchWikipedia(
         songId: String,
         cleanTitle: String,
         albumHint: String?,
-    ): SongCredits? = runCatching {
-        val searchQuery = if (!albumHint.isNullOrBlank()) {
-            "$cleanTitle $albumHint song"
-        } else {
-            "$cleanTitle song music"
+        artistHint: String?,
+    ): WikiResult? = runCatching {
+        val searchQuery = when {
+            !albumHint.isNullOrBlank() -> "$cleanTitle $albumHint song"
+            !artistHint.isNullOrBlank() -> "$cleanTitle $artistHint song"
+            else -> "$cleanTitle song music"
         }
 
         val searchRes: WikiSearchResponse = client.get("https://en.wikipedia.org/w/api.php") {
@@ -242,14 +260,18 @@ object InternetSongSearchService {
         val candidates = searchRes.query?.search.orEmpty()
         if (candidates.isEmpty()) return@runCatching null
 
-        // Prefer pages whose title matches the song or album/film
         val bestTitle = candidates.firstOrNull { item ->
+            val t = item.title.lowercase()
+            t.contains(cleanTitle.lowercase()) &&
+                (t.contains("song") ||
+                    (!artistHint.isNullOrBlank() && t.contains(artistHint.lowercase())) ||
+                    (!albumHint.isNullOrBlank() && t.contains(albumHint.lowercase())))
+        }?.title ?: candidates.firstOrNull { item ->
             val t = item.title.lowercase()
             t.contains(cleanTitle.lowercase()) ||
                 (!albumHint.isNullOrBlank() && t.contains(albumHint.lowercase()))
         }?.title ?: candidates.first().title
 
-        // Fetch raw wikitext of the top section to parse Infobox fields
         val revisionsRes: WikiRevisionResponse = client.get("https://en.wikipedia.org/w/api.php") {
             parameter("action", "query")
             parameter("prop", "revisions|extracts")
@@ -267,7 +289,6 @@ object InternetSongSearchService {
         val wikitext = page.revisions?.firstOrNull()?.slots?.main?.content.orEmpty()
         val extract = page.extract.orEmpty()
 
-        // Verify the Wikipedia page is actually related to the song
         val combinedText = "$wikitext\n$extract".lowercase()
         val titleWordMatch = cleanTitle.lowercase()
             .split(Regex("\\s+"))
@@ -275,10 +296,16 @@ object InternetSongSearchService {
             .any { combinedText.contains(it) }
         if (!titleWordMatch) return@runCatching null
 
-        val infoboxCredits = parseWikipediaInfobox(songId, cleanTitle, wikitext)
+        val infobox = parseWikipediaInfobox(songId, cleanTitle, wikitext, extract)
         val extractCredits = parseStructuredCredits(songId, cleanTitle, extract)
 
-        mergeCredits(songId, cleanTitle, infoboxCredits, extractCredits)
+        val mergedCredits = mergeCredits(songId, cleanTitle, infobox?.credits, extractCredits)
+        WikiResult(
+            credits = mergedCredits,
+            primaryArtist = infobox?.primaryArtist ?: mergedCredits?.primaryArtist,
+            isBand = infobox?.isBand == true,
+            isSoundtrack = infobox?.isSoundtrack == true,
+        )
     }.onFailure {
         Log.d(TAG, "Wikipedia lookup failed for '$cleanTitle': ${it.message}")
     }.getOrNull()
@@ -287,10 +314,12 @@ object InternetSongSearchService {
         songId: String,
         title: String,
         wikitext: String,
-    ): SongCredits? {
-        if (wikitext.isBlank()) return null
+        extract: String,
+    ): WikiResult? {
+        if (wikitext.isBlank() && extract.isBlank()) return null
 
         fun infoboxField(vararg keys: String): String? {
+            if (wikitext.isBlank()) return null
             for (key in keys) {
                 val regex = Regex(
                     """(?im)^\s*\|\s*$key\s*=\s*(.+?)(?=\n\s*\||\n\s*\}\}|\z)""",
@@ -304,25 +333,48 @@ object InternetSongSearchService {
         }
 
         val musicDirector = infoboxField("music", "music_director", "music director")
-        val composer = infoboxField("composer", "composed_by", "writer")
-        val lyricist = infoboxField("lyrics", "lyricist", "text")
-        val singer = infoboxField("singer", "singers", "artist", "vocals", "performed_by")
+        val composer = infoboxField("composer", "composed_by")
+        val lyricist = infoboxField("lyrics", "lyricist", "text", "writer")
+        val infoboxArtist = infoboxField("artist", "group", "band")
+        val singer = infoboxField("singer", "singers", "vocals", "performed_by")
         val producer = infoboxField("producer", "producers")
         val arranger = infoboxField("arranger")
 
-        if (listOf(musicDirector, composer, lyricist, singer, producer, arranger).all { it == null }) {
+        val isGroupField = infoboxField("group", "band") != null
+        val introIndicatesBand = Regex(
+            """(?i)\b(?:is|was)\s+(?:a|an)\s+(?:\d{4}\s+)?song\b[^.]{0,120}\bby\s+(?:the\s+)?[^.]{0,60}\b(?:band|rock group|pop group|musical group|duo|trio|quartet|boy band|girl group|hip hop group|supergroup)\b"""
+        ).containsMatchIn(extract)
+        val isBand = isGroupField || introIndicatesBand
+
+        val isSoundtrack = musicDirector != null ||
+            infoboxField("film", "movie", "soundtrack") != null ||
+            Regex("""(?i)\b(?:soundtrack|from\s+the\s+(?:\d{4}\s+)?(?:film|movie))\b""")
+                .containsMatchIn(extract)
+
+        if (listOf(musicDirector, composer, lyricist, infoboxArtist, singer, producer, arranger).all { it == null } &&
+            !isBand
+        ) {
             return null
         }
 
-        return SongCredits(
+        val credits = SongCredits(
             songId = songId,
             lookupKey = MusicBrainzService.lookupKey(title, ""),
-            musicDirector = musicDirector ?: composer,
+            musicDirector = if (isBand) null else musicDirector,
             composer = composer,
             lyricist = lyricist,
             arranger = arranger,
             producer = producer,
             singer = singer,
+            primaryArtist = infoboxArtist,
+            isBand = isBand,
+        )
+
+        return WikiResult(
+            credits = credits,
+            primaryArtist = infoboxArtist,
+            isBand = isBand,
+            isSoundtrack = isSoundtrack,
         )
     }
 
@@ -388,8 +440,8 @@ object InternetSongSearchService {
 
         val musicDirector = matchLabel(
             "Music Director", "Musical Director", "Music By", "Music",
-            "Composed By", "Composer", "Score"
-        ) ?: matchProse("music composed by", "composed by", "music directed by", "music by")
+            "Music Directed By", "Score"
+        ) ?: matchProse("music composed by", "music directed by", "music by")
 
         val composer = matchLabel("Composer", "Composed By", "Music Composer")
             ?: matchProse("composed by")
@@ -413,7 +465,7 @@ object InternetSongSearchService {
         return SongCredits(
             songId = songId,
             lookupKey = MusicBrainzService.lookupKey(title, ""),
-            musicDirector = musicDirector ?: composer,
+            musicDirector = musicDirector,
             composer = composer,
             lyricist = lyricist,
             arranger = arranger,
@@ -490,6 +542,8 @@ object InternetSongSearchService {
             producer = firstNonBlank { it.producer },
             conductor = firstNonBlank { it.conductor },
             singer = firstNonBlank { it.singer },
+            primaryArtist = firstNonBlank { it.primaryArtist },
+            isBand = valid.any { it.isBand },
         )
     }
 
