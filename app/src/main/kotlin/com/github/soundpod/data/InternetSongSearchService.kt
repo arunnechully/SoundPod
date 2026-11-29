@@ -399,7 +399,7 @@ object InternetSongSearchService {
         text = stripHtml(text)
 
         val parts = text.split(Regex("[|\n,;]"))
-            .map { it.trim().replace(Regex("\\s+"), " ") }
+            .mapNotNull { sanitizeNameFragment(it) }
             .filter {
                 it.length in 2..60 &&
                     !it.startsWith("http", ignoreCase = true) &&
@@ -423,7 +423,6 @@ object InternetSongSearchService {
                 """(?im)(?:^|\n|\||•|·|;|\.\s+)\s*(?:$joinedLabels)\s*[:\-–]\s*([^\n|•·;]{2,70})"""
             )
             val match = lineRegex.find(text)?.groupValues?.getOrNull(1)
-                ?.substringBefore(". ")
             val cleaned = match?.let { cleanCreditValue(it) }
             if (!cleaned.isNullOrBlank()) return cleaned
             return null
@@ -431,8 +430,9 @@ object InternetSongSearchService {
 
         fun matchProse(vararg phrases: String): String? {
             val joined = phrases.joinToString("|")
+            val nameToken = """(?:[A-Z]\.|[A-Z][a-zA-Z'\-]+)"""
             val proseRegex = Regex(
-                """(?i)\b(?:$joined)\s+([A-Z][a-zA-Z.'\-]+(?:\s+[A-Z][a-zA-Z.'\-]+){0,3})"""
+                """\b(?i:$joined)\s+($nameToken(?:\s+$nameToken){0,3})"""
             )
             val match = proseRegex.find(text)?.groupValues?.getOrNull(1)
             return match?.let { cleanCreditValue(it) }
@@ -477,7 +477,8 @@ object InternetSongSearchService {
     private fun cleanCreditValue(raw: String): String? {
         val cleaned = raw
             .replace(Regex("""\s*\([^)]*\)"""), "")
-            .replace(Regex("""\s*\[[^\]]*\]"""), "")
+            .replace(Regex("""\s*\[[^\]]*]"""), "")
+            .let { stripSentenceTail(it) }
             .trim()
             .trimEnd('.', ',', ';', '-', '–', '|')
             .trim()
@@ -489,11 +490,37 @@ object InternetSongSearchService {
         }
 
         return cleaned.split(Regex("\\s*(?:,|&|/|\\band\\b)\\s*", RegexOption.IGNORE_CASE))
-            .map { it.trim() }
+            .mapNotNull { sanitizeNameFragment(it) }
             .filter { it.length in 2..50 }
             .distinct()
             .takeIf { it.isNotEmpty() }
             ?.joinToString("|")
+    }
+
+    /**
+     * Strips trailing sentence fragments like `". The album ..."` while preserving
+     * single-letter initials such as `"A. R. Rahman"` or `"S. P. Balasubrahmanyam"`.
+     */
+    fun stripSentenceTail(raw: String): String {
+        val cutSentence = raw.replace(Regex("""(?<!\b[A-Za-z])\.\s+.*"""), "")
+        return cutSentence
+            .replace(Regex("""\s+(?:the\s+album|album|soundtrack|from\s+the\s+album)\b.*""", RegexOption.IGNORE_CASE), "")
+            .trim()
+    }
+
+    fun sanitizeNameFragment(raw: String): String? {
+        val text = stripSentenceTail(raw)
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .trimEnd('.', ',', ';', '-', '–', '|')
+            .trim()
+        if (text.length < 2) return null
+        val stopWords = setOf(
+            "the", "album", "song", "film", "movie", "soundtrack",
+            "released", "unknown", "various", "featured", "from"
+        )
+        if (text.lowercase() in stopWords) return null
+        return text
     }
 
     fun cleanSongTitle(rawTitle: String): String {

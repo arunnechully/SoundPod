@@ -35,7 +35,7 @@ data class SongCredits(
         get() = (System.currentTimeMillis() - fetchedAt) > CACHE_TTL_MS
 
     companion object {
-        const val CURRENT_RESOLUTION_VERSION = 2
+        const val CURRENT_RESOLUTION_VERSION = 3
         const val CACHE_TTL_MS = 30L * 24 * 60 * 60 * 1000 // 30 days
         private val PERMANENT_SOURCES = setOf(
             SongDetail.CreditsSource.CONSENSUS.name,

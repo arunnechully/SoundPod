@@ -120,10 +120,12 @@ object SongDetailRepository {
         )
 
         // ── 4. Always save the resolved metadata to Room DB for future plays ──
+        val cleanDirector = resolution.musicDirector?.let { InternetSongSearchService.sanitizeNameFragment(it) }
+        val cleanPrimary = resolution.primaryArtist?.let { InternetSongSearchService.sanitizeNameFragment(it) }
         val creditsToSave = SongCredits(
             songId = songId,
             lookupKey = MusicBrainzService.lookupKey(effectiveTitle.orEmpty(), ytTrackArtist.orEmpty()),
-            musicDirector = resolution.musicDirector,
+            musicDirector = cleanDirector,
             composer = mergedCredits?.composer,
             lyricist = mergedCredits?.lyricist,
             arranger = mergedCredits?.arranger,
@@ -131,15 +133,15 @@ object SongDetailRepository {
             conductor = mergedCredits?.conductor,
             singer = mergedCredits?.singer ?: ytTrackArtist,
             creditsSource = resolution.source.name,
-            primaryArtist = resolution.primaryArtist,
+            primaryArtist = cleanPrimary,
             isBand = isBand,
             resolutionVersion = SongCredits.CURRENT_RESOLUTION_VERSION,
         )
         db.upsert(creditsToSave)
 
-        val albumAuthorToSave = resolution.primaryArtist?.takeIf { isBand }
-            ?: resolution.musicDirector
-            ?: resolution.primaryArtist
+        val albumAuthorToSave = cleanPrimary?.takeIf { isBand }
+            ?: cleanDirector
+            ?: cleanPrimary
         if (albumId != null && !albumAuthorToSave.isNullOrBlank()) {
             val localAlbum = db.getAlbum(albumId)
             if (localAlbum != null && localAlbum.authorsText.isNullOrBlank()) {
