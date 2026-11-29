@@ -12,6 +12,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
@@ -30,6 +32,7 @@ import androidx.media3.common.Player
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.utils.DisposableListener
+import com.github.soundpod.viewmodels.SongDetailViewModel
 
 @Composable
 fun PlayerMediaItem(
@@ -52,49 +55,61 @@ fun PlayerMediaItem(
         }
     }
 
+    val songDetailViewModel = remember(player) { SongDetailViewModel() }
+    DisposableEffect(player) {
+        songDetailViewModel.attachPlayer(player)
+        onDispose { songDetailViewModel.detachPlayer() }
+    }
+    val songDetail by songDetailViewModel.detail.collectAsState()
+
+    val displayedArtist: String = remember(songDetail, currentItem) {
+        val matchingDetail = songDetail?.takeIf { it.songId == currentItem?.mediaId }
+        matchingDetail?.bestCreditLine
+            ?: run {
+                val rawArtist = currentItem?.mediaMetadata?.artist?.toString().orEmpty()
+                rawArtist
+                    .split(Regex("\\s*(?:,|&|/|;|•|·|∙|feat\\.?|ft\\.?)\\s*", RegexOption.IGNORE_CASE))
+                    .firstOrNull()
+                    ?.trim()
+                    ?.trimEnd { (it == '.') || (it == ',') || (it == '•') || (it == '·') || (it == '∙') }
+                    ?.trim()
+                    .orEmpty()
+            }
+    }
+
     Column(
         horizontalAlignment = contentAlignment,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPadding)
+            .padding(horizontal = horizontalPadding),
     ) {
         Text(
-            text = currentItem?.mediaMetadata?.title?.toString() ?: stringResource(R.string.no_song_playing),
+            text = currentItem?.mediaMetadata?.title?.toString()
+                ?: stringResource(R.string.no_song_playing),
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.basicMarquee(),
             style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.ExtraBold,
             ),
-            maxLines = 1
+            maxLines = 1,
         )
 
         Spacer(modifier = Modifier.height(4.dp))
-
-        val rawArtist = currentItem?.mediaMetadata?.artist?.toString().orEmpty()
-        val primaryArtist = remember(rawArtist) {
-            rawArtist
-                .split(Regex("\\s*(?:,|&|/|;|•|·|∙|feat\\.?|ft\\.?)\\s*", RegexOption.IGNORE_CASE))
-                .firstOrNull()
-                ?.trim()
-                ?.trimEnd { it == '.' || it == ',' || it == '•' || it == '·' || it == '∙' }
-                ?.trim()
-                .orEmpty()
-        }
 
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(
                     enabled = onGoToArtist != null && currentItem != null,
-                    onClick = onGoToArtist ?: {}
-                )
+                    onClick = onGoToArtist ?: {},
+                ),
         ) {
             Text(
-                text = primaryArtist,
+                text = displayedArtist,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

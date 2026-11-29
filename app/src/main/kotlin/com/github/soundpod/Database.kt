@@ -53,6 +53,7 @@ import com.github.soundpod.models.SearchQuery
 import com.github.soundpod.models.Song
 import com.github.soundpod.models.SongAlbumMap
 import com.github.soundpod.models.SongArtistMap
+import com.github.soundpod.models.SongCredits
 import com.github.soundpod.models.SongLikeData
 import com.github.soundpod.models.SongPlaylistMap
 import com.github.soundpod.models.SongWithContentLength
@@ -289,6 +290,9 @@ interface Database {
 
     @Query("SELECT * FROM Album WHERE id = :id")
     fun album(id: String): Flow<Album?>
+
+    @Query("SELECT * FROM Album WHERE id = :id")
+    fun getAlbum(id: String): Album?
 
     @Query("SELECT timestamp FROM Album WHERE id = :id")
     fun albumTimestamp(id: String): Long?
@@ -757,6 +761,14 @@ interface Database {
     fun checkpoint() {
         raw(SimpleSQLiteQuery("PRAGMA wal_checkpoint(FULL)"))
     }
+
+    // ── SongCredits (MusicBrainz cache) ──────────────────────────────────────
+
+    @Query("SELECT * FROM SongCredits WHERE songId = :songId")
+    fun getSongCredits(songId: String): SongCredits?
+
+    @Upsert
+    fun upsert(songCredits: SongCredits)
 }
 
 @androidx.room.Database(
@@ -764,10 +776,11 @@ interface Database {
         Song::class, SongPlaylistMap::class, Playlist::class, Artist::class,
         SongArtistMap::class, Album::class, SongAlbumMap::class, SearchQuery::class,
         QueuedMediaItem::class, Format::class, Event::class, Lyrics::class,
-        PrecachedSong::class, DownloadedSong::class, SongLikeData::class
+        PrecachedSong::class, DownloadedSong::class, SongLikeData::class,
+        SongCredits::class
     ],
     views = [SortedSongPlaylistMap::class],
-    version = 30,
+    version = 32,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -794,6 +807,8 @@ interface Database {
         AutoMigration(from = 27, to = 28),
         AutoMigration(from = 28, to = 29),
         AutoMigration(from = 29, to = 30),
+        AutoMigration(from = 30, to = 31),
+        AutoMigration(from = 31, to = 32),
     ],
 )
 @TypeConverters(Converters::class)
