@@ -16,6 +16,8 @@ import com.github.soundcore.asSoundcoreArtistItem
 import com.github.soundcore.asSoundcorePlaylistItem
 import com.github.soundcore.asSoundcoreSongItem
 import com.github.soundpod.db
+import com.github.soundpod.utils.filterUniqueAlbums
+import com.github.soundpod.utils.filterUniqueArtists
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -171,8 +173,12 @@ class SearchViewModel : ViewModel() {
                 songResults = mergeItems(innertubeSongs, soundcoreSongs.map { it.asSoundcoreSongItem })
                     .filterNot { it.key in blacklistedIds }
                     .take(10)
-                albumResults = mergeItems(innertubeAlbums, soundcoreAlbums.map { it.asSoundcoreAlbumItem }).take(10)
-                artistResults = mergeItems(innertubeArtists, soundcoreArtists.map { it.asSoundcoreArtistItem }).take(10)
+                albumResults = mergeItems(innertubeAlbums, soundcoreAlbums.map { it.asSoundcoreAlbumItem })
+                    .filterUniqueAlbums()
+                    .take(10)
+                artistResults = mergeItems(innertubeArtists, soundcoreArtists.map { it.asSoundcoreArtistItem })
+                    .filterUniqueArtists()
+                    .take(10)
                 playlistResults = mergeItems(innertubePlaylists, soundcorePlaylists.map { it.asSoundcorePlaylistItem }).take(10)
                 videoResults = innertubeVideos
                     ?.filterNot { it.key in blacklistedIds }

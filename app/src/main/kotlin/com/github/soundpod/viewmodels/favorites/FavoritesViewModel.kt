@@ -15,6 +15,8 @@ import com.github.soundpod.enums.AlbumSortBy
 import com.github.soundpod.enums.ArtistSortBy
 import com.github.soundpod.enums.SongSortBy
 import com.github.soundpod.enums.SortOrder
+import com.github.soundpod.utils.filterUniqueLocalAlbums
+import com.github.soundpod.utils.filterUniqueLocalArtists
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -52,12 +54,12 @@ class FavoritesViewModel : ViewModel() {
         }
         viewModelScope.launch {
             db.albums(AlbumSortBy.DateAdded, SortOrder.Descending).collectLatest {
-                favoriteAlbums = it
+                favoriteAlbums = it.filterUniqueLocalAlbums()
             }
         }
         viewModelScope.launch {
             db.artists(ArtistSortBy.DateAdded, SortOrder.Descending).collectLatest {
-                favoriteArtists = it
+                favoriteArtists = it.filterUniqueLocalArtists()
             }
         }
         // For now, let's just show all local playlists if we don't have a "favorite" flag yet

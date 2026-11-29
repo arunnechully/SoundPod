@@ -12,6 +12,9 @@ import com.github.innertube.requests.newReleases
 import com.github.innertube.requests.relatedPage
 import com.github.soundpod.db
 import com.github.soundpod.models.Artist
+import com.github.soundpod.utils.filterUniqueAlbums
+import com.github.soundpod.utils.filterUniqueArtists
+import com.github.soundpod.utils.filterUniqueLocalArtists
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -33,9 +36,10 @@ class FollowingViewModel : ViewModel() {
     init {
         viewModelScope.launch {
             db.followedArtists().collectLatest {
-                followedArtists = it
-                if (it.isNotEmpty()) {
-                    loadRemix(it)
+                val uniqueFollowed = it.filterUniqueLocalArtists()
+                followedArtists = uniqueFollowed
+                if (uniqueFollowed.isNotEmpty()) {
+                    loadRemix(uniqueFollowed)
                 } else {
                     loadPopularArtists()
                     recommendations = null
@@ -58,7 +62,7 @@ class FollowingViewModel : ViewModel() {
                             thumbnail = song.thumbnail
                         )
                     }
-                }?.distinctBy { it.key }?.take(10) ?: emptyList()
+                }?.filterUniqueArtists()?.take(10) ?: emptyList()
             }
         }
     }
@@ -113,13 +117,13 @@ class FollowingViewModel : ViewModel() {
 
                     // Fetch suggested artists (fans also like)
                     suggestedArtists = artistPages.flatMap { it.relatedArtists ?: emptyList() }
-                        .distinctBy { it.key }
+                        .filterUniqueArtists()
                         .shuffled()
                         .take(15)
 
                     // Fetch latest releases
                     latestReleases = artistPages.flatMap { (it.albums ?: emptyList()) + (it.singles ?: emptyList()) }
-                        .distinctBy { it.key }
+                        .filterUniqueAlbums()
                         .sortedByDescending { it.year }
                         .take(15)
 

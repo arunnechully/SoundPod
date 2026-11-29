@@ -36,9 +36,9 @@ import com.github.soundpod.ui.items.ListItemPlaceholder
 import com.github.soundpod.ui.items.SongItem
 import com.github.soundpod.ui.styling.Dimensions
 import com.github.soundpod.utils.asMediaItem
+import com.github.soundpod.utils.filterUniqueAlbums
 import com.github.soundpod.utils.forcePlayAtIndex
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalAnimationApi::class)
 @Composable
 internal fun ArtistOverviewContent(
     youtubeArtistPage: Innertube.ArtistPage?,
@@ -175,7 +175,7 @@ internal fun ArtistAlbumsSection(
         contentPadding = PaddingValues(horizontal = 8.dp)
     ) {
         items(
-            items = albums.filter { it.key.isNotEmpty() }.distinctBy { it.key },
+            items = albums.filterUniqueAlbums(),
             key = Innertube.AlbumItem::key
         ) { album ->
             AlbumItem(

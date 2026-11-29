@@ -43,6 +43,8 @@ import com.github.soundpod.ui.items.VideoItem
 import com.github.soundpod.ui.navigation.Routes
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.enqueue
+import com.github.soundpod.utils.filterUniqueAlbums
+import com.github.soundpod.utils.filterUniqueArtists
 import com.github.soundpod.utils.forcePlay
 import java.util.Locale
 
@@ -243,6 +245,7 @@ fun NewSearchResult(
                                 )?.getOrNull()
                                 val soundcoreAlbums = runCatching { Soundcore.searchAlbums(query) }.getOrDefault(emptyList())
                                 val merged = mergeItems(innertubePage?.items, soundcoreAlbums.map { it.asSoundcoreAlbumItem })
+                                    .filterUniqueAlbums()
                                 Result.success(Innertube.ItemsPage(items = merged, continuation = innertubePage?.continuation))
                             } else {
                                 Innertube.searchPage(
@@ -274,6 +277,7 @@ fun NewSearchResult(
                                 )?.getOrNull()
                                 val soundcoreArtists = runCatching { Soundcore.searchArtists(query) }.getOrDefault(emptyList())
                                 val merged = mergeItems(innertubePage?.items, soundcoreArtists.map { it.asSoundcoreArtistItem })
+                                    .filterUniqueArtists()
                                 Result.success(Innertube.ItemsPage(items = merged, continuation = innertubePage?.continuation))
                             } else {
                                 Innertube.searchPage(

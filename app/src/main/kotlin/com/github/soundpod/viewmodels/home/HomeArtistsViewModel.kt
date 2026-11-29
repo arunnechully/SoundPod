@@ -8,6 +8,7 @@ import com.github.soundpod.db
 import com.github.soundpod.enums.ArtistSortBy
 import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.Artist
+import com.github.soundpod.utils.filterUniqueLocalArtists
 
 class HomeArtistsViewModel : ViewModel() {
     var items: List<Artist> by mutableStateOf(emptyList())
@@ -18,6 +19,6 @@ class HomeArtistsViewModel : ViewModel() {
     ) {
         db
             .localArtists(sortBy, sortOrder)
-            .collect { items = it }
+            .collect { items = it.filterUniqueLocalArtists() }
     }
 }

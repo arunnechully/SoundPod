@@ -267,7 +267,7 @@ fun QuickPicks(
                 Spacer(modifier = Modifier.height(Dimensions.spacer))
                 Text(text = stringResource(id = R.string.related_albums), style = MaterialTheme.typography.titleMedium, modifier = sectionTextModifier)
                 LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    items(items = albums.filter { it.key.isNotEmpty() }.distinctBy { it.key }, key = Innertube.AlbumItem::key) { album ->
+                    items(items = com.github.soundpod.utils.ArtistAlbumFilter.filterUniqueInnertubeAlbums(albums), key = Innertube.AlbumItem::key) { album ->
                         AlbumItem(modifier = Modifier.widthIn(max = itemSize), album = album, onClick = { onAlbumClick(album.key) })
                     }
                 }
@@ -277,7 +277,7 @@ fun QuickPicks(
                 Spacer(modifier = Modifier.height(Dimensions.spacer))
                 Text(text = stringResource(id = R.string.similar_artists), style = MaterialTheme.typography.titleMedium, modifier = sectionTextModifier)
                 LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    items(items = artists.filter { it.key.isNotEmpty() }.distinctBy { it.key }, key = Innertube.ArtistItem::key) { artist ->
+                    items(items = com.github.soundpod.utils.ArtistAlbumFilter.filterUniqueInnertubeArtists(artists), key = Innertube.ArtistItem::key) { artist ->
                         ArtistItem(modifier = Modifier.widthIn(max = itemSize), artist = artist, onClick = { onArtistClick(artist.key) })
                     }
                 }

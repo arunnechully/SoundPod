@@ -1,7 +1,5 @@
 package com.github.soundpod.ui.screens.artist
 
-import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,8 +18,8 @@ import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.db
 import com.github.soundpod.models.Album
 import com.github.soundpod.ui.items.LocalAlbumItem
+import com.github.soundpod.utils.filterUniqueLocalAlbums
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalAnimationApi::class)
 @Composable
 fun LocalArtistAlbums(
     browseId: String,
@@ -32,7 +30,7 @@ fun LocalArtistAlbums(
 
     LaunchedEffect(browseId) {
         db.artistAlbums(browseId).collect {
-            albums = it
+            albums = it.filterUniqueLocalAlbums()
         }
     }
 

@@ -1,7 +1,5 @@
 package com.github.soundpod.ui.screens.artist
 
-import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,8 +13,8 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import com.github.innertube.Innertube
 import com.github.soundpod.ui.items.ArtistItem
+import com.github.soundpod.utils.filterUniqueArtists
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalAnimationApi::class)
 @UnstableApi
 @Composable
 fun ArtistRelatedArtistsPage(
@@ -35,7 +33,7 @@ fun ArtistRelatedArtistsPage(
         modifier = Modifier.fillMaxSize()
     ) {
         items(
-            items = artists.filter { it.key.isNotEmpty() }.distinctBy { it.key },
+            items = artists.filterUniqueArtists(),
             key = { it.key }
         ) { artist ->
             ArtistItem(

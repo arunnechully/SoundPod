@@ -11,6 +11,8 @@ import com.github.innertube.requests.artistPage
 import com.github.soundpod.db
 import com.github.soundpod.models.Artist
 import com.github.soundpod.utils.ScreenCache
+import com.github.soundpod.utils.filterUniqueAlbums
+import com.github.soundpod.utils.filterUniqueArtists
 import com.github.soundpod.utils.isScreenCacheEnabledKey
 import com.github.soundpod.utils.preferences
 import kotlinx.coroutines.Dispatchers
@@ -46,13 +48,19 @@ class ArtistViewModel : ViewModel() {
         }
     }
 
+    private fun Innertube.ArtistPage.filtered(): Innertube.ArtistPage = copy(
+        albums = albums?.filterUniqueAlbums(),
+        singles = singles?.filterUniqueAlbums(),
+        relatedArtists = relatedArtists?.filterUniqueArtists(),
+    )
+
     suspend fun loadArtist(browseId: String, tabIndex: Int) {
         val context = com.github.soundpod.appContext
         val isScreenCacheEnabled = context.preferences.getBoolean(isScreenCacheEnabledKey, true)
         val cacheKey = "artist_$browseId"
 
         if (artistPage == null && isScreenCacheEnabled) {
-            artistPage = ScreenCache.load(cacheKey)
+            artistPage = ScreenCache.load<Innertube.ArtistPage>(cacheKey)?.filtered()
         }
 
         db
@@ -67,7 +75,8 @@ class ArtistViewModel : ViewModel() {
                 if (!browseId.startsWith("local_artist:") && (artistPage == null || (isExpired && mustFetch && isScreenCacheEnabled))) {
                     withContext(Dispatchers.IO) {
                         Innertube.artistPage(browseId = browseId)
-                            ?.onSuccess { currentArtistPage ->
+                            ?.onSuccess { rawArtistPage ->
+                                val currentArtistPage = rawArtistPage.filtered()
                                 artistPage = currentArtistPage
                                 if (isScreenCacheEnabled) {
                                     ScreenCache.save(cacheKey, currentArtistPage)

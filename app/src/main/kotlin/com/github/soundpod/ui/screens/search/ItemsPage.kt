@@ -37,6 +37,7 @@ import com.github.soundpod.R
 import com.github.soundpod.ui.components.GridOverlay
 import com.github.soundpod.ui.components.ShimmerHost
 import com.github.soundpod.ui.styling.Dimensions
+import com.github.soundpod.utils.ArtistAlbumFilter
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.viewmodels.ItemsPageViewModel
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +80,7 @@ fun <T : Innertube.Item> ItemsPage(
 
     val filteredItems by remember(allItems) {
         derivedStateOf {
-            allItems.filter { it.key.isNotEmpty() }.distinctBy { it.key }
+            ArtistAlbumFilter.filterUniqueInnertubeItems(allItems)
         }
     }
 

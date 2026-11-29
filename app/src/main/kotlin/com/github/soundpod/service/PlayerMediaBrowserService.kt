@@ -24,6 +24,7 @@ import com.github.soundpod.models.PlaylistPreview
 import com.github.soundpod.models.Song
 import com.github.soundpod.models.SongWithContentLength
 import com.github.soundpod.utils.asMediaItem
+import com.github.soundpod.utils.filterUniqueLocalAlbums
 import com.github.soundpod.utils.forcePlayAtIndex
 import com.github.soundpod.utils.forceSeekToNext
 import com.github.soundpod.utils.forceSeekToPrevious
@@ -112,6 +113,7 @@ class PlayerMediaBrowserService : MediaBrowserService(), ServiceConnection {
                     MediaId.ALBUMS -> db
                         .albumsByRowIdDesc()
                         .first()
+                        .filterUniqueLocalAlbums()
                         .map { it.asBrowserMediaItem }
                         .toMutableList()
 

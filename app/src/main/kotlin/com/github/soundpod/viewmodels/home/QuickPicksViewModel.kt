@@ -26,6 +26,8 @@ import com.github.soundpod.models.Song
 import com.github.soundpod.utils.PlaybackSource
 import com.github.soundpod.utils.ScreenCache
 import com.github.soundpod.utils.asMediaItem
+import com.github.soundpod.utils.filterUniqueAlbums
+import com.github.soundpod.utils.filterUniqueArtists
 import com.github.soundpod.utils.getEnum
 import com.github.soundpod.utils.isScreenCacheEnabledKey
 import com.github.soundpod.utils.playbackSourceKey
@@ -152,10 +154,15 @@ class QuickPicksViewModel : ViewModel() {
                     val launchDataDeferred = async { runCatching { Soundcore.getLaunchData() }.getOrNull() }
 
                     val soundcoreSongs = recommendedSongs.map { it.asSoundcoreSongItem }
-                    val soundcoreArtists = interleave(searchArtistDeferreds.map { it.await().map { a -> a.asSoundcoreArtistItem } }).take(15)
+                    val soundcoreArtists = interleave(searchArtistDeferreds.map { it.await().map { a -> a.asSoundcoreArtistItem } })
+                        .filterUniqueArtists()
+                        .take(15)
 
                     val launchData = launchDataDeferred.await()
-                    val soundcoreAlbums = launchData?.topAlbums?.map { it.asSoundcoreAlbumItem }.orEmpty()
+                    val soundcoreAlbums = launchData?.topAlbums
+                        ?.map { it.asSoundcoreAlbumItem }
+                        ?.filterUniqueAlbums()
+                        .orEmpty()
                     val soundcorePlaylists = launchData?.topPlaylists?.map { it.asSoundcorePlaylistItem }.orEmpty()
 
                     val page = Innertube.RelatedPage(
@@ -276,8 +283,12 @@ class QuickPicksViewModel : ViewModel() {
                     Innertube.RelatedPage(
                         songs = interleave(relatedResults.map { it.songs ?: emptyList() }).take(40),
                         playlists = interleave(relatedResults.map { it.playlists ?: emptyList() }).take(15),
-                        albums = interleave(relatedResults.map { it.albums ?: emptyList() }).take(15),
-                        artists = interleave(relatedResults.map { it.artists ?: emptyList() }).take(15)
+                        albums = interleave(relatedResults.map { it.albums ?: emptyList() })
+                            .filterUniqueAlbums()
+                            .take(15),
+                        artists = interleave(relatedResults.map { it.artists ?: emptyList() })
+                            .filterUniqueArtists()
+                            .take(15)
                     )
                 } else null
 
