@@ -603,13 +603,16 @@ fun PlayerControlBottom(
                         onClick = onPlayPauseClick
                     )
                 }
-                PlayerLayout.AppleMusic -> {
-                    PlayPauseButton(
-                        playing = shouldBePlaying,
-                        isBuffering = isBuffering,
-                        onClick = onPlayPauseClick
-                    )
-                }
+
+                //For future update
+//                PlayerLayout.AppleMusic -> {
+//                    PlayPauseButton(
+//                        playing = shouldBePlaying,
+//                        isBuffering = isBuffering,
+//                        onClick = onPlayPauseClick
+//                    )
+//                }
+
                 PlayerLayout.YoutubeMusic -> {
                     NewPlayPauseButton(
                         playing = shouldBePlaying,

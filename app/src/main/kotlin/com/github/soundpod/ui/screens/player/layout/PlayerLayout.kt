@@ -46,23 +46,24 @@ fun PlayerLayout(
             )
         }
 
-        PlayerLayout.AppleMusic -> {
-            ApplePlayer(
-                expandProgress = expandProgress,
-                onGoToAlbum = onGoToAlbum,
-                onGoToArtist = onGoToArtist,
-                onTrackDetailsClick = onGoToTrackDetails,
-                onAddToPlaylist = onAddToPlaylist,
-                onBack = onBack,
-                showPlaylist = showPlaylist,
-                onLyricsClick = onLyricsClick,
-                onSettingsClick = onSettingsClick,
-                onSleepTimerClick = onSleepTimerClick,
-                showLyrics = showLyrics,
-                onTogglePlaylist = onTogglePlaylist,
-                layoutMode = currentLayout
-            )
-        }
+        //For future update
+//        PlayerLayout.AppleMusic -> {
+//            ApplePlayer(
+//                expandProgress = expandProgress,
+//                onGoToAlbum = onGoToAlbum,
+//                onGoToArtist = onGoToArtist,
+//                onTrackDetailsClick = onGoToTrackDetails,
+//                onAddToPlaylist = onAddToPlaylist,
+//                onBack = onBack,
+//                showPlaylist = showPlaylist,
+//                onLyricsClick = onLyricsClick,
+//                onSettingsClick = onSettingsClick,
+//                onSleepTimerClick = onSleepTimerClick,
+//                showLyrics = showLyrics,
+//                onTogglePlaylist = onTogglePlaylist,
+//                layoutMode = currentLayout
+//            )
+//        }
 
         PlayerLayout.YoutubeMusic -> {
             YoutubePlayer(

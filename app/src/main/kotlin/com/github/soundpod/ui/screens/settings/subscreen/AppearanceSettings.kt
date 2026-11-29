@@ -34,7 +34,7 @@ fun AppearanceSettingsContent(
     var homeStyle by rememberPreference(homeStyleKey, HomeStyle.SoundPodHome)
 
     val homeTabsVisibility = HomeTab.entries.associateWith { tab ->
-        rememberPreference(tab.key, true)
+        rememberPreference(tab.key, tab.defaultEnabled)
     }
 
     SettingsGroup(
@@ -47,12 +47,15 @@ fun AppearanceSettingsContent(
             icon = IconSource.Icon(painterResource(id = R.drawable.dark_mode)),
             valueText = { stringResource(it.resourceId) }
         )
-        SettingsColumn(
-            icon = IconSource.Icon(painterResource(id = R.drawable.color_mode)),
-            title = stringResource(id = R.string.accent_color),
-            description = stringResource(id = R.string.accent_color_discription),
-            onClick = {/*Todo*/ },
-        )
+
+        //For future update
+//        SettingsColumn(
+//            icon = IconSource.Icon(painterResource(id = R.drawable.color_mode)),
+//            title = stringResource(id = R.string.accent_color),
+//            description = stringResource(id = R.string.accent_color_discription),
+//            onClick = {/*Todo*/ },
+//        )
+
     }
 
     SettingsGroup(

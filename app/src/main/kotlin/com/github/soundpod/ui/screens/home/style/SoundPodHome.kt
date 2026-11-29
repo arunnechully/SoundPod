@@ -62,7 +62,7 @@ fun SoundPodHome(
     val showSettingsBadge = updateAvailable || appearanceUpdated
 
     val activeTabs = HomeTab.entries.filter { tab ->
-        rememberPreference(tab.key, true).value
+        rememberPreference(tab.key, tab.defaultEnabled).value
     }.ifEmpty { listOf(HomeTab.Home) }
 
     val pagerState = rememberPagerState(initialPage = 0) { activeTabs.size }
@@ -78,7 +78,7 @@ fun SoundPodHome(
     StaticScreenLayout(
         title = {
             Text(
-                text = "SoundPod",
+                text = stringResource(id = R.string.app_name),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colorPalette.text
@@ -123,7 +123,7 @@ fun SoundPodHome(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Settings,
-                        contentDescription = "Settings",
+                        contentDescription = stringResource(id = R.string.settings),
                         tint = colorPalette.text
                     )
                 }
