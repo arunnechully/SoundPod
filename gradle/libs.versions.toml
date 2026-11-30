@@ -10,11 +10,12 @@ desugaring = "2.1.5"
 
 glance-appwidget = "1.2.0"
 glance-material3 = "1.2.0"
+json = "20260814"
 kotlin = "2.4.21"
 kotlin-coroutines = "1.11.0"
 kotlin-ksp = "2.3.6"
 lifecycle = "2.11.1"
-ktor = "3.6.1"
+ktor = "3.6.2"
 material-motion = "2.0.1"
 media = "1.8.0"
 media3 = "1.11.1"
@@ -38,6 +39,7 @@ documentfile = "1.1.0"
 junit = "4.13.2"
 
 [libraries]
+json = { module = "org.json:json", version.ref = "json" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 brotli = { group = "org.brotli", name = "dec", version.ref = "brotli" }
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }

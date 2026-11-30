@@ -1,8 +1,11 @@
+@file:kotlin.OptIn(ExperimentalAnimationApi::class)
+
 package com.github.soundpod.ui.screens.player.layout.main
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,14 +20,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,15 +50,16 @@ import com.github.innertube.requests.likeData
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.db
+import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.models.SongLikeData
 import com.github.soundpod.query
+import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.screens.player.ActionChipItem
 import com.github.soundpod.ui.screens.player.PlayerMediaItem
+import com.github.soundpod.ui.screens.player.PlayerMetrics
 import com.github.soundpod.ui.screens.player.PlayerSeekBarDefault
 import com.github.soundpod.ui.screens.player.PlayerTabs
-import com.github.soundpod.ui.screens.player.PlayerTopControl
 import com.github.soundpod.ui.styling.Dimensions
-import com.github.soundpod.utils.PlayerLayout
 import com.github.soundpod.utils.forceSeekToNext
 import com.github.soundpod.utils.forceSeekToPrevious
 import com.github.soundpod.utils.queueLoopEnabledKey
@@ -65,6 +68,7 @@ import com.github.soundpod.utils.shuffleQueue
 import com.github.soundpod.utils.trackLoopEnabledKey
 import com.github.soundpod.viewmodels.PlayerViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onStart
@@ -72,31 +76,23 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 private val LIKE_DATA_CACHE_TTL_MS = TimeUnit.DAYS.toMillis(3)
-
-@OptIn(UnstableApi::class, ExperimentalMaterial3Api::class)
+@OptIn(UnstableApi::class)
 @Composable
 fun YoutubePlayer(
-    layoutMode: PlayerLayout,
     onGoToAlbum: (String) -> Unit,
     onGoToArtist: (String) -> Unit,
-    onTrackDetailsClick: () -> Unit = {},
     onBack: () -> Unit,
     showPlaylist: Boolean,
-    onSettingsClick: () -> Unit = {},
-    onSleepTimerClick: () -> Unit = {},
-    onLyricsClick: () -> Unit = {},
     onAddToPlaylist: () -> Unit = {},
-    onTogglePlaylist: (Boolean) -> Unit,
-    showLyrics: Boolean
+    onTogglePlaylist: (Boolean) -> Unit
 ) {
     val binder = LocalPlayerServiceBinder.current
     val player = binder?.player ?: return
     val context = LocalContext.current
-
+    val menuState = LocalMenuState.current
     val (colorPalette) = LocalAppearance.current
 
     val playerViewModel = remember(player) { PlayerViewModel(player) }
-
     val uiState by playerViewModel.uiState.collectAsState()
 
     val mediaItem = uiState.mediaItem
@@ -112,11 +108,11 @@ fun YoutubePlayer(
     var queueLoopEnabled by rememberPreference(queueLoopEnabledKey, defaultValue = false)
 
     val handleGoToAlbum: (String) -> Unit = remember(onGoToAlbum, onBack) {
-        { id -> onBack(); onGoToAlbum(id) }
+        { targetId -> onBack(); onGoToAlbum(targetId) }
     }
 
     val handleGoToArtist: (String) -> Unit = remember(onGoToArtist, onBack) {
-        { id -> onBack(); onGoToArtist(id) }
+        { targetId -> onBack(); onGoToArtist(targetId) }
     }
 
     BackHandler(enabled = true) {
@@ -164,21 +160,51 @@ fun YoutubePlayer(
     ) {
         Spacer(modifier = Modifier.height(Dimensions.spacer))
 
-        PlayerTopControl(
-            onGoToAlbum = albumId?.let { id -> { handleGoToAlbum(id) } },
-            onGoToArtist = if (isSingleArtist && artistId != null) {
-                { handleGoToArtist(artistId) }
-            } else null,
-            onTrackDetailsClick = onTrackDetailsClick,
-            onLyricsClick = onLyricsClick,
-            onSettingsClick = onSettingsClick,
-            onSleepTimerClick = onSleepTimerClick,
-            onBack = {
-                if (showPlaylist) onTogglePlaylist(false) else onBack()
-            },
-            isPlaylistShowing = if (layoutMode == PlayerLayout.SamsungMusic) showPlaylist || showLyrics else showPlaylist,
-            isFullyCached = isFullyCached
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(PlayerMetrics.topControlHeight)
+                .padding(horizontal = 15.dp)
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    painter = painterResource(id = R.drawable.arrow_down),
+                    tint = colorPalette.iconColor,
+                    contentDescription = stringResource(id = R.string.minimize),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Box(contentAlignment = Alignment.TopEnd) {
+                IconButton(
+                    onClick = {
+                        val currentSong = mediaItem ?: return@IconButton
+                        menuState.display {
+                            NonQueuedMediaItemMenu(
+                                onDismiss = menuState::hide,
+                                mediaItem = currentSong,
+                                onGoToAlbum = albumId?.let { targetId -> { handleGoToAlbum(targetId) } },
+                                onGoToArtist = if (isSingleArtist && artistId != null) {
+                                    { handleGoToArtist(artistId) }
+                                } else null,
+                            )
+                        }
+                    }
+                ){
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(id = R.string.more_settings),
+                        tint = colorPalette.text,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
 
         Box(Modifier.weight(1f)) {
             Column(
@@ -234,28 +260,32 @@ fun YoutubePlayer(
                         !mediaId.startsWith("file://")
                     ) {
                         withContext(Dispatchers.IO) {
-                            val cached = db.getLikeData(mediaId)
-                            val isExpired = cached == null ||
-                                (System.currentTimeMillis() - cached.updatedAt) >= LIKE_DATA_CACHE_TTL_MS
-                            if (isExpired) {
-                                val result = Innertube.likeData(mediaId)
-                                if (result != null && result.isSuccess) {
-                                    val fetched = result.getOrNull()
-                                    db.upsert(
-                                        SongLikeData(
-                                            songId = mediaId,
-                                            likeCountIfIndifferent = fetched?.likeCountIfIndifferent,
-                                            likeCountIfLiked = fetched?.likeCountIfLiked,
-                                            likeCountIfDisliked = fetched?.likeCountIfDisliked,
-                                            expandedLikeCountIfIndifferent = fetched?.expandedLikeCountIfIndifferent,
-                                            expandedLikeCountIfLiked = fetched?.expandedLikeCountIfLiked,
-                                            expandedLikeCountIfDisliked = fetched?.expandedLikeCountIfDisliked,
-                                            likeCountNumber = fetched?.likeCountNumber,
-                                            likeCountIfLikedNumber = fetched?.likeCountIfLikedNumber,
-                                            likeCountIfDislikedNumber = fetched?.likeCountIfDislikedNumber,
-                                            updatedAt = System.currentTimeMillis()
+                            runCatching {
+                                val cached = db.getLikeData(mediaId)
+                                val now = System.currentTimeMillis()
+                                val isExpired = cached == null ||
+                                        (now - cached.updatedAt) >= LIKE_DATA_CACHE_TTL_MS
+                                if (isExpired) {
+                                    val result = Innertube.likeData(mediaId)
+                                    val fetched = result?.getOrNull()
+                                    ensureActive()
+                                    if (fetched != null) {
+                                        db.upsert(
+                                            SongLikeData(
+                                                songId = mediaId,
+                                                likeCountIfIndifferent = fetched.likeCountIfIndifferent,
+                                                likeCountIfLiked = fetched.likeCountIfLiked,
+                                                likeCountIfDisliked = fetched.likeCountIfDisliked,
+                                                expandedLikeCountIfIndifferent = fetched.expandedLikeCountIfIndifferent,
+                                                expandedLikeCountIfLiked = fetched.expandedLikeCountIfLiked,
+                                                expandedLikeCountIfDisliked = fetched.expandedLikeCountIfDisliked,
+                                                likeCountNumber = fetched.likeCountNumber,
+                                                likeCountIfLikedNumber = fetched.likeCountIfLikedNumber,
+                                                likeCountIfDislikedNumber = fetched.likeCountIfDislikedNumber,
+                                                updatedAt = now
+                                            )
                                         )
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -274,37 +304,34 @@ fun YoutubePlayer(
                     isLiked = isLiked,
                     isDisliked = isDisliked,
                     onLikeClick = {
-                        val currentMediaItem =
-                            binder.player.currentMediaItem ?: return@PlayerTabs
-                        val id = currentMediaItem.mediaId
+                        val currentItem = player.currentMediaItem ?: return@PlayerTabs
+                        val songId = currentItem.mediaId
                         query {
                             val newLikedAt =
                                 if (likedAt == null) System.currentTimeMillis() else null
-                            if (db.like(id, newLikedAt) == 0) {
-                                db.insert(currentMediaItem) { song ->
+                            if (db.like(songId, newLikedAt) == 0) {
+                                db.insert(currentItem) { song ->
                                     song.copy(likedAt = newLikedAt, blacklistedAt = null)
                                 }
                             }
                         }
                     },
                     onDislikeClick = {
-                        val currentMediaItem =
-                            binder.player.currentMediaItem ?: return@PlayerTabs
-                        val id = currentMediaItem.mediaId
+                        val currentItem = player.currentMediaItem ?: return@PlayerTabs
+                        val songId = currentItem.mediaId
                         val isCurrentlyBlacklisted = blacklistedAt != null
                         query {
                             val newBlacklistedAt =
                                 if (isCurrentlyBlacklisted) null else System.currentTimeMillis()
-                            if (db.blacklist(id, newBlacklistedAt) == 0) {
-                                db.insert(currentMediaItem) { song ->
+                            if (db.blacklist(songId, newBlacklistedAt) == 0) {
+                                db.insert(currentItem) { song ->
                                     song.copy(blacklistedAt = newBlacklistedAt, likedAt = null)
                                 }
                             }
                         }
                         if (!isCurrentlyBlacklisted) {
-                            val player = binder.player
                             val currentIndex = player.currentMediaItemIndex
-                            if (currentIndex >= 0) {
+                            if (currentIndex in 0 until player.mediaItemCount) {
                                 player.removeMediaItem(currentIndex)
                             }
                         }
@@ -336,22 +363,24 @@ fun YoutubePlayer(
                                         "https://music.youtube.com/watch?v=${mediaItem?.mediaId}"
                                     )
                                 }
-
                                 context.startActivity(Intent.createChooser(sendIntent, null))
                             }
                         ),
-                        ActionChipItem(
-                            id = stringResource(id = R.string.download),
-                            icon = R.drawable.download,
-                            label = stringResource(id = R.string.download),
-                            onClick = { /* Download track */ }
-                        ),
-                        ActionChipItem(
-                            id = stringResource(id = R.string.lyrics),
-                            icon = R.drawable.quote,
-                            label = stringResource(id = R.string.lyrics),
-                            onClick = { onLyricsClick() }
-                        )
+
+                        //incomplete
+//                        ActionChipItem(
+//                            id = stringResource(id = R.string.download),
+//                            icon = R.drawable.download,
+//                            label = stringResource(id = R.string.download),
+//                            onClick = { /* Download track */ }
+//                        ),
+
+//                        ActionChipItem(
+//                            id = stringResource(id = R.string.lyrics),
+//                            icon = R.drawable.quote,
+//                            label = stringResource(id = R.string.lyrics),
+//                            onClick = { onLyricsClick() }
+//                        )
                     )
                 )
             }
@@ -361,7 +390,7 @@ fun YoutubePlayer(
 
         PlayerSeekBarDefault(
             mediaId = mediaItem?.mediaId ?: "",
-            position =currentPositionMs,
+            position = currentPositionMs,
             duration = durationMs,
             onDraggingStateChange = { isDraggingSeekBar = it }
         )
@@ -375,7 +404,6 @@ fun YoutubePlayer(
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp)
         ) {
-            // Shuffle
             IconButton(
                 onClick = {
                     player.shuffleModeEnabled = !player.shuffleModeEnabled
@@ -391,7 +419,6 @@ fun YoutubePlayer(
                 )
             }
 
-            // Previous
             IconButton(
                 onClick = { player.forceSeekToPrevious() },
                 modifier = Modifier.size(48.dp)
@@ -419,7 +446,6 @@ fun YoutubePlayer(
                 )
             }
 
-            // Next
             IconButton(
                 onClick = { player.forceSeekToNext() },
                 modifier = Modifier.size(48.dp)
@@ -432,7 +458,6 @@ fun YoutubePlayer(
                 )
             }
 
-            // Repeat
             IconButton(
                 onClick = {
                     if (trackLoopEnabled) {
@@ -460,8 +485,7 @@ fun YoutubePlayer(
                     painter = icon,
                     tint = colorPalette.iconColor,
                     contentDescription = null,
-                    modifier = Modifier
-                        .size(34.dp)
+                    modifier = Modifier.size(34.dp)
                 )
             }
         }

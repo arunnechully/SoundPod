@@ -1,0 +1,6 @@
+• Added new appearance customization options
+• Introduced a song blacklist feature
+• Redesigned the music player inspired by YouTube Music
+• Added support for adaptive app icon based on the system theme
+• Updated minimum required version to Android 7.0 (API 24)
+• Various minor improvements and bug fixes

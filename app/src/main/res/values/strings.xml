@@ -425,4 +425,6 @@
     <string name="retrieve">Retrieve</string>
     <string name="clear_blacklist">Clear Blacklist</string>
     <string name="clear_blacklist_confirm">Are you sure you want to retrieve all songs from the blacklist?</string>
+    <string name="minimize">Minimize</string>
+    <string name="back">Back</string>
 </resources>

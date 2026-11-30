@@ -1,7 +1,6 @@
 package com.github.soundpod.ui.screens.player.layout
 
 import androidx.compose.runtime.Composable
-import com.github.soundpod.ui.screens.player.layout.main.ApplePlayer
 import com.github.soundpod.utils.PlayerLayout
 import com.github.soundpod.ui.screens.player.layout.main.MainPlayerContent
 import com.github.soundpod.ui.screens.player.layout.main.SamsungPlayer
@@ -69,16 +68,10 @@ fun PlayerLayout(
             YoutubePlayer(
                 onGoToAlbum = onGoToAlbum,
                 onGoToArtist = onGoToArtist,
-                onTrackDetailsClick = onGoToTrackDetails,
                 onAddToPlaylist = onAddToPlaylist,
                 onBack = onBack,
                 showPlaylist = showPlaylist,
-                onLyricsClick = onLyricsClick,
-                onSettingsClick = onSettingsClick,
-                onSleepTimerClick = onSleepTimerClick,
-                showLyrics = showLyrics,
-                onTogglePlaylist = onTogglePlaylist,
-                layoutMode = currentLayout
+                onTogglePlaylist = onTogglePlaylist
             )
         }
 

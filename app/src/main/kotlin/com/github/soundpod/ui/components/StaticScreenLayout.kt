@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,16 +30,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StaticScreenLayout(
     title: String,
+    titleColor: Color = LocalAppearance.current.colorPalette.accent,
     description: String? = null,
     onBackClick: () -> Unit,
     scrollable: Boolean = true,
@@ -51,13 +51,12 @@ fun StaticScreenLayout(
     dropDownMenuContent: @Composable (ColumnScope.(dismissMenu: () -> Unit) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val (colorPalette) = LocalAppearance.current
-
     StaticScreenLayout(
         title = {
             Column {
                 Text(
                     text = title,
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -65,7 +64,6 @@ fun StaticScreenLayout(
                     Text(
                         text = description,
                         style = MaterialTheme.typography.titleSmall,
-                        color = colorPalette.text.copy(alpha = 0.6f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -83,10 +81,10 @@ fun StaticScreenLayout(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StaticScreenLayout(
     title: @Composable (() -> Unit)? = null,
+    titleColor: Color = LocalAppearance.current.colorPalette.accent,
     onBackClick: (() -> Unit)? = null,
     scrollable: Boolean = true,
     shape: Shape = MaterialTheme.shapes.extraLarge,
@@ -111,7 +109,7 @@ fun StaticScreenLayout(
                         IconButton(onClick = onBackClick) {
                             Icon(
                                 painter = painterResource(backIcon),
-                                contentDescription = "Back",
+                                contentDescription = stringResource(id = R.string.back),
                                 modifier = Modifier.size(18.dp),
                                 tint = colorPalette.text
                             )
@@ -148,7 +146,7 @@ fun StaticScreenLayout(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
-                    titleContentColor = colorPalette.text
+                    titleContentColor = titleColor
                 )
             )
         }

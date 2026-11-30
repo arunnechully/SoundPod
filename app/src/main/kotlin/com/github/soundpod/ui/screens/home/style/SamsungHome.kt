@@ -3,29 +3,24 @@
 package com.github.soundpod.ui.screens.home.style
 
 import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,6 +29,7 @@ import androidx.navigation.NavController
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
 import com.github.soundpod.enums.BuiltInPlaylist
+import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.ui.components.HorizontalTabs
 import com.github.soundpod.ui.components.SettingsCard
 import com.github.soundpod.ui.components.StaticScreenLayout
@@ -46,20 +42,13 @@ import com.github.soundpod.ui.screens.home.HomePlaylists
 import com.github.soundpod.ui.screens.home.HomeSongs
 import com.github.soundpod.ui.screens.home.QuickPicks
 import com.github.soundpod.utils.HomeTab
-import com.github.soundpod.utils.appearanceUpdatedKey
 import com.github.soundpod.utils.rememberPreference
-import com.github.soundpod.utils.updateAvailableKey
 
 @Composable
 fun SamsungHome(
     navController: NavController,
     onSettingsClick: () -> Unit,
 ) {
-    val updateAvailable by rememberPreference(updateAvailableKey, false)
-    val appearanceUpdated by rememberPreference(appearanceUpdatedKey, false)
-
-    val showSettingsBadge = updateAvailable || appearanceUpdated
-
     val activeTabs = HomeTab.entries.filter { tab ->
         rememberPreference(tab.key, tab.defaultEnabled).value
     }.ifEmpty { listOf(HomeTab.Home) }
@@ -74,66 +63,63 @@ fun SamsungHome(
 
     val (colorPalette) = LocalAppearance.current
 
+    var showDropDown by remember { mutableStateOf(false) }
+
     StaticScreenLayout(
         title = {
             Text(
                 text = stringResource(id = R.string.app_name),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = colorPalette.text
+                color = colorPalette.accent
             )
         },
         scrollable = false,
         horizontalPadding = 0.dp,
         actions = {
-            OutlinedButton(
+            IconButton(
                 onClick = { navController.navigate(route = Routes.Search) },
-                shape = RoundedCornerShape(60),
-                border = BorderStroke(1.dp, Color.Gray),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier = Modifier
-                    .height(36.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = stringResource(R.string.search),
                     tint = colorPalette.text
                 )
-
-                Text(
-                    text = stringResource(R.string.search),
-                    color = colorPalette.text,
-                    style = typography.bodyMedium
+            }
+            IconButton(
+                onClick = { showDropDown = true }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = stringResource(id = R.string.more_settings),
+                    tint = colorPalette.text
                 )
             }
-            OutlinedIconButton(
-                onClick = onSettingsClick,
-                border = BorderStroke(1.dp, Color.Gray)
+            CustomDropdownMenu(
+                expanded = showDropDown,
+                onDismissRequest = { showDropDown = false },
             ) {
-                BadgedBox(
-                    badge = {
-                        if (showSettingsBadge) {
-                            Badge(
-                                modifier = Modifier.size(8.dp),
-                                containerColor = Color.Red
-                            )
-                        }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(id = R.string.settings),
+                            color = colorPalette.text,
+                            style = typography.bodyLarge
+                        )
+                    },
+                    onClick = {
+                        onSettingsClick()
                     }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = stringResource(id = R.string.settings),
-                        tint = colorPalette.text
-                    )
-                }
+                )
             }
         }
     ) {
         val tabTitles = activeTabs.map { it.title }
-            HorizontalTabs(
-                pagerState = pagerState,
-                tabs = tabTitles
-            )
+        HorizontalTabs(
+            pagerState = pagerState,
+            tabs = tabTitles,
+            accentColor = colorPalette.accent
+        )
 
         SettingsCard(
             modifier = Modifier.weight(1f)

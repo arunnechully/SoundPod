@@ -12,7 +12,7 @@ extensions.configure<LibraryExtension>("android") {
     compileSdk = 37
 
     defaultConfig {
-        minSdk = 23
+        minSdk = 24
     }
 
     compileOptions {
@@ -30,6 +30,7 @@ tasks.withType<KotlinCompile>().configureEach {
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
+
 
 dependencies {
     implementation(libs.core.ktx)

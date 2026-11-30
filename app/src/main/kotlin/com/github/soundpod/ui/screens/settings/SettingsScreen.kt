@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
 import com.github.soundpod.ui.common.IconSource
 import com.github.soundpod.ui.components.SettingsCard
@@ -59,8 +60,11 @@ fun SettingsScreen(
         else -> stringResource(R.string.settings)
     }
 
+    val (colorPalette) = LocalAppearance.current
+
     StaticScreenLayout(
         title = title,
+        titleColor = colorPalette.accent,
         shape = MaterialTheme.shapes.extraLarge,
         onBackClick = onBackClick,
         scrollable = screenId != SettingsDestinations.ADD_TO_PLAYLIST,

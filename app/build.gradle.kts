@@ -22,8 +22,8 @@ extensions.configure<ApplicationExtension>("android") {
         applicationId = "com.github.soundpod"
         minSdk = 24
         targetSdk = 37
-        versionCode = 33
-        versionName = "1.3.7"
+        versionCode = 34
+        versionName = "2.0.0"
     }
 
     flavorDimensions += "store"
@@ -160,9 +160,6 @@ tasks.configureEach {
         enabled = false
     }
     if (name == "shrinkFdroidReleaseRes") {
-        enabled = false
-    }
-    if (name.contains("AarMetadata", ignoreCase = true)) {
         enabled = false
     }
 }
