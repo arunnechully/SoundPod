@@ -12,6 +12,7 @@ import coil3.request.CachePolicy
 import coil3.request.crossfade
 import com.github.innertube.Innertube
 import com.github.soundpod.enums.CoilDiskCacheMaxSize
+import com.github.soundpod.utils.AppIconManager
 import com.github.soundpod.utils.coilDiskCacheMaxSizeKey
 import com.github.soundpod.utils.getEnum
 import com.github.soundpod.utils.pauseImageCacheKey
@@ -25,6 +26,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        AppIconManager.init(this)
 
         Thread {
             DatabaseInitializer.get(this)

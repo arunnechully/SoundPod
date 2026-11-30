@@ -8,11 +8,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.github.soundpod.R
+import com.github.soundpod.enums.AppIconColor
 import com.github.soundpod.enums.AppThemeColor
 import com.github.soundpod.enums.ProgressBar
 import com.github.soundpod.ui.common.IconSource
+import com.github.soundpod.utils.AppIconManager
 import com.github.soundpod.utils.HomeTab
 import com.github.soundpod.utils.HomeStyle
+import com.github.soundpod.utils.appIconColorKey
 import com.github.soundpod.utils.appTheme
 import com.github.soundpod.utils.playerlayout
 import com.github.soundpod.utils.progressBarStyle
@@ -29,6 +32,7 @@ fun AppearanceSettingsContent(
     onBackgroundClick: () -> Unit
 ) {
     var appThemeColor by rememberPreference(appTheme, AppThemeColor.System)
+    var appIconColor by rememberPreference(appIconColorKey, AppIconColor.System)
     var progressBarStyle by rememberPreference(progressBarStyle, ProgressBar.Default )
     var playerlayout by rememberPreference(playerlayout, PlayerLayout.SamsungMusic )
     var homeStyle by rememberPreference(homeStyleKey, HomeStyle.SoundPodHome)
@@ -45,6 +49,17 @@ fun AppearanceSettingsContent(
             selectedValue = appThemeColor,
             onValueSelected = { appThemeColor = it },
             icon = IconSource.Icon(painterResource(id = R.drawable.dark_mode)),
+            valueText = { stringResource(it.resourceId) }
+        )
+
+        EnumValueSelectorSettingsEntry(
+            title = stringResource(id = R.string.app_icon_color),
+            selectedValue = appIconColor,
+            onValueSelected = {
+                appIconColor = it
+                AppIconManager.scheduleApply(it)
+            },
+            icon = IconSource.Icon(painterResource(id = R.drawable.app_icon)),
             valueText = { stringResource(it.resourceId) }
         )
 

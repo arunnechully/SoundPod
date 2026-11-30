@@ -55,6 +55,7 @@ const val quickPicksCustomGenreKey = "quickPicksCustomGenre"
 const val isScreenCacheEnabledKey = "isScreenCacheEnabled"
 
 const val appTheme = "appTheme"
+const val appIconColorKey = "appIconColor"
 const val progressBarStyle = "progressBarStyle"
 
 const val playerlayout = "playerlayout"

@@ -223,6 +223,9 @@
     <string name="dark_theme">Tema escuro</string>
     <string name="light_theme">Tema claro</string>
     <string name="System_default">Padrão do sistema</string>
+    <string name="app_icon_color">Cor do ícone do app</string>
+    <string name="dark_icon">Escuro</string>
+    <string name="light_icon">Claro</string>
     <string name="accent_color">Cor de destaque</string>
     <string name="source_code">Ver código-fonte</string>
     <string name="autocheck">Verificar atualizações automaticamente</string>

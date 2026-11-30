@@ -223,6 +223,9 @@
     <string name="dark_theme">Thème Sombre</string>
     <string name="light_theme">Thème Clair</string>
     <string name="System_default">Paramètres par défaut du système</string>
+    <string name="app_icon_color">Couleur de l\'icône</string>
+    <string name="dark_icon">Sombre</string>
+    <string name="light_icon">Clair</string>
     <string name="accent_color">Couleur d\'Accentuation</string>
     <string name="source_code">Afficher le code source</string>
     <string name="autocheck">Vérification automatique des mises à jour</string>

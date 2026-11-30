@@ -223,6 +223,9 @@
     <string name="dark_theme">Dark Theme</string>
     <string name="light_theme">Light Theme</string>
     <string name="System_default">System Default</string>
+    <string name="app_icon_color">App Icon Color</string>
+    <string name="dark_icon">Dark</string>
+    <string name="light_icon">Light</string>
     <string name="accent_color">Accent Color</string>
     <string name="source_code">View Source Code</string>
     <string name="autocheck">Auto check for updates</string>
