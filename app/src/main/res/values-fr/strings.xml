@@ -413,6 +413,6 @@
     <string name="retrieve">Récupérer</string>
     <string name="clear_blacklist">Effacer la liste noire</string>
     <string name="clear_blacklist_confirm">Êtes-vous sûr de vouloir récupérer tous les titres de la liste noire ?</string>
-    <string name="minimize">Minimize</string>
-    <string name="back">Back</string>
+    <string name="minimize">Réduire</string>
+    <string name="back">Retour</string>
 </resources>
