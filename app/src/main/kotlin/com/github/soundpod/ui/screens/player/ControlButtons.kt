@@ -820,7 +820,9 @@ fun PlayerTopControl(
         Box(
             contentAlignment = Alignment.TopEnd
         ) {
-            IconButton(onClick = { showDropDown = true }) {
+            IconButton(
+                onClick = { showDropDown = true }
+            ) {
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = "More Options",
