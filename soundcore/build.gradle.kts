@@ -21,5 +21,5 @@ dependencies {
     implementation(project(":innertube"))
     implementation(libs.okhttp)
     implementation(libs.kotlin.coroutines)
-    implementation("org.json:json:20240303")
+    implementation(libs.json)
 }
