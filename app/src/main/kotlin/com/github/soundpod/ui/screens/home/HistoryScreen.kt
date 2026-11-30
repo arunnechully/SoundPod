@@ -1,7 +1,6 @@
 package com.github.soundpod.ui.screens.home
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenuItem
@@ -22,11 +21,10 @@ import com.github.soundpod.R
 import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.HistorySortBy
 import com.github.soundpod.ui.components.ConfirmationDialog
+import com.github.soundpod.ui.components.SettingsCard
 import com.github.soundpod.ui.components.SongListContent
 import com.github.soundpod.ui.components.StaticScreenLayout
 import com.github.soundpod.ui.components.TextFieldDialog
-import com.github.soundpod.models.Song
-import com.github.soundpod.ui.components.SettingsCard
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.forcePlayAtIndex
 import com.github.soundpod.utils.historySortByKey
@@ -35,7 +33,6 @@ import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.viewmodels.home.HistoryViewModel
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-@OptIn(ExperimentalAnimationApi::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun HistoryScreen(

@@ -1,7 +1,4 @@
-@file:OptIn(
-    ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class,
-    ExperimentalAnimationApi::class
-)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 
 package com.github.soundpod.ui.navigation
 
@@ -13,40 +10,39 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.Lifecycle
-import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.compose.runtime.getValue
 import androidx.navigation.navArgument
 import androidx.navigation.toRoute
 import com.github.soundpod.enums.BuiltInPlaylist
 import com.github.soundpod.ui.screens.album.AlbumScreen
 import com.github.soundpod.ui.screens.artist.ArtistScreen
-import com.github.soundpod.ui.screens.offline.OfflineScreen
 import com.github.soundpod.ui.screens.favorites.FavoriteTracksScreen
 import com.github.soundpod.ui.screens.favorites.FavoritesScreen
-import com.github.soundpod.ui.screens.home.style.AppleHome
 import com.github.soundpod.ui.screens.home.HistoryScreen
-import com.github.soundpod.ui.screens.home.style.SoundPodHome
 import com.github.soundpod.ui.screens.home.style.SamsungHome
+import com.github.soundpod.ui.screens.home.style.SoundPodHome
+import com.github.soundpod.ui.screens.offline.OfflineScreen
 import com.github.soundpod.ui.screens.playlist.FavoritePlaylistScreen
 import com.github.soundpod.ui.screens.playlist.OnlinePlaylistScreen
 import com.github.soundpod.ui.screens.search.NewSearchLayout
 import com.github.soundpod.ui.screens.search.NewSearchResult
 import com.github.soundpod.utils.HomeStyle
-import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.homeStyleKey
+import com.github.soundpod.utils.rememberPreference
 import kotlinx.coroutines.launch
 import kotlin.reflect.KClass
 
 
-@UnstableApi
+@OptIn(ExperimentalAnimationApi::class)
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun MainNavigation(
     navController: NavHostController,
@@ -58,10 +54,10 @@ fun MainNavigation(
     NavHost(
         navController = navController,
         startDestination = Routes.Home,
-        enterTransition = { Transitions.enter() },
-        exitTransition = { Transitions.exit() },
-        popEnterTransition = { Transitions.popEnter() },
-        popExitTransition = { Transitions.popExit() }
+        enterTransition = { Transitions.enter(this) },
+        exitTransition = { Transitions.exit(this) },
+        popEnterTransition = { Transitions.popEnter(this) },
+        popExitTransition = { Transitions.popExit(this) }
     ) {
         val navigateToAlbum = { browseId: String ->
             navController.navigate(route = Routes.Album(id = browseId)) {

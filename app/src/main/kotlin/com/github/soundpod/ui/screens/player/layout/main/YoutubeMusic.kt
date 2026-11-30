@@ -83,7 +83,6 @@ fun YoutubePlayer(
     onGoToArtist: (String) -> Unit,
     onBack: () -> Unit,
     showPlaylist: Boolean,
-    onLyricsClick: () -> Unit = {},
     onAddToPlaylist: () -> Unit = {},
     onTogglePlaylist: (Boolean) -> Unit
 ) {
@@ -367,18 +366,21 @@ fun YoutubePlayer(
                                 context.startActivity(Intent.createChooser(sendIntent, null))
                             }
                         ),
-                        ActionChipItem(
-                            id = stringResource(id = R.string.download),
-                            icon = R.drawable.download,
-                            label = stringResource(id = R.string.download),
-                            onClick = { /* Download track */ }
-                        ),
-                        ActionChipItem(
-                            id = stringResource(id = R.string.lyrics),
-                            icon = R.drawable.quote,
-                            label = stringResource(id = R.string.lyrics),
-                            onClick = { onLyricsClick() }
-                        )
+
+                        //incomplete
+//                        ActionChipItem(
+//                            id = stringResource(id = R.string.download),
+//                            icon = R.drawable.download,
+//                            label = stringResource(id = R.string.download),
+//                            onClick = { /* Download track */ }
+//                        ),
+
+//                        ActionChipItem(
+//                            id = stringResource(id = R.string.lyrics),
+//                            icon = R.drawable.quote,
+//                            label = stringResource(id = R.string.lyrics),
+//                            onClick = { onLyricsClick() }
+//                        )
                     )
                 )
             }

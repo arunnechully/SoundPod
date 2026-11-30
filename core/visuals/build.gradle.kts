@@ -31,6 +31,7 @@ tasks.withType<KotlinCompile>().configureEach {
     }
 }
 
+
 dependencies {
     implementation(libs.core.ktx)
     implementation(platform(libs.compose.bom))

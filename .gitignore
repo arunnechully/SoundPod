@@ -22,3 +22,6 @@ local.properties
 .artifacts
 output-metadata.json
 gradle-daemon-jvm.properties
+/java_pid7528.hprof
+/app/fdroid/release/mapping.txt
+/app/github/release/mapping.txt

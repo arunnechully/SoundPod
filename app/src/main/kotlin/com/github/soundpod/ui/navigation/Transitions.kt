@@ -1,44 +1,36 @@
 package com.github.soundpod.ui.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.FastOutSlowInEasing
 
 object Transitions {
-    private val UiEasing = CubicBezierEasing(0.22f, 0.25f, 0.0f, 1.0f)
+    private val Easing = FastOutSlowInEasing
     private const val DURATION = 400
 
-    fun enter(): EnterTransition = slideInHorizontally(
-        initialOffsetX = { (it * 1.1).toInt() },
-        animationSpec = tween(DURATION, easing = UiEasing)
-    ) + fadeIn(
-        animationSpec = tween(200)
-    )
-    fun exit(): ExitTransition = slideOutHorizontally(
-        targetOffsetX = { (-it * 0.25).toInt() },
-        animationSpec = tween(DURATION, easing = UiEasing)
-    ) + fadeOut(
-        animationSpec = tween(DURATION),
-        targetAlpha = 0.8f 
+    fun enter(scope: AnimatedContentTransitionScope<*>): EnterTransition = scope.slideIntoContainer(
+        towards = AnimatedContentTransitionScope.SlideDirection.Left,
+        animationSpec = tween(DURATION, easing = Easing)
     )
 
-    fun popEnter(): EnterTransition = slideInHorizontally(
-        initialOffsetX = { (-it * 0.25).toInt() },
-        animationSpec = tween(DURATION, easing = UiEasing)
-    ) + fadeIn(
-        animationSpec = tween(DURATION),
-        initialAlpha = 0.8f
+    fun exit(scope: AnimatedContentTransitionScope<*>): ExitTransition = scope.slideOutOfContainer(
+        towards = AnimatedContentTransitionScope.SlideDirection.Left,
+        animationSpec = tween(DURATION, easing = Easing)
     )
 
-    fun popExit(): ExitTransition = slideOutHorizontally(
-        targetOffsetX = { (it * 1.1).toInt() },
-        animationSpec = tween(DURATION, easing = UiEasing)
-    ) + fadeOut(
-        animationSpec = tween(200)
+    fun popEnter(scope: AnimatedContentTransitionScope<*>): EnterTransition = scope.slideIntoContainer(
+        towards = AnimatedContentTransitionScope.SlideDirection.Right,
+        animationSpec = tween(DURATION, easing = Easing)
+    )
+
+    fun popExit(scope: AnimatedContentTransitionScope<*>): ExitTransition = scope.slideOutOfContainer(
+        towards = AnimatedContentTransitionScope.SlideDirection.Right,
+        animationSpec = tween(DURATION, easing = Easing)
     )
 }
+
+
+
+

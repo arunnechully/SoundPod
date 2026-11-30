@@ -9,6 +9,15 @@ plugins {
 }
 
 subprojects {
+    tasks.configureEach {
+        if (name.contains("AarMetadata", ignoreCase = true)) {
+            actions.clear()
+            doLast {
+                outputs.files.files.forEach { it.mkdirs() }
+            }
+        }
+    }
+
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
         compilerOptions {
             if (project.findProperty("enableComposeCompilerReports") == "true") {

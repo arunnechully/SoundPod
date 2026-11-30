@@ -81,7 +81,7 @@ fun SoundPodHome(
                 text = stringResource(id = R.string.app_name),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = colorPalette.text
+                color = colorPalette.accent
             )
         },
         scrollable = false,
@@ -134,7 +134,9 @@ fun SoundPodHome(
 
             ClassicHorizontalTabs(
                 pagerState = pagerState,
-                tabs = tabTitles
+                tabs = tabTitles,
+                selectedBackgroundColor = colorPalette.accent.copy(alpha = 0.2f),
+                selectedContentColor = colorPalette.accent
             )
 
         SettingsCard(
