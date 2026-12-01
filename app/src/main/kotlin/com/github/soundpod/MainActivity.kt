@@ -30,8 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberStandardBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -157,12 +156,12 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             var isPlayerVisible by remember { mutableStateOf(true) }
 
-            val playerState = rememberStandardBottomSheetState(
+            val playerState = rememberBottomSheetState(
                 initialValue = SheetValue.PartiallyExpanded,
+                enabledValues = setOf(SheetValue.PartiallyExpanded, SheetValue.Expanded),
                 confirmValueChange = { value ->
                     value != SheetValue.Hidden
-                },
-                skipHiddenState = true
+                }
             )
 
             val appTheme by rememberPreference(appTheme, AppThemeColor.System)
@@ -223,7 +222,10 @@ class MainActivity : ComponentActivity() {
                         if (menuState.isDisplayed) {
                             ModalBottomSheet(
                                 onDismissRequest = menuState::hide,
-                                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                                sheetState = rememberBottomSheetState(
+                                    initialValue = SheetValue.Hidden,
+                                    enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+                                ),
                                 dragHandle = {
                                     Surface(
                                         modifier = Modifier.padding(vertical = 12.dp),
@@ -310,7 +312,7 @@ class MainActivity : ComponentActivity() {
                                         withContext(Dispatchers.Main) {
                                             val mediaItems = album.songs.mapNotNull { soundcoreSong ->
                                                 soundcoreSong.streamUrl?.let { url ->
-                                                    androidx.media3.common.MediaItem.Builder()
+                                                    MediaItem.Builder()
                                                         .setMediaId(soundcoreSong.id)
                                                         .setUri(url)
                                                         .setMediaMetadata(

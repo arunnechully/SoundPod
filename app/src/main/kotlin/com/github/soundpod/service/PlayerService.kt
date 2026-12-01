@@ -13,7 +13,6 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
-import android.support.v4.media.session.MediaSessionCompat
 import android.util.Log
 import androidx.core.content.ContextCompat.startForegroundService
 import androidx.core.content.edit
@@ -220,7 +219,7 @@ class PlayerService : InvincibleService(), Player.Listener,
         playerNotificationManager = PlayerNotificationManager(
             context = this,
             player = player,
-            mediaSessionToken = MediaSessionCompat.Token.fromToken(mediaSessionManager.mediaSession.sessionToken),
+            mediaSessionToken = mediaSessionManager.mediaSession.sessionToken,
             bitmapProvider = bitmapProvider,
             onPlayAction = { play() },
             onCoverArtReady = { maybeShowSongCoverInLockScreen() }

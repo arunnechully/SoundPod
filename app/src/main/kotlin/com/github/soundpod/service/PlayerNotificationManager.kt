@@ -8,9 +8,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.drawable.Icon
+import android.media.session.MediaSession
 import android.os.Build
-import android.support.v4.media.session.MediaSessionCompat
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.media3.common.Player
@@ -26,7 +26,7 @@ import com.github.soundpod.utils.shouldBePlaying
 class PlayerNotificationManager(
     private val context: Context,
     private val player: Player,
-    private val mediaSessionToken: MediaSessionCompat.Token,
+    private val mediaSessionToken: MediaSession.Token,
     private val bitmapProvider: BitmapProvider,
     private val onCoverArtReady: () -> Unit,
     onPlayAction: () -> Unit
@@ -60,7 +60,12 @@ class PlayerNotificationManager(
 
         val mediaMetadata = player.mediaMetadata
 
-        val builder = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(context, NOTIFICATION_CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context)
+        }
             .setContentTitle(mediaMetadata.title)
             .setContentText(mediaMetadata.artist)
             .setSubText(player.playerError?.message)
@@ -76,20 +81,37 @@ class PlayerNotificationManager(
                 ) { putExtra("expandPlayerBottomSheet", true) }
             )
             .setDeleteIntent(context.broadCastPendingIntent<NotificationDismissReceiver>())
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
             .setStyle(
-                androidx.media.app.NotificationCompat.MediaStyle()
+                Notification.MediaStyle()
                     .setShowActionsInCompactView(0, 1, 2)
                     .setMediaSession(mediaSessionToken)
             )
-            .addAction(R.drawable.play_skip_back, "Skip back", prevIntent)
             .addAction(
-                if (player.shouldBePlaying) R.drawable.pause else R.drawable.play,
-                if (player.shouldBePlaying) "Pause" else "Play",
-                if (player.shouldBePlaying) pauseIntent else playIntent
+                Notification.Action.Builder(
+                    Icon.createWithResource(context, R.drawable.play_skip_back),
+                    "Skip back",
+                    prevIntent
+                ).build()
             )
-            .addAction(R.drawable.play_skip_forward, "Skip forward", nextIntent)
+            .addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(
+                        context,
+                        if (player.shouldBePlaying) R.drawable.pause else R.drawable.play
+                    ),
+                    if (player.shouldBePlaying) "Pause" else "Play",
+                    if (player.shouldBePlaying) pauseIntent else playIntent
+                ).build()
+            )
+            .addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(context, R.drawable.play_skip_forward),
+                    "Skip forward",
+                    nextIntent
+                ).build()
+            )
 
         bitmapProvider.load(mediaMetadata.artworkUri) { bitmap ->
             onCoverArtReady()

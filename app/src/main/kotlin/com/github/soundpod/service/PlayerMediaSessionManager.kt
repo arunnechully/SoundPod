@@ -1,12 +1,12 @@
 package com.github.soundpod.service
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.media.MediaDescription
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Bundle
+import androidx.core.graphics.scale
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import com.github.soundpod.R
@@ -93,7 +93,7 @@ class PlayerMediaSessionManager(
             val bitmap = if (isAtLeastAndroid13 || isShowingThumbnailInLockscreen) {
                 bitmapProvider.bitmap.let {
                     if (it.width > 512 || it.height > 512) {
-                        Bitmap.createScaledBitmap(it, 512, 512, true)
+                        it.scale(512, 512)
                     } else it
                 }
             } else null

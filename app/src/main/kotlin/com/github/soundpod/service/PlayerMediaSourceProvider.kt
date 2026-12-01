@@ -160,12 +160,12 @@ class PlayerMediaSourceProvider(
             var title: String? = null
             var artistsText: String? = null
             var albumTitle: String? = null
-            var durationText: String? = null
+            var durationText: String?
 
             if (isPrecachedByNewPipe) {
                 Log.d("SoundPod-DataSource", "Song $videoId is pre-cached by NewPipe, skipping Soundcore and continuing with NewPipe/Cache")
             } else {
-                val song = runCatching { com.github.soundpod.db.getSong(videoId) }.getOrNull()
+                val song = runCatching { db.getSong(videoId) }.getOrNull()
                 title = song?.title
                 artistsText = song?.artistsText
                 durationText = song?.durationText
@@ -208,7 +208,7 @@ class PlayerMediaSourceProvider(
 
             val ytVideoId = if (!isYouTubeTrack) {
                 runCatching {
-                    val localSong = runCatching { com.github.soundpod.db.getSong(videoId) }.getOrNull()
+                    val localSong = runCatching { db.getSong(videoId) }.getOrNull()
                     val details = if (localSong == null) runCatching { com.github.soundcore.Soundcore.getSongDetails(videoId) }.getOrNull() else null
                     val t = localSong?.title ?: details?.title ?: title
                     val a = localSong?.artistsText ?: details?.artistsText ?: artistsText

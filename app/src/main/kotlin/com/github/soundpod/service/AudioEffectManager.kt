@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.LoudnessEnhancer
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.github.soundpod.db
 import com.github.soundpod.utils.preferences
@@ -23,6 +25,7 @@ class AudioEffectManager(
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var volumeNormalizationJob: Job? = null
 
+    @OptIn(UnstableApi::class)
     fun maybeNormalizeVolume() {
         if (!context.preferences.getBoolean(volumeNormalizationKey, false)) {
             loudnessEnhancer?.enabled = false
@@ -55,6 +58,7 @@ class AudioEffectManager(
         }
     }
 
+    @OptIn(UnstableApi::class)
     fun sendOpenEqualizerIntent() {
         context.sendBroadcast(
             Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION).apply {
@@ -65,6 +69,7 @@ class AudioEffectManager(
         )
     }
 
+    @OptIn(UnstableApi::class)
     fun sendCloseEqualizerIntent() {
         context.sendBroadcast(
             Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION).apply {
