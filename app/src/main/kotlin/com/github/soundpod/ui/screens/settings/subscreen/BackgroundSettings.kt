@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -251,7 +252,16 @@ fun BackgroundOptionItem(
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RadioButton(selected = selected, onClick = null)
+        RadioButton(
+            selected = selected,
+            colors = RadioButtonColors(
+                selectedColor = colorPalette.accent,
+                unselectedColor = colorPalette.iconColor,
+                disabledSelectedColor = colorPalette.textDisabled,
+                disabledUnselectedColor = colorPalette.textDisabled
+            ),
+            onClick = null
+        )
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -262,7 +272,7 @@ fun BackgroundOptionItem(
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
-                color = colorPalette.textSecondary
+                color = colorPalette.accent
             )
         }
     }

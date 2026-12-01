@@ -47,6 +47,7 @@ sealed class Routes {
 object SettingsDestinations {
     const val MAIN = "settings_main"
     const val APPEARANCE = "settings_appearance"
+    const val ACCENT_COLOR = "settings_accent_color"
     const val BACKGROUND = "background"
     const val PLAYER = "settings_player"
     const val PRIVACY = "settings_privacy"

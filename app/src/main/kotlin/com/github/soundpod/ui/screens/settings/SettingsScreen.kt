@@ -20,6 +20,7 @@ import com.github.soundpod.ui.navigation.SettingsDestinations
 import com.github.soundpod.ui.screens.player.AddToListScreen
 import com.github.soundpod.ui.screens.player.TrackDetails
 import com.github.soundpod.ui.screens.settings.subscreen.AboutSettingsContent
+import com.github.soundpod.ui.screens.settings.subscreen.AccentColorSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.AppearanceSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.BackgroundSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.BackupSettingsContent
@@ -44,6 +45,7 @@ fun SettingsScreen(
     val title = when (screenId) {
         SettingsDestinations.MAIN -> stringResource(R.string.settings)
         SettingsDestinations.APPEARANCE -> stringResource(R.string.appearance)
+        SettingsDestinations.ACCENT_COLOR -> stringResource(R.string.accent_color)
         SettingsDestinations.BACKGROUND -> stringResource(R.string.player_background)
         SettingsDestinations.PLAYER -> stringResource(R.string.player)
         SettingsDestinations.PRIVACY -> stringResource(R.string.privacy)
@@ -73,9 +75,11 @@ fun SettingsScreen(
             when (screenId) {
                 SettingsDestinations.MAIN -> SettingsMainContent(onOptionClick)
                 SettingsDestinations.APPEARANCE -> AppearanceSettingsContent(
+                    onAccentColorClick = { onOptionClick(SettingsDestinations.ACCENT_COLOR) },
                     onBackgroundClick = { onOptionClick(SettingsDestinations.BACKGROUND) }
                 )
 
+                SettingsDestinations.ACCENT_COLOR -> AccentColorSettingsContent()
                 SettingsDestinations.BACKGROUND -> BackgroundSettingsContent()
                 SettingsDestinations.PLAYER -> PlayerSettingsContent(
                     onSleepTimerClick = { onOptionClick(SettingsDestinations.SLEEP_TIMER) }

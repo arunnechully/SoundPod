@@ -10,6 +10,7 @@ plugins {
 extensions.configure<LibraryExtension>("android") {
     namespace = "com.github.core.visuals"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         minSdk = 24

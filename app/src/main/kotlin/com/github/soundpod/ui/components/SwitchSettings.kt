@@ -37,7 +37,7 @@ fun SwitchSetting(
                 colors = SwitchDefaults.colors(
                     checkedTrackColor = colorPalette.accent,
                     checkedThumbColor = colorPalette.onAccent,
-                    uncheckedThumbColor = colorPalette.onAccent
+                    uncheckedThumbColor = colorPalette.textSecondary
                 )
             )
         },

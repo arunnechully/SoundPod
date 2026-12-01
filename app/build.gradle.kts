@@ -17,6 +17,7 @@ kotlin {
 extensions.configure<ApplicationExtension>("android") {
     namespace = "com.github.soundpod"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.github.soundpod"

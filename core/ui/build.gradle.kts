@@ -12,6 +12,7 @@ plugins {
 extensions.configure<LibraryExtension>("android") {
     namespace = "com.github.core.ui"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         minSdk = 24

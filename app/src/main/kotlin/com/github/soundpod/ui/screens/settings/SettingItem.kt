@@ -280,7 +280,7 @@ fun SettingsColumn(
     trailingContent: @Composable (() -> Unit)? = null,
     showDivider: Boolean = false,
     verticalPadding: androidx.compose.ui.unit.Dp = 0.dp,
-    descriptionColor: Color = LocalAppearance.current.colorPalette.text.copy(alpha = 0.7f)
+    descriptionColor: Color = LocalAppearance.current.colorPalette.accent
 ) {
     val (colorPalette) = LocalAppearance.current
 

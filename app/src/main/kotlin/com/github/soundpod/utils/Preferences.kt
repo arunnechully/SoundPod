@@ -56,6 +56,9 @@ const val isScreenCacheEnabledKey = "isScreenCacheEnabled"
 
 const val appTheme = "appTheme"
 const val appIconColorKey = "appIconColor"
+const val accentColorModeKey = "accentColorMode"
+const val customAccentColorKey = "customAccentColor"
+const val defaultAccentColorArgb = 0xFFF08A6E.toInt()
 const val progressBarStyle = "progressBarStyle"
 
 const val playerlayout = "playerlayout"

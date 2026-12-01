@@ -12,29 +12,31 @@ import com.github.soundpod.enums.AppIconColor
 import com.github.soundpod.enums.AppThemeColor
 import com.github.soundpod.enums.ProgressBar
 import com.github.soundpod.ui.common.IconSource
-import com.github.soundpod.utils.AppIconManager
-import com.github.soundpod.utils.HomeTab
-import com.github.soundpod.utils.HomeStyle
-import com.github.soundpod.utils.appIconColorKey
-import com.github.soundpod.utils.appTheme
-import com.github.soundpod.utils.playerlayout
-import com.github.soundpod.utils.progressBarStyle
-import com.github.soundpod.utils.rememberPreference
-import com.github.soundpod.utils.homeStyleKey
 import com.github.soundpod.ui.screens.settings.EnumValueSelectorSettingsEntry
 import com.github.soundpod.ui.screens.settings.MultiSelectorSettingsEntry
 import com.github.soundpod.ui.screens.settings.SettingsColumn
 import com.github.soundpod.ui.screens.settings.SettingsGroup
+import com.github.soundpod.utils.AppIconManager
+import com.github.soundpod.utils.HomeStyle
+import com.github.soundpod.utils.HomeTab
 import com.github.soundpod.utils.PlayerLayout
+import com.github.soundpod.utils.appIconColorKey
+import com.github.soundpod.utils.appTheme
+import com.github.soundpod.utils.homeStyleKey
+import com.github.soundpod.utils.playerlayout
+import com.github.soundpod.utils.progressBarStyle
+import com.github.soundpod.utils.rememberPreference
 
 @Composable
 fun AppearanceSettingsContent(
+    onAccentColorClick: () -> Unit,
     onBackgroundClick: () -> Unit
 ) {
+
     var appThemeColor by rememberPreference(appTheme, AppThemeColor.System)
     var appIconColor by rememberPreference(appIconColorKey, AppIconColor.System)
-    var progressBarStyle by rememberPreference(progressBarStyle, ProgressBar.Default )
-    var playerlayout by rememberPreference(playerlayout, PlayerLayout.SamsungMusic )
+    var progressBarStyle by rememberPreference(progressBarStyle, ProgressBar.Default)
+    var playerlayout by rememberPreference(playerlayout, PlayerLayout.SamsungMusic)
     var homeStyle by rememberPreference(homeStyleKey, HomeStyle.SoundPodHome)
 
     val homeTabsVisibility = HomeTab.entries.associateWith { tab ->
@@ -63,14 +65,12 @@ fun AppearanceSettingsContent(
             valueText = { stringResource(it.resourceId) }
         )
 
-        //For future update
-//        SettingsColumn(
-//            icon = IconSource.Icon(painterResource(id = R.drawable.color_mode)),
-//            title = stringResource(id = R.string.accent_color),
-//            description = stringResource(id = R.string.accent_color_discription),
-//            onClick = {/*Todo*/ },
-//        )
-
+        SettingsColumn(
+            icon = IconSource.Icon(painterResource(id = R.drawable.color_mode)),
+            title = stringResource(id = R.string.accent_color),
+            description = stringResource(id = R.string.accent_color_discription),
+            onClick = onAccentColorClick,
+        )
     }
 
     SettingsGroup(
@@ -126,5 +126,4 @@ fun AppearanceSettingsContent(
             valueText = { stringResource(id = it.title) }
         )
     }
-
 }
