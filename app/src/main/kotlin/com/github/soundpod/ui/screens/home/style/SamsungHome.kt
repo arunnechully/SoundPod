@@ -2,6 +2,11 @@
 
 package com.github.soundpod.ui.screens.home.style
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.media.audiofx.AudioEffect
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,12 +26,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.github.core.ui.LocalAppearance
+import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.enums.BuiltInPlaylist
 import com.github.soundpod.ui.components.CustomDropdownMenu
@@ -34,7 +42,7 @@ import com.github.soundpod.ui.components.HorizontalTabs
 import com.github.soundpod.ui.components.SettingsCard
 import com.github.soundpod.ui.components.StaticScreenLayout
 import com.github.soundpod.ui.navigation.Routes
-import com.github.soundpod.ui.screens.favorites.FavoritesScreen
+import com.github.soundpod.ui.screens.home.HomeFavorites
 import com.github.soundpod.ui.screens.home.FollowingScreen
 import com.github.soundpod.ui.screens.home.HomeAlbums
 import com.github.soundpod.ui.screens.home.HomeArtistList
@@ -43,12 +51,20 @@ import com.github.soundpod.ui.screens.home.HomeSongs
 import com.github.soundpod.ui.screens.home.QuickPicks
 import com.github.soundpod.utils.HomeTab
 import com.github.soundpod.utils.rememberPreference
+import com.github.soundpod.utils.toast
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun SamsungHome(
     navController: NavController,
     onSettingsClick: () -> Unit,
 ) {
+    val binder = LocalPlayerServiceBinder.current
+    val activityResultLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+    val context = LocalContext.current
+    val resources = LocalResources.current
+
     val activeTabs = HomeTab.entries.filter { tab ->
         rememberPreference(tab.key, tab.defaultEnabled).value
     }.ifEmpty { listOf(HomeTab.Home) }
@@ -102,6 +118,30 @@ fun SamsungHome(
                 DropdownMenuItem(
                     text = {
                         Text(
+                            text = stringResource(id = R.string.sound_quality_and_effects),
+                            color = colorPalette.text,
+                            style = typography.bodyLarge
+                        )
+                    },
+                    onClick = {
+                        binder?.player?.audioSessionId?.let { sessionId ->
+                            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+                                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                            }
+
+                            try {
+                                activityResultLauncher.launch(intent)
+                            } catch (_: ActivityNotFoundException) {
+                                context.toast(resources.getString(R.string.equalizer_not_found))
+                            }
+                        }
+                    }
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
                             text = stringResource(id = R.string.settings),
                             color = colorPalette.text,
                             style = typography.bodyLarge
@@ -145,7 +185,7 @@ fun SamsungHome(
                         }
                     )
 
-                    HomeTab.Favorites -> FavoritesScreen(
+                    HomeTab.Favorites -> HomeFavorites(
                         onFavoriteTracksClick = { navController.navigate(route = Routes.FavoriteTracks) },
                         onGoToAlbum = navigateToAlbum,
                         onGoToArtist = navigateToArtist,

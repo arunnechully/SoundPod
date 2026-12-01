@@ -1,4 +1,4 @@
-package com.github.soundpod.ui.screens.favorites
+package com.github.soundpod.ui.screens.home
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
@@ -37,7 +38,7 @@ import com.github.soundpod.utils.forcePlayFromBeginning
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
 
 @Composable
-fun FavoritesScreen(
+fun HomeFavorites(
     onBackClick: () -> Unit = {},
     onFavoriteTracksClick: () -> Unit,
     onGoToAlbum: (String) -> Unit,
@@ -82,6 +83,7 @@ fun FavoritesMainContent(
     onGoToArtist: (String) -> Unit,
     onPlayTracks: () -> Unit
 ) {
+    val (colorPalette) = LocalAppearance.current
     val noFavorites = viewModel.favoriteSongs.isEmpty() &&
             viewModel.favoriteAlbums.isEmpty() &&
             viewModel.favoriteArtists.isEmpty()
@@ -93,19 +95,13 @@ fun FavoritesMainContent(
                 .padding(32.dp),
             contentAlignment = Alignment.Center
         ) {
-            AsyncImage(
-                model = "file:///android_asset/img/A3.webp",
-                contentDescription = null,
-                modifier = Modifier
-                    .size(300.dp)
-                    .graphicsLayer { alpha = 0.15f }
-            )
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = stringResource(R.string.no_favorites),
                     style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    color = colorPalette.accent
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(

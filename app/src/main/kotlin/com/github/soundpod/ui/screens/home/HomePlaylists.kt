@@ -108,7 +108,7 @@ fun HomePlaylists(
                     count = viewModel.offlineCount,
                     viewModel.offlineCount
                 ),
-                icon = IconSource.Icon(painterResource(id = R.drawable.offline_music)),
+//                icon = IconSource.Icon(painterResource(id = R.drawable.offline_music)),
                 thumbnailUrls = listOfNotNull(viewModel.offlineThumbnail),
                 onClick = { onBuiltInPlaylist(BuiltInPlaylist.Offline.ordinal) }
             )

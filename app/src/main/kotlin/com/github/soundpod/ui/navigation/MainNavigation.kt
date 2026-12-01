@@ -25,7 +25,7 @@ import com.github.soundpod.enums.BuiltInPlaylist
 import com.github.soundpod.ui.screens.album.AlbumScreen
 import com.github.soundpod.ui.screens.artist.ArtistScreen
 import com.github.soundpod.ui.screens.favorites.FavoriteTracksScreen
-import com.github.soundpod.ui.screens.favorites.FavoritesScreen
+import com.github.soundpod.ui.screens.home.HomeFavorites
 import com.github.soundpod.ui.screens.home.HistoryScreen
 import com.github.soundpod.ui.screens.home.style.SamsungHome
 import com.github.soundpod.ui.screens.home.style.SoundPodHome
@@ -206,7 +206,7 @@ fun MainNavigation(
         }
 
         playerComposable(route = Routes.Favorites::class) {
-            FavoritesScreen(
+            HomeFavorites(
                 onBackClick = { navController.popBackStack() },
                 onFavoriteTracksClick = { navController.navigate(route = Routes.FavoriteTracks) },
                 onGoToAlbum = navigateToAlbum,

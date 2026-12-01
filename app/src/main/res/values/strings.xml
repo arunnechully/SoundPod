@@ -389,7 +389,7 @@
     <string name="follow_artists_description">Follow artists to get a personalized Remix and updates</string>
     <string name="no_remix_songs">No songs found for your remix</string>
     <string name="remix_load_error">Error loading remix</string>
-    <string name="loading_message">Loading...</string>
+    <string name="loading_message">Loading…</string>
     <string name="no_lyrics_found">No lyrics found</string>
     <string name="lyrics">Lyrics</string>
     <string name="unknown_category">Unknown category: %s</string>
@@ -407,7 +407,7 @@
     <string name="document_opener_not_found">Couldn\'t find an app to open documents</string>
     <string name="browser_not_found">Couldn\'t find a web browser</string>
     <string name="equalizer_not_found">Couldn\'t find an app to equalize audio</string>
-    <string name="downloading_offline">Downloading for offline playback...</string>
+    <string name="downloading_offline">Downloading for offline playback…</string>
     <string name="download_success">Successfully downloaded %s</string>
     <string name="download_failed">Download failed for %1$s: %2$s</string>
     <string name="update_notification_description">Notifications when a new update is available</string>
@@ -430,4 +430,5 @@
     <string name="hue">Hue</string>
     <string name="saturation">Saturation</string>
     <string name="brightness">Brightness</string>
+    <string name="sound_quality_and_effects">Sound quality and effects</string>
 </resources>

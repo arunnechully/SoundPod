@@ -58,7 +58,9 @@ const val appTheme = "appTheme"
 const val appIconColorKey = "appIconColor"
 const val accentColorModeKey = "accentColorMode"
 const val customAccentColorKey = "customAccentColor"
+const val savedAccentColorsKey = "savedAccentColors"
 const val defaultAccentColorArgb = 0xFFF08A6E.toInt()
+const val maxSavedAccentColors = 5
 const val progressBarStyle = "progressBarStyle"
 
 const val playerlayout = "playerlayout"

@@ -39,7 +39,7 @@ import com.github.soundpod.ui.components.SettingsCard
 import com.github.soundpod.ui.components.StaticScreenLayout
 import com.github.soundpod.ui.components.TabItem
 import com.github.soundpod.ui.navigation.Routes
-import com.github.soundpod.ui.screens.favorites.FavoritesScreen
+import com.github.soundpod.ui.screens.home.HomeFavorites
 import com.github.soundpod.ui.screens.home.FollowingScreen
 import com.github.soundpod.ui.screens.home.HomeAlbums
 import com.github.soundpod.ui.screens.home.HomeArtistList
@@ -163,7 +163,7 @@ fun SoundPodHome(
                         }
                     )
 
-                    HomeTab.Favorites -> FavoritesScreen(
+                    HomeTab.Favorites -> HomeFavorites(
                         onFavoriteTracksClick = { navController.navigate(route = Routes.FavoriteTracks) },
                         onGoToAlbum = navigateToAlbum,
                         onGoToArtist = navigateToArtist,
