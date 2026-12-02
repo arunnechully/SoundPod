@@ -74,7 +74,7 @@
     <string name="service_lifetime_description">Cuando desactivar la optimización de la batería no es suficiente</string>
     <string name="service_lifetime_information">Si se aplican las optimizaciones de la batería, la notificación de reproducción puede desaparecer repentinamente cuando se detiene la aplicación.</string>
     <string name="service_lifetime_information_plus">A partir de Android 12, debes deshabilitar las optimizaciones de la batería para que el servicio invencible funcione.</string>
-    <string name="about">Acerca de</string>
+    <string name="about">About SoundPod</string>
     <string name="search">Buscar</string>
     <string name="featured">Destacado</string>
     <string name="confirm">Confirmar</string>
