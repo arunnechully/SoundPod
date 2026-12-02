@@ -380,7 +380,7 @@
     <string name="follow_artists_description">Siga artistas para receber um mix personalizado e novidades</string>
     <string name="no_remix_songs">Nenhuma música encontrada para o seu mix</string>
     <string name="remix_load_error">Erro ao carregar o mix</string>
-    <string name="loading_message">Carregando...</string>
+    <string name="loading_message">Loading…</string>
     <string name="no_lyrics_found">Nenhuma letra encontrada</string>
     <string name="lyrics">Letra</string>
     <string name="unknown_category">Categoria desconhecida: %s</string>
@@ -398,7 +398,7 @@
     <string name="document_opener_not_found">Não foi encontrado um app para abrir documentos</string>
     <string name="browser_not_found">Não foi encontrado um navegador</string>
     <string name="equalizer_not_found">Não foi encontrado um app para equalizar o áudio</string>
-    <string name="downloading_offline">Baixando para reprodução offline...</string>
+    <string name="downloading_offline">Downloading for offline playback…</string>
     <string name="download_success">Download de %s concluído</string>
     <string name="download_failed">Falha ao baixar %1$s: %2$s</string>
     <string name="update_notification_description">Avisar quando houver uma nova atualização</string>
@@ -415,4 +415,8 @@
     <string name="clear_blacklist_confirm">Are you sure you want to retrieve all songs from the blacklist?</string>
     <string name="minimize">Minimize</string>
     <string name="back">Back</string>
+    <string name="hue">Hue</string>
+    <string name="saturation">Saturation</string>
+    <string name="brightness">Brightness</string>
+    <string name="sound_quality_and_effects">Sound quality and effects</string>
 </resources>

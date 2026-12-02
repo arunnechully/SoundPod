@@ -380,7 +380,7 @@
     <string name="follow_artists_description">Suivez des artistes pour recevoir un Remix personnalisé et des actualités</string>
     <string name="no_remix_songs">Aucun titre trouvé pour votre remix</string>
     <string name="remix_load_error">Erreur lors du chargement du remix</string>
-    <string name="loading_message">Chargement en cours...</string>
+    <string name="loading_message">Chargement en cours…</string>
     <string name="no_lyrics_found">Aucune parole trouvée</string>
     <string name="lyrics">Paroles</string>
     <string name="unknown_category">Catégorie inconnue : %s</string>
@@ -398,7 +398,7 @@
     <string name="document_opener_not_found">Impossible de trouver une application pour ouvrir les documents</string>
     <string name="browser_not_found">Impossible de trouver un navigateur Web</string>
     <string name="equalizer_not_found">Impossible de trouver une application permettant d\'égaliser le son</string>
-    <string name="downloading_offline">Téléchargement en cours pour une lecture hors ligne...</string>
+    <string name="downloading_offline">Téléchargement en cours pour une lecture hors ligne…</string>
     <string name="download_success">Téléchargement de %s réussi</string>
     <string name="download_failed">Échec du téléchargement de %1$s : %2$s</string>
     <string name="update_notification_description">Notifications lorsqu\'une nouvelle mise à jour est disponible</string>
@@ -415,4 +415,8 @@
     <string name="clear_blacklist_confirm">Êtes-vous sûr de vouloir récupérer tous les titres de la liste noire ?</string>
     <string name="minimize">Réduire</string>
     <string name="back">Retour</string>
+    <string name="hue">Teinte</string>
+    <string name="saturation">Saturation</string>
+    <string name="brightness">Luminosité</string>
+    <string name="sound_quality_and_effects">Qualité sonore et effets</string>
 </resources>
