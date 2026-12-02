@@ -48,7 +48,7 @@ fun StaticScreenLayout(
     backIcon: Int = R.drawable.arrow_back,
     horizontalPadding: Dp = 14.dp,
     actions: @Composable RowScope.() -> Unit = {},
-    dropDownMenuContent: @Composable (ColumnScope.(dismissMenu: () -> Unit) -> Unit)? = null,
+    dropDownMenuContent: @Composable (CustomDropdownMenuScope.(dismissMenu: () -> Unit) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     StaticScreenLayout(
@@ -92,7 +92,7 @@ fun StaticScreenLayout(
     horizontalPadding: Dp = 14.dp,
     actionsHorizontalPadding: Dp = 0.dp,
     actions: @Composable RowScope.() -> Unit = {},
-    dropDownMenuContent: @Composable (ColumnScope.(dismissMenu: () -> Unit) -> Unit)? = null,
+    dropDownMenuContent: @Composable (CustomDropdownMenuScope.(dismissMenu: () -> Unit) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val (colorPalette) = LocalAppearance.current

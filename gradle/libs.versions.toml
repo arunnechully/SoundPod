@@ -32,7 +32,7 @@ core-splashscreen = "1.2.0"
 material = "1.14.0"
 detekt = "1.23.8"
 work-runtime-ktx = "2.12.0"
-newpipe-extractor = "v0.26.3"
+newpipe-extractor = "v0.27.1"
 documentfile = "1.1.0"
 
 

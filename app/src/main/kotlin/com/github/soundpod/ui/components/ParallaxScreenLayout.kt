@@ -71,7 +71,7 @@ import kotlin.math.roundToInt
 fun ParallaxScreenLayout(
     title: @Composable (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
-    dropDownMenuContent: @Composable (ColumnScope.(dismissMenu: () -> Unit) -> Unit)? = null,
+    dropDownMenuContent: @Composable (CustomDropdownMenuScope.(dismissMenu: () -> Unit) -> Unit)? = null,
     isLoading: Boolean = false,
     thumbnailUrl: String? = null,
     footerHeaderContent: @Composable (() -> Unit)? = null,
