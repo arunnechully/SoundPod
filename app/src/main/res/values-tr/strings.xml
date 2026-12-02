@@ -74,7 +74,7 @@
     <string name="service_lifetime_description">When turning off battery optimizations is not enough</string>
     <string name="service_lifetime_information">If battery optimizations are applied, the playback notification can suddenly disappear when paused.</string>
     <string name="service_lifetime_information_plus">Since Android 12, disabling battery optimizations is required for the \"Invincible service\" option to take effect.</string>
-    <string name="about">About</string>
+    <string name="about">About SoundPod</string>
     <string name="search">Search</string>
     <string name="featured">Featured</string>
     <string name="confirm">Confirm</string>
