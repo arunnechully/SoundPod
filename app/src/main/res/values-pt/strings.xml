@@ -74,7 +74,7 @@
     <string name="service_lifetime_description">Quando desativar as otimizações de bateria não for suficiente</string>
     <string name="service_lifetime_information">Com as otimizações de bateria ativas, a notificação de reprodução pode desaparecer quando a música estiver pausada.</string>
     <string name="service_lifetime_information_plus">Desde o Android 12, é necessário desativar as otimizações de bateria para que a opção \"Serviço invencível\" funcione.</string>
-    <string name="about">Sobre</string>
+    <string name="about">About SoundPod</string>
     <string name="search">Buscar</string>
     <string name="featured">Destaques</string>
     <string name="confirm">Confirmar</string>
