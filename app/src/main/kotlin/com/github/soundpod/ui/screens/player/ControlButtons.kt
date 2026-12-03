@@ -706,6 +706,7 @@ fun PlayerTopControl(
     val sleepTimerMillisLeft by binder?.sleepTimerMillisLeft?.collectAsState(initial = null) ?: remember { mutableStateOf(null) }
 
     val currentMediaItem = binder?.player?.currentMediaItem
+    val activeDownloads by (binder?.activeDownloads?.collectAsState() ?: remember { mutableStateOf(emptyMap()) })
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -863,24 +864,35 @@ fun PlayerTopControl(
                         }
                     )
                 }
+                val currentDownload = currentMediaItem?.mediaId?.let { activeDownloads[it] }
+                val isDownloading = currentDownload != null
                 DropdownMenuItem(
                     text = {
+                        val label = when {
+                            isFullyCached -> stringResource(id = R.string.downloaded)
+                            currentDownload != null -> if (currentDownload.progress >= 0f) {
+                                "${stringResource(id = R.string.downloading)} ${(currentDownload.progress * 100).toInt()}%"
+                            } else {
+                                stringResource(id = R.string.downloading)
+                            }
+                            else -> stringResource(id = R.string.make_offline)
+                        }
                         Text(
-                            text = if (isFullyCached) stringResource(id = R.string.downloaded) else stringResource(id = R.string.make_offline),
-                            color = if (isFullyCached) colorPalette.text.copy(alpha = 0.5f) else colorPalette.text,
+                            text = label,
+                            color = if (isFullyCached || isDownloading) colorPalette.text.copy(alpha = 0.5f) else colorPalette.text,
                             style = typography.bodyLarge
                         )
                     },
                     onClick = {
                         showDropDown = false
-                        if (!isFullyCached) {
+                        if (!isFullyCached && !isDownloading) {
                             currentMediaItem?.let { mediaItem ->
-                                binder.preCacheManager.cacheFull(mediaItem)
+                                binder.downloadManager.download(mediaItem)
                                 context.toast(resources.getString(R.string.downloading_offline))
                             }
                         }
                     },
-                    enabled = !isFullyCached
+                    enabled = !isFullyCached && !isDownloading
                 )
                 DropdownMenuItem(
                     text = {

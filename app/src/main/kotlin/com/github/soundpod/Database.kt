@@ -21,6 +21,7 @@ import androidx.room.RenameTable
 import androidx.room.RewriteQueriesToDropUnusedColumns
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.RoomWarnings
 import androidx.room.Transaction
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
@@ -478,6 +479,7 @@ interface Database {
     fun format(songId: String): Flow<Format?>
 
     @Transaction
+    @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     @Query("SELECT Song.*, contentLength FROM Song LEFT JOIN Format ON id = songId WHERE Song.blacklistedAt IS NULL ORDER BY Song.ROWID DESC")
     fun songsWithContentLength(): Flow<List<SongWithContentLength>>
 

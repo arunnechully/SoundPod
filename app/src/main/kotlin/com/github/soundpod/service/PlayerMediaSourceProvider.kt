@@ -3,11 +3,16 @@ package com.github.soundpod.service
 import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
+import androidx.media3.common.C
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.ContentDataSource
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.ContentMetadata
@@ -35,7 +40,8 @@ import kotlin.concurrent.withLock
 @UnstableApi
 class PlayerMediaSourceProvider(
     private val context: Context,
-    private val cacheManager: PlayerCacheManager
+    private val cacheManager: PlayerCacheManager,
+    private val downloadManager: DownloadManager
 ) {
     private val urlCache = ConcurrentHashMap<String, Pair<Uri, Long>>()
     private val resolutionLocks = ConcurrentHashMap<String, ReentrantLock>()
@@ -115,7 +121,52 @@ class PlayerMediaSourceProvider(
                 }
                 .createDataSource()
 
-            cacheDataSource
+            val fileDataSource = FileDataSource()
+            val contentDataSource = ContentDataSource(context)
+
+            object : DataSource {
+                private var activeDataSource: DataSource? = null
+
+                override fun addTransferListener(transferListener: TransferListener) {
+                    cacheDataSource.addTransferListener(transferListener)
+                    fileDataSource.addTransferListener(transferListener)
+                    contentDataSource.addTransferListener(transferListener)
+                }
+
+                override fun open(dataSpec: DataSpec): Long {
+                    val key = dataSpec.key ?: dataSpec.uri.toString().takeIf {
+                        it.isNotBlank() && !it.startsWith("http") && !it.startsWith("content://") && !it.startsWith("file://")
+                    }
+                    val downloadedUri = key?.let { downloadManager.getDownloadedUri(it) }
+                    return if (downloadedUri != null) {
+                        sourceTracker[key] = com.github.soundpod.R.string.downloaded
+                        val localSpec = dataSpec.buildUpon()
+                            .setUri(downloadedUri)
+                            .build()
+                        val ds = if (downloadedUri.scheme == "content") contentDataSource else fileDataSource
+                        activeDataSource = ds
+                        ds.open(localSpec)
+                    } else {
+                        activeDataSource = cacheDataSource
+                        cacheDataSource.open(dataSpec)
+                    }
+                }
+
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    return activeDataSource?.read(buffer, offset, length) ?: C.RESULT_END_OF_INPUT
+                }
+
+                override fun getUri(): Uri? = activeDataSource?.uri
+
+                override fun getResponseHeaders(): Map<String, List<String>> {
+                    return activeDataSource?.responseHeaders ?: emptyMap()
+                }
+
+                override fun close() {
+                    activeDataSource?.close()
+                    activeDataSource = null
+                }
+            }
         }
     }
 
@@ -124,15 +175,21 @@ class PlayerMediaSourceProvider(
             return videoId.toUri()
         }
 
+        downloadManager.getDownloadedUri(videoId)?.let { downloadedUri ->
+            sourceTracker[videoId] = com.github.soundpod.R.string.downloaded
+            return downloadedUri
+        }
+
         // Check if fully cached first to avoid network calls in offline mode
         val metadata = cacheManager.cache.getContentMetadata(videoId)
-        val length = ContentMetadata.getContentLength(metadata)
-        if (length > 0 && cacheManager.cache.isCached(videoId, 0, length)) {
-            urlCache[videoId]?.first?.let { cachedUri ->
-                Log.d("SoundPod-DataSource", "Cache HIT for $videoId ($length bytes), bypassing resolution")
-                sourceTracker[videoId] = com.github.soundpod.R.string.cache
-                return cachedUri
-            }
+        val metadataLength = ContentMetadata.getContentLength(metadata)
+        val formatLength = if (metadataLength > 0) metadataLength else {
+            runCatching { runBlocking { db.format(videoId).first()?.contentLength } }.getOrNull() ?: -1L
+        }
+        if (formatLength > 0 && cacheManager.cache.isCached(videoId, 0, formatLength)) {
+            Log.d("SoundPod-DataSource", "Cache HIT for $videoId ($formatLength bytes), bypassing resolution")
+            sourceTracker[videoId] = com.github.soundpod.R.string.cache
+            return urlCache[videoId]?.first ?: "https://www.youtube.com/watch?v=$videoId".toUri()
         }
 
         urlCache[videoId]?.let { (uri, timestamp) ->

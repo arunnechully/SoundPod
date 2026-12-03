@@ -66,7 +66,7 @@ fun HomePlaylists(
     }
 
     LaunchedEffect(binder) {
-        viewModel.observeOfflineSongs(binder?.cache, binder?.cacheChanges ?: flowOf(Unit))
+        viewModel.observeOfflineSongs(binder?.downloadManager, binder?.downloadChanges ?: flowOf(Unit))
     }
 
     val playlistName = stringResource(R.string.playlist)

@@ -25,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -115,11 +116,15 @@ fun WidgetCustomizationScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val sliderState = rememberSliderState(
+                        value = opacity,
+                        trackRange = 0f..1f
+                    )
+                    sliderState.value = opacity
                     Text("${(opacity * 100).toInt()}%", color = Color.White, modifier = Modifier.width(48.dp))
                     Slider(
-                        value = opacity,
+                        state = sliderState,
                         onValueChange = { opacity = it },
-                        valueRange = 0f..1f,
                         colors = SliderDefaults.colors(
                             thumbColor = Color(0xFFAECBFA),
                             activeTrackColor = Color.Gray,

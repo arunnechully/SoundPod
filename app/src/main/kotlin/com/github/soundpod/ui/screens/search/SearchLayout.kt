@@ -16,8 +16,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.outlined.Clear
@@ -48,7 +51,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,9 +98,8 @@ fun NewSearchLayout(
 
     val searchViewModel: SearchViewModel = viewModel()
 
-    var textFieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(initialTextInput))
-    }
+    val textFieldState = rememberTextFieldState(initialText = initialTextInput)
+    val currentQueryText = textFieldState.text.toString()
 
     var confirmedSearchQuery: String? by rememberSaveable { mutableStateOf(null) }
     var history: List<SearchQuery> by remember { mutableStateOf(emptyList()) }
@@ -112,7 +113,7 @@ fun NewSearchLayout(
             keyboardController?.hide()
             focusManager.clearFocus()
 
-            textFieldValue = TextFieldValue(queryText)
+            textFieldState.setTextAndPlaceCursorAtEnd(queryText)
             confirmedSearchQuery = queryText
 
             searchViewModel.performSearch(queryText)
@@ -138,33 +139,33 @@ fun NewSearchLayout(
         }
     }
 
-    LaunchedEffect(textFieldValue.text) {
+    LaunchedEffect(currentQueryText) {
         if (!context.preferences.getBoolean(pauseSearchHistoryKey, false)) {
-            db.queries("%${textFieldValue.text}%")
+            db.queries("%$currentQueryText%")
                 .distinctUntilChanged { old, new -> old.size == new.size }
                 .collect { history = it }
         }
     }
 
-    LaunchedEffect(textFieldValue.text) {
-        if (textFieldValue.text != confirmedSearchQuery) {
+    LaunchedEffect(currentQueryText) {
+        if (currentQueryText != confirmedSearchQuery) {
             confirmedSearchQuery = null
         }
 
-        if (textFieldValue.text.isNotEmpty() && confirmedSearchQuery == null) {
+        if (currentQueryText.isNotEmpty() && confirmedSearchQuery == null) {
             isLoadingSuggestions = true
             delay(300.milliseconds)
             val playbackSource = context.preferences.getEnum(playbackSourceKey, PlaybackSource.Automatic)
             suggestionsResult = withContext(Dispatchers.IO) {
                 if (playbackSource == PlaybackSource.Soundcore) {
-                    val soundcoreSuggestions = com.github.soundcore.SoundcoreRecommender.getSearchSuggestions(textFieldValue.text)
+                    val soundcoreSuggestions = com.github.soundcore.SoundcoreRecommender.getSearchSuggestions(currentQueryText)
                     if (soundcoreSuggestions.isNotEmpty()) {
                         Result.success(soundcoreSuggestions)
                     } else {
-                        Innertube.searchSuggestions(input = textFieldValue.text)
+                        Innertube.searchSuggestions(input = currentQueryText)
                     }
                 } else {
-                    Innertube.searchSuggestions(input = textFieldValue.text)
+                    Innertube.searchSuggestions(input = currentQueryText)
                 }
             }
             isLoadingSuggestions = false
@@ -177,9 +178,8 @@ fun NewSearchLayout(
     StaticScreenLayout(
         title = {
             BasicTextField(
-                value = textFieldValue,
-                onValueChange = { textFieldValue = it },
-                singleLine = true,
+                state = textFieldState,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = typography.bodyMedium.copy(
                     fontWeight = FontWeight.Medium,
                     color = colorPalette.text,
@@ -189,12 +189,12 @@ fun NewSearchLayout(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
-                decorationBox = { innerTextField ->
+                decorator = { innerTextField ->
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        if (textFieldValue.text.isEmpty()) {
+                        if (textFieldState.text.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.search),
                                 style = typography.bodyLarge,
@@ -205,20 +205,19 @@ fun NewSearchLayout(
                     }
                 },
                 keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                    onSearch = {
-                        if (textFieldValue.text.isNotBlank()) {
-                            performSearch(textFieldValue.text)
-                        }
+                onKeyboardAction = {
+                    val queryText = textFieldState.text.toString()
+                    if (queryText.isNotBlank()) {
+                        performSearch(queryText)
                     }
-                )
+                }
             )
         },
         scrollable = false,
         horizontalPadding = 0.dp,
         onBackClick = { navController.popBackStack() },
         actions = {
-            Crossfade(targetState = textFieldValue.text.isEmpty(), label = "SearchActions") { isEmpty ->
+            Crossfade(targetState = textFieldState.text.isEmpty(), label = "SearchActions") { isEmpty ->
                 if (isEmpty) {
                     IconButton(onClick = { launchVoiceSearch() }) {
                         Icon(
@@ -230,7 +229,7 @@ fun NewSearchLayout(
                 } else {
                     IconButton(
                         onClick = {
-                            textFieldValue = TextFieldValue("")
+                            textFieldState.clearText()
                             confirmedSearchQuery = null
                             isLoadingSuggestions = false
                             focusRequester.requestFocus()
@@ -272,7 +271,7 @@ fun NewSearchLayout(
                     )
                 }
 
-                textFieldValue.text.isNotEmpty() -> {
+                currentQueryText.isNotEmpty() -> {
                     SettingsCard(
                         shape = RoundedCornerShape(topStart = 25.dp, topEnd = 25.dp)
                     ) {

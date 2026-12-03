@@ -148,14 +148,14 @@ fun OfflineScreen(
                                         db.removeSongsFromPlaylist(builtInPlaylist, uidsToDelete)
                                     }
                                     if (builtInPlaylist == BuiltInPlaylist.Offline) {
-                                        binder?.removeFromCache(uidsToDelete)
+                                        binder?.downloadManager?.removeDownloads(uidsToDelete)
                                     }
                                     isEditMode = false
                                     selectedUids = emptySet()
                                 } else {
                                     query { db.clearPlaylist(builtInPlaylist) }
                                     if (builtInPlaylist == BuiltInPlaylist.Offline) {
-                                        binder?.clearCache()
+                                        binder?.downloadManager?.clearDownloads()
                                     }
                                 }
                                 removeSongDialog = false

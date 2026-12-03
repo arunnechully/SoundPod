@@ -399,6 +399,9 @@
     <string name="browser_not_found">Não foi encontrado um navegador</string>
     <string name="equalizer_not_found">Não foi encontrado um app para equalizar o áudio</string>
     <string name="downloading_offline">Downloading for offline playback…</string>
+    <string name="downloading">Baixando…</string>
+    <string name="download_channel_name">Downloads</string>
+    <string name="download_channel_description">Notificações para downloads offline</string>
     <string name="download_success">Download de %s concluído</string>
     <string name="download_failed">Falha ao baixar %1$s: %2$s</string>
     <string name="update_notification_description">Avisar quando houver uma nova atualização</string>
