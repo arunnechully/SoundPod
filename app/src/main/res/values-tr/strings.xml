@@ -54,7 +54,7 @@
     <string name="lockscreen">Kilit Ekranı</string>
     <string name="advanced">Gelişmiş</string>
     <string name="settings">Ayarlar</string>
-    <string name="image_cache">Görsel önbelleği</string>
+    <string name="image">Görsel önbelleği</string>
     <string name="audio_cache">Ses önbelleği</string>
     <string name="max_size">Max size</string>
     <string name="cache_information">When the cache runs out of space, the resources that haven\'t been accessed for the longest time are cleared.</string>
@@ -407,7 +407,7 @@
     <string name="download_quality_medium">Orta (~70–128 kbps)</string>
     <string name="download_quality_high">Yüksek (En iyi kalite)</string>
     <string name="download_to_local_folder">Download to local folder</string>
-    <string name="download_to_local_folder_description">Save downloaded tracks as .mp4 files in Downloads/SoundPod (visible to other players and file managers)</string>
+    <string name="download_to_local_folder_description">Track Will Be Saved to \nDownloads/SoundPod</string>
     <string name="download_success">Successfully downloaded %s</string>
     <string name="download_failed">Download failed for %1$s: %2$s</string>
     <string name="update_notification_description">Notifications when a new update is available</string>
@@ -428,4 +428,5 @@
     <string name="saturation">Saturation</string>
     <string name="brightness">Brightness</string>
     <string name="sound_quality_and_effects">Sound quality and effects</string>
+    <string name="close_playlist">Close Playlist</string>
 </resources>
