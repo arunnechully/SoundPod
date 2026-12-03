@@ -12,25 +12,15 @@ import com.github.innertube.requests.relatedPage
 import com.github.innertube.requests.recommendations
 import com.github.innertube.requests.searchPage
 import com.github.innertube.utils.from
-import com.github.soundcore.Soundcore
-import com.github.soundcore.SoundcoreRecommender
-import com.github.soundcore.SoundcoreSong
-import com.github.soundcore.asSoundcoreAlbumItem
-import com.github.soundcore.asSoundcoreArtistItem
-import com.github.soundcore.asSoundcorePlaylistItem
-import com.github.soundcore.asSoundcoreSongItem
 import com.github.soundpod.appContext
 import com.github.soundpod.db
 import com.github.soundpod.enums.QuickPicksSource
 import com.github.soundpod.models.Song
-import com.github.soundpod.utils.PlaybackSource
 import com.github.soundpod.utils.ScreenCache
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.filterUniqueAlbums
 import com.github.soundpod.utils.filterUniqueArtists
-import com.github.soundpod.utils.getEnum
 import com.github.soundpod.utils.isScreenCacheEnabledKey
-import com.github.soundpod.utils.playbackSourceKey
 import com.github.soundpod.utils.preferences
 import com.github.soundpod.utils.quickPicksCustomGenreKey
 import kotlinx.coroutines.Dispatchers
@@ -103,8 +93,7 @@ class QuickPicksViewModel : ViewModel() {
 
     fun loadQuickPicks(quickPicksSource: QuickPicksSource, forceRefresh: Boolean = false) {
         val isScreenCacheEnabled = appContext.preferences.getBoolean(isScreenCacheEnabledKey, true)
-        val playbackSource = appContext.preferences.getEnum(playbackSourceKey, PlaybackSource.Automatic)
-        val cacheKey = PERSISTENT_CACHE_PREFIX + quickPicksSource.name + "_" + playbackSource.name
+        val cacheKey = PERSISTENT_CACHE_PREFIX + quickPicksSource.name
         val cached = if (isScreenCacheEnabled) getCached(cacheKey) else null
         if (cached != null) {
             relatedPageResult = Result.success(cached)
@@ -120,73 +109,6 @@ class QuickPicksViewModel : ViewModel() {
 
         job?.cancel()
         job = viewModelScope.launch(Dispatchers.IO) {
-            if (playbackSource == PlaybackSource.Soundcore) {
-                coroutineScope {
-                    val history = db.history(limit = 8, minPlayTimeMs = MIN_HISTORY_PLAY_TIME_MS).first()
-                    val historySongIds = history.mapTo(mutableSetOf()) { it.id }
-
-                    val seedSongIdDeferreds = history.map { song ->
-                        async {
-                            if (!song.id.startsWith("content://") && !song.id.contains("http") && song.id.length != 11) {
-                                song.id
-                            } else {
-                                val query = listOfNotNull(song.title, song.artistsText).joinToString(" ")
-                                Soundcore.searchSongs(query).firstOrNull()?.id
-                            }
-                        }
-                    }
-
-                    val followed = db.followedArtists().first()
-                    val followedArtistNames = followed.mapNotNull { it.name }
-                    val historyArtistNames = history.mapNotNull { it.artistsText?.split(",")?.firstOrNull()?.trim() }
-                    val seedArtistNames = (historyArtistNames + followedArtistNames).distinct().take(5)
-
-                    val seedSongIds = seedSongIdDeferreds.mapNotNull { it.await() }
-
-                    val recommendedSongs = SoundcoreRecommender.getRecommendedSongs(
-                        seedSongIds = seedSongIds,
-                        seedArtistNames = seedArtistNames,
-                        excludeSongIds = historySongIds,
-                        limit = 40
-                    )
-
-                    val searchArtistDeferreds = seedArtistNames.take(3).map { name -> async { Soundcore.searchArtists(name) } }
-                    val launchDataDeferred = async { runCatching { Soundcore.getLaunchData() }.getOrNull() }
-
-                    val soundcoreSongs = recommendedSongs.map { it.asSoundcoreSongItem }
-                    val soundcoreArtists = interleave(searchArtistDeferreds.map { it.await().map { a -> a.asSoundcoreArtistItem } })
-                        .filterUniqueArtists()
-                        .take(15)
-
-                    val launchData = launchDataDeferred.await()
-                    val soundcoreAlbums = launchData?.topAlbums
-                        ?.map { it.asSoundcoreAlbumItem }
-                        ?.filterUniqueAlbums()
-                        .orEmpty()
-                    val soundcorePlaylists = launchData?.topPlaylists?.map { it.asSoundcorePlaylistItem }.orEmpty()
-
-                    val page = Innertube.RelatedPage(
-                        songs = soundcoreSongs.ifEmpty { null },
-                        albums = soundcoreAlbums.ifEmpty { null },
-                        artists = soundcoreArtists.ifEmpty { null },
-                        playlists = soundcorePlaylists.ifEmpty { null }
-                    )
-
-                    if (soundcoreSongs.isNotEmpty()) {
-                        val res = Result.success(page)
-                        if (isScreenCacheEnabled) {
-                            saveToCache(cacheKey, page)
-                        }
-                        relatedPageResult = res
-                    } else if (cached != null) {
-                        relatedPageResult = Result.success(cached)
-                    } else {
-                        relatedPageResult = Result.failure(Exception("Failed to load Soundcore QuickPicks"))
-                    }
-                }
-                return@launch
-            }
-
             val seedSongs = when (quickPicksSource) {
                 QuickPicksSource.Custom -> {
                     val customGenre = appContext.preferences.getString(quickPicksCustomGenreKey, "ROCK") ?: "ROCK"

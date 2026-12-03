@@ -72,6 +72,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import androidx.core.graphics.scale
 
 @UnstableApi
 class DownloadManager private constructor(context: Context) {
@@ -727,56 +728,10 @@ class DownloadManager private constructor(context: Context) {
         val localSong = runCatching { db.getSong(videoId) }.getOrNull()
         val title = localSong?.title ?: mediaItem?.mediaMetadata?.title?.toString()
         val artistsText = localSong?.artistsText ?: mediaItem?.mediaMetadata?.artist?.toString()
-        val albumTitle = mediaItem?.mediaMetadata?.albumTitle?.toString()
-        val durationText = localSong?.durationText ?: mediaItem?.mediaMetadata?.extras?.getString("durationText")
 
         if (isYouTubeTrack) {
-            return runCatching {
-                extractWithNewPipe(videoId, preferMp4 = preferMp4)
-            }.getOrElse { newPipeError ->
-                val soundcoreUrl = runCatching {
-                    com.github.soundcore.Soundcore.resolveSongUrl(
-                        songId = videoId,
-                        title = title,
-                        artistsText = artistsText,
-                        albumTitle = albumTitle,
-                        durationText = durationText,
-                    )
-                }.getOrNull()
-
-                if (soundcoreUrl != null) {
-                    ResolvedStream(
-                        uri = soundcoreUrl.toUri(),
-                        contentLength = -1L,
-                        bitrate = null,
-                        itag = null,
-                        mimeType = "audio/mp4"
-                    )
-                } else {
-                    throw newPipeError
-                }
-            }
+            return extractWithNewPipe(videoId, preferMp4 = preferMp4)
         } else {
-            val soundcoreUrl = runCatching {
-                com.github.soundcore.Soundcore.resolveSongUrl(
-                    songId = videoId,
-                    title = title,
-                    artistsText = artistsText,
-                    albumTitle = albumTitle,
-                    durationText = durationText,
-                )
-            }.getOrNull()
-
-            if (soundcoreUrl != null) {
-                return ResolvedStream(
-                    uri = soundcoreUrl.toUri(),
-                    contentLength = -1L,
-                    bitrate = null,
-                    itag = null,
-                    mimeType = "audio/mp4"
-                )
-            }
-
             val query = listOfNotNull(title, artistsText).filter { it.isNotBlank() }.joinToString(" ").trim()
             val ytVideoId = if (query.isNotBlank()) {
                 Innertube.searchPage(
@@ -882,7 +837,7 @@ class DownloadManager private constructor(context: Context) {
                 if (reachedEnd) break
                 if (isFullResponse) break
                 if (chunkBytes == 0L) break
-                if (totalLength > 0L && offset >= totalLength) break
+                if (totalLength in 1..offset) break
                 if (totalLength <= 0L && chunkBytes < CHUNK_SIZE) break
             }
 
@@ -1171,7 +1126,7 @@ class DownloadManager private constructor(context: Context) {
                 val ratio = 800f / maxOf(decoded.width, decoded.height).toFloat()
                 val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
                 val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
+                decoded.scale(targetW, targetH).also {
                     if (it !== decoded) decoded.recycle()
                 }
             } else {

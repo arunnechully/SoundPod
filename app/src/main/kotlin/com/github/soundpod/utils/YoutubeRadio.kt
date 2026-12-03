@@ -5,8 +5,6 @@ import com.github.innertube.Innertube
 import com.github.innertube.requests.nextPage
 import com.github.innertube.requests.searchPage
 import com.github.innertube.utils.from
-import com.github.soundcore.Soundcore
-import com.github.soundcore.asSoundcoreSongItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -31,7 +29,7 @@ data class YouTubeRadio(
                 var targetVideoId = if (isYouTubeId) videoId else null
 
                 if (targetVideoId == null) {
-                    targetVideoId = resolveYouTubeVideoId(videoId, title, artist)
+                    targetVideoId = resolveYouTubeVideoId(title, artist)
                     if (targetVideoId != null) {
                         videoId = targetVideoId
                     }
@@ -47,7 +45,7 @@ data class YouTubeRadio(
                 }
 
                 if ((nextResult == null || nextResult.isFailure) && isYouTubeId) {
-                    val resolved = resolveYouTubeVideoId(videoId, title, artist)
+                    val resolved = resolveYouTubeVideoId(title, artist)
                     if (resolved != null && resolved != targetVideoId) {
                         videoId = resolved
                         nextResult = Innertube.nextPage(
@@ -71,13 +69,6 @@ data class YouTubeRadio(
                     mediaItems = page.items?.map(Innertube.SongItem::asMediaItem)
                     page.continuation?.takeUnless { nextContinuation == it }
                 } else {
-                    val currentVid = videoId
-                    if (!currentVid.isNullOrBlank()) {
-                        val soundcoreRecs = runCatching { Soundcore.getRecommendations(currentVid) }.getOrDefault(emptyList())
-                        if (soundcoreRecs.isNotEmpty()) {
-                            mediaItems = soundcoreRecs.map { it.asSoundcoreSongItem.asMediaItem }
-                        }
-                    }
                     null
                 }
             } else {
@@ -91,17 +82,8 @@ data class YouTubeRadio(
         return mediaItems ?: emptyList()
     }
 
-    private suspend fun resolveYouTubeVideoId(songId: String?, songTitle: String?, songArtist: String?): String? {
-        var t = songTitle
-        var a = songArtist
-
-        if (t.isNullOrBlank() && !songId.isNullOrBlank()) {
-            val details = runCatching { Soundcore.getSongDetails(songId) }.getOrNull()
-            t = details?.title
-            a = details?.artistsText
-        }
-
-        val query = listOfNotNull(t, a).filter { it.isNotBlank() }.joinToString(" ").trim()
+    private suspend fun resolveYouTubeVideoId(songTitle: String?, songArtist: String?): String? {
+        val query = listOfNotNull(songTitle, songArtist).filter { it.isNotBlank() }.joinToString(" ").trim()
         if (query.isBlank()) return null
 
         return runCatching {

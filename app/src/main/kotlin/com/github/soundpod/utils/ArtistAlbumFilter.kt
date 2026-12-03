@@ -287,12 +287,9 @@ object ArtistAlbumFilter {
         return decomposed.replace(Regex("""\p{InCombiningDiacriticalMarks}+"""), "")
     }
 
-    private fun isSoundcoreId(id: String): Boolean =
-        id.startsWith("soundcore") || id.startsWith("saavn")
     private fun scoreInnertubeArtist(artist: Innertube.ArtistItem): Int {
         var score = 0
         if (!artist.thumbnail?.url.isNullOrBlank()) score += 10
-        if (!isSoundcoreId(artist.key)) score += 6
         if (!artist.subscribersCountText.isNullOrBlank()) score += 4
         val name = artist.info?.name.orEmpty()
         if (name.isNotBlank() && !Regex("""(?i)\b(?:topic|vevo|official)\b""").containsMatchIn(name)) {
@@ -317,7 +314,6 @@ object ArtistAlbumFilter {
     private fun scoreInnertubeAlbum(album: Innertube.AlbumItem): Int {
         var score = 0
         if (!album.thumbnail?.url.isNullOrBlank()) score += 10
-        if (!isSoundcoreId(album.key)) score += 6
         if (!album.authors.isNullOrEmpty()) score += 4
         if (!album.year.isNullOrBlank()) score += 3
         val title = album.info?.name.orEmpty()

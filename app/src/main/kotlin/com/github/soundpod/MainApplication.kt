@@ -27,7 +27,6 @@ import com.github.innertube.Innertube
 import com.github.soundpod.enums.CoilDiskCacheMaxSize
 import com.github.soundpod.service.AudioMetadataTagger
 import com.github.soundpod.service.DownloadManager
-import com.github.soundpod.service.SoundcoreWebViewManager
 import com.github.soundpod.utils.AppIconManager
 import com.github.soundpod.utils.coilDiskCacheMaxSizeKey
 import com.github.soundpod.utils.getEnum
@@ -48,7 +47,6 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
         Thread {
             DatabaseInitializer.get(this)
             NewPipe.init(NewPipeDownloader.getInstance())
-            SoundcoreWebViewManager.initialize(this)
 
             Innertube.visitorData = preferences.getString("visitor_data", null)
             Innertube.onVisitorDataChanged = { visitorData: String? ->

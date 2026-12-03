@@ -24,7 +24,6 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import com.github.innertube.Innertube
 import com.github.innertube.requests.searchPage
-import com.github.innertube.requests.song
 import com.github.innertube.utils.from
 import com.github.soundpod.db
 import com.github.soundpod.utils.pauseSongCacheKey
@@ -208,67 +207,13 @@ class PlayerMediaSourceProvider(
                 }
             }
 
-            val isPrecachedByNewPipe = runCatching {
-                val precachedIds = runBlocking { db.precachedSongIds().first() }
-                precachedIds.contains(videoId) || cacheManager.cache.getCachedSpans(videoId).isNotEmpty()
-            }.getOrDefault(false)
-
             val isYouTubeTrack = videoId.length == 11 && !videoId.startsWith("http")
-            var title: String? = null
-            var artistsText: String? = null
-            var albumTitle: String? = null
-            var durationText: String?
-
-            if (isPrecachedByNewPipe) {
-                Log.d("SoundPod-DataSource", "Song $videoId is pre-cached by NewPipe, skipping Soundcore and continuing with NewPipe/Cache")
-            } else {
-                val song = runCatching { db.getSong(videoId) }.getOrNull()
-                title = song?.title
-                artistsText = song?.artistsText
-                durationText = song?.durationText
-
-                if (isYouTubeTrack && title.isNullOrBlank()) {
-                    val innertubeSong = runCatching {
-                        runBlocking {
-                            Innertube.song(videoId)?.getOrNull()
-                        }
-                    }.getOrNull()
-                    title = innertubeSong?.info?.name
-                    artistsText = innertubeSong?.authors?.mapNotNull { it.name }?.joinToString(", ")
-                    albumTitle = innertubeSong?.album?.name
-                    durationText = innertubeSong?.durationText
-                }
-
-                // Seamlessly try Soundcore for all tracks
-                val shouldAttemptSoundcore = true
-
-                val soundcoreUrl = if (shouldAttemptSoundcore) {
-                    runCatching {
-                        com.github.soundcore.Soundcore.resolveSongUrl(
-                            songId = videoId,
-                            title = title,
-                            artistsText = artistsText,
-                            albumTitle = albumTitle,
-                            durationText = durationText,
-                        )
-                    }.getOrNull()
-                } else null
-
-                if (soundcoreUrl != null) {
-                    Log.d("SoundPod-DataSource", "Soundcore resolution SUCCESS for $videoId: $soundcoreUrl")
-                    val uri = soundcoreUrl.toUri()
-                    urlCache[videoId] = Pair(uri, System.currentTimeMillis())
-                    sourceTracker[videoId] = com.github.soundpod.R.string.soundcore
-                    return uri
-                }
-            }
 
             val ytVideoId = if (!isYouTubeTrack) {
                 runCatching {
                     val localSong = runCatching { db.getSong(videoId) }.getOrNull()
-                    val details = if (localSong == null) runCatching { com.github.soundcore.Soundcore.getSongDetails(videoId) }.getOrNull() else null
-                    val t = localSong?.title ?: details?.title ?: title
-                    val a = localSong?.artistsText ?: details?.artistsText ?: artistsText
+                    val t = localSong?.title
+                    val a = localSong?.artistsText
                     val query = listOfNotNull(t, a).filter { it.isNotBlank() }.joinToString(" ").trim()
                     if (query.isNotBlank()) {
                         runBlocking {

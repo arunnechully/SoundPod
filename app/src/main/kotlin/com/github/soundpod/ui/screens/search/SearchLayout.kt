@@ -69,10 +69,7 @@ import com.github.soundpod.ui.animations.LoadingAnimation
 import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.StaticScreenLayout
 import com.github.soundpod.ui.navigation.Routes
-import com.github.soundpod.utils.PlaybackSource
-import com.github.soundpod.utils.getEnum
 import com.github.soundpod.utils.pauseSearchHistoryKey
-import com.github.soundpod.utils.playbackSourceKey
 import com.github.soundpod.utils.preferences
 import com.github.soundpod.utils.rememberVoiceSearchLauncher
 import com.github.soundpod.viewmodels.SearchViewModel
@@ -155,18 +152,8 @@ fun NewSearchLayout(
         if (currentQueryText.isNotEmpty() && confirmedSearchQuery == null) {
             isLoadingSuggestions = true
             delay(300.milliseconds)
-            val playbackSource = context.preferences.getEnum(playbackSourceKey, PlaybackSource.Automatic)
             suggestionsResult = withContext(Dispatchers.IO) {
-                if (playbackSource == PlaybackSource.Soundcore) {
-                    val soundcoreSuggestions = com.github.soundcore.SoundcoreRecommender.getSearchSuggestions(currentQueryText)
-                    if (soundcoreSuggestions.isNotEmpty()) {
-                        Result.success(soundcoreSuggestions)
-                    } else {
-                        Innertube.searchSuggestions(input = currentQueryText)
-                    }
-                } else {
-                    Innertube.searchSuggestions(input = currentQueryText)
-                }
+                Innertube.searchSuggestions(input = currentQueryText)
             }
             isLoadingSuggestions = false
         } else {

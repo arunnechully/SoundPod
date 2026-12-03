@@ -287,6 +287,7 @@ fun YoutubePlayer(
                     else -> likeData?.likeCountIfIndifferent
                 }
 
+
                 val downloadingOfflineMessage = stringResource(id = R.string.downloading_offline)
                 val currentDownload = mediaItem?.mediaId?.let { activeDownloads[it] }
                 val downloadLabel = when {
@@ -365,7 +366,6 @@ fun YoutubePlayer(
                                 context.startActivity(Intent.createChooser(sendIntent, null))
                             }
                         ),
-
                         ActionChipItem(
                             id = "download",
                             icon = if (isFullyCached) R.drawable.offline_music else R.drawable.download,

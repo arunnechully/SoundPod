@@ -81,16 +81,9 @@ const val autoBackup = "autoBackup"
 
 const val autoBackupUriPrefKey = "autoBackupUri"
 const val listGesturesEnabledKey = "listGesturesEnabled"
-const val playbackSourceKey = "playbackSource"
 
 const val updateAvailableKey = "updateAvailable"
 const val appearanceUpdatedKey = "appearanceUpdated"
-
-enum class PlaybackSource(val resourceId: Int) {
-    Automatic(R.string.automatic),
-    NewPipe(R.string.newpipe),
-    Soundcore(R.string.soundcore)
-}
 
 enum class HomeStyle(val resourceId: Int) {
     SamsungHome(R.string.samsung_music),

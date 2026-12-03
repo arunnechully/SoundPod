@@ -18,11 +18,6 @@ import androidx.navigation.NavController
 import com.github.innertube.Innertube
 import com.github.innertube.requests.searchPage
 import com.github.innertube.utils.from
-import com.github.soundcore.Soundcore
-import com.github.soundcore.asSoundcoreAlbumItem
-import com.github.soundcore.asSoundcoreArtistItem
-import com.github.soundcore.asSoundcorePlaylistItem
-import com.github.soundcore.asSoundcoreSongItem
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.db
@@ -45,47 +40,6 @@ import com.github.soundpod.utils.enqueue
 import com.github.soundpod.utils.filterUniqueAlbums
 import com.github.soundpod.utils.filterUniqueArtists
 import com.github.soundpod.utils.forcePlay
-import java.util.Locale
-
-private fun getItemName(item: Innertube.Item): String? = when (item) {
-    is Innertube.SongItem -> "${item.info?.name.orEmpty()} - ${item.authors?.firstOrNull()?.name.orEmpty()}"
-    is Innertube.AlbumItem -> "${item.info?.name.orEmpty()} - ${item.authors?.firstOrNull()?.name.orEmpty()}"
-    is Innertube.ArtistItem -> item.info?.name
-    is Innertube.PlaylistItem -> item.info?.name
-    is Innertube.VideoItem -> item.info?.name
-}
-
-private fun <T : Innertube.Item> mergeItems(list1: List<T>?, list2: List<T>?): List<T> {
-    if (list1.isNullOrEmpty()) return list2.orEmpty()
-    if (list2.isNullOrEmpty()) return list1
-    val result = mutableListOf<T>()
-    val iter1 = list1.iterator()
-    val iter2 = list2.iterator()
-    val seenKeys = mutableSetOf<String>()
-    val seenNames = mutableSetOf<String>()
-
-    var hasMore = true
-    while (hasMore) {
-        hasMore = false
-        if (iter1.hasNext()) {
-            val item = iter1.next()
-            val normName = getItemName(item)?.lowercase(Locale.ROOT)?.trim().orEmpty()
-            if (seenKeys.add(item.key) && (normName.isBlank() || seenNames.add(normName))) {
-                result.add(item)
-            }
-            hasMore = true
-        }
-        if (iter2.hasNext()) {
-            val item = iter2.next()
-            val normName = getItemName(item)?.lowercase(Locale.ROOT)?.trim().orEmpty()
-            if (seenKeys.add(item.key) && (normName.isBlank() || seenNames.add(normName))) {
-                result.add(item)
-            }
-            hasMore = true
-        }
-    }
-    return result
-}
 
 @OptIn(ExperimentalAnimationApi::class)
 @UnstableApi
@@ -128,10 +82,8 @@ fun NewSearchResult(
                                     params = Innertube.SearchFilter.Song.value,
                                     fromMusicShelfRendererContent = Innertube.SongItem.Companion::from
                                 )?.getOrNull()
-                                val soundcoreSongs = runCatching { Soundcore.searchSongs(query) }.getOrDefault(emptyList())
-                                val merged = mergeItems(innertubePage?.items, soundcoreSongs.map { it.asSoundcoreSongItem })
-                                    .filterNot { it.key in blacklistedIds }
-                                Result.success(Innertube.ItemsPage(items = merged, continuation = innertubePage?.continuation))
+                                val filtered = innertubePage?.items?.filterNot { it.key in blacklistedIds }
+                                Result.success(Innertube.ItemsPage(items = filtered.orEmpty(), continuation = innertubePage?.continuation))
                             } else {
                                 val page = Innertube.searchPage(
                                     continuation = continuation,
@@ -242,10 +194,8 @@ fun NewSearchResult(
                                     params = Innertube.SearchFilter.Album.value,
                                     fromMusicShelfRendererContent = Innertube.AlbumItem::from
                                 )?.getOrNull()
-                                val soundcoreAlbums = runCatching { Soundcore.searchAlbums(query) }.getOrDefault(emptyList())
-                                val merged = mergeItems(innertubePage?.items, soundcoreAlbums.map { it.asSoundcoreAlbumItem })
-                                    .filterUniqueAlbums()
-                                Result.success(Innertube.ItemsPage(items = merged, continuation = innertubePage?.continuation))
+                                val filtered = innertubePage?.items?.filterUniqueAlbums()
+                                Result.success(Innertube.ItemsPage(items = filtered.orEmpty(), continuation = innertubePage?.continuation))
                             } else {
                                 Innertube.searchPage(
                                     continuation = continuation,
@@ -274,10 +224,8 @@ fun NewSearchResult(
                                     params = Innertube.SearchFilter.Artist.value,
                                     fromMusicShelfRendererContent = Innertube.ArtistItem::from
                                 )?.getOrNull()
-                                val soundcoreArtists = runCatching { Soundcore.searchArtists(query) }.getOrDefault(emptyList())
-                                val merged = mergeItems(innertubePage?.items, soundcoreArtists.map { it.asSoundcoreArtistItem })
-                                    .filterUniqueArtists()
-                                Result.success(Innertube.ItemsPage(items = merged, continuation = innertubePage?.continuation))
+                                val filtered = innertubePage?.items?.filterUniqueArtists()
+                                Result.success(Innertube.ItemsPage(items = filtered.orEmpty(), continuation = innertubePage?.continuation))
                             } else {
                                 Innertube.searchPage(
                                     continuation = continuation,
@@ -301,14 +249,11 @@ fun NewSearchResult(
                         tag = "searchResults/$query/playlists",
                         itemsPageProvider = { continuation ->
                             if (continuation == null) {
-                                val innertubePage = Innertube.searchPage(
+                                Innertube.searchPage(
                                     query = query,
                                     params = Innertube.SearchFilter.CommunityPlaylist.value,
                                     fromMusicShelfRendererContent = Innertube.PlaylistItem::from
-                                )?.getOrNull()
-                                val soundcorePlaylists = runCatching { Soundcore.searchPlaylists(query) }.getOrDefault(emptyList())
-                                val merged = mergeItems(innertubePage?.items, soundcorePlaylists.map { it.asSoundcorePlaylistItem })
-                                Result.success(Innertube.ItemsPage(items = merged, continuation = innertubePage?.continuation))
+                                )
                             } else {
                                 Innertube.searchPage(
                                     continuation = continuation,
