@@ -406,6 +406,8 @@
     <string name="download_quality_low">Baixa (~50 kbps · Economia de dados)</string>
     <string name="download_quality_medium">Média (~70–128 kbps)</string>
     <string name="download_quality_high">Alta (Melhor disponível)</string>
+    <string name="download_to_local_folder">Download to local folder</string>
+    <string name="download_to_local_folder_description">Save downloaded tracks as .mp4 files in Downloads/SoundPod (visible to other players and file managers)</string>
     <string name="download_success">Download de %s concluído</string>
     <string name="download_failed">Falha ao baixar %1$s: %2$s</string>
     <string name="update_notification_description">Avisar quando houver uma nova atualização</string>
