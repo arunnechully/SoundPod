@@ -76,7 +76,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
-import androidx.media3.datasource.cache.ContentMetadata
 import com.github.soundpod.utils.toast
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -331,29 +330,16 @@ fun MediaItemMenu(
     }
 
     var isFullyCached by remember { mutableStateOf(false) }
+    val activeDownloads by binder.activeDownloads.collectAsState()
 
     LaunchedEffect(mediaItem.mediaId, binder) {
         val videoId = mediaItem.mediaId
-        val cache = binder.cache
 
         combine(
             db.isDownloaded(videoId),
-            db.format(videoId),
-            binder.cacheChanges.onStart { emit(Unit) }
-        ) { downloaded, format, _ ->
-            if (downloaded) {
-                val metadata = cache.getContentMetadata(videoId)
-                val length = ContentMetadata.getContentLength(metadata).takeIf { it > 0 }
-                    ?: format?.contentLength ?: -1L
-
-                if (length > 0) {
-                    cache.isCached(videoId, 0, length)
-                } else {
-                    cache.getCachedBytes(videoId, 0, -1) > 0L
-                }
-            } else {
-                false
-            }
+            binder.downloadChanges.onStart { emit(Unit) }
+        ) { downloaded, _ ->
+            downloaded && binder.downloadManager.isDownloaded(videoId)
         }.distinctUntilChanged().collect {
             isFullyCached = it
         }
@@ -548,16 +534,48 @@ fun MediaItemMenu(
                     )
                 }
 
-                if (!isFullyCached) {
-                    MenuEntry(
-                        icon = Icons.Outlined.DownloadForOffline,
-                        text = stringResource(id = R.string.make_offline),
-                        onClick = {
-                            onDismiss()
-                            binder.preCacheManager.cacheFull(mediaItem)
-                            context.toast(context.getString(R.string.downloading_offline))
+                val downloadingOfflineMessage = stringResource(id = R.string.downloading_offline)
+                val currentDownload = activeDownloads[mediaItem.mediaId]
+                when {
+                    isFullyCached -> {
+                        MenuEntry(
+                            icon = Icons.Outlined.Delete,
+                            text = stringResource(id = R.string.remove_download),
+                            onClick = {
+                                onDismiss()
+                                binder.downloadManager.removeDownloads(listOf(mediaItem.mediaId))
+                                query {
+                                    db.removeOffline(listOf(mediaItem.mediaId))
+                                }
+                            }
+                        )
+                    }
+                    currentDownload != null -> {
+                        val downloadingLabel = if (currentDownload.progress >= 0f) {
+                            "${stringResource(id = R.string.downloading)} ${(currentDownload.progress * 100).toInt()}%"
+                        } else {
+                            stringResource(id = R.string.downloading)
                         }
-                    )
+                        MenuEntry(
+                            icon = Icons.Outlined.DownloadForOffline,
+                            text = downloadingLabel,
+                            onClick = {
+                                onDismiss()
+                                context.toast(downloadingOfflineMessage)
+                            }
+                        )
+                    }
+                    else -> {
+                        MenuEntry(
+                            icon = Icons.Outlined.DownloadForOffline,
+                            text = stringResource(id = R.string.make_offline),
+                            onClick = {
+                                onDismiss()
+                                binder.downloadManager.download(mediaItem)
+                                context.toast(downloadingOfflineMessage)
+                            }
+                        )
+                    }
                 }
 
                 onGoToAlbum?.let { onGoToAlbum ->

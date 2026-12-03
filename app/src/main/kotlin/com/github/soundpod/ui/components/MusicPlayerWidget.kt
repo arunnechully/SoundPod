@@ -1,10 +1,11 @@
-package com.github.soundpod.ui.common
+package com.github.soundpod.ui.components
 
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,7 +99,7 @@ class MusicPlayerWidget : GlanceAppWidget() {
         val opacity = prefs[widgetBgOpacityKey] ?: 0.5f
         val matchDark = prefs[widgetMatchDarkKey] ?: true
 
-        val baseColor = if (isWhite && !matchDark) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black
+        val baseColor = if (isWhite && !matchDark) Color.White else Color.Black
         val finalBgColor = baseColor.copy(alpha = opacity)
 
         // 1. ROOT BOX: This invisible box fills whatever grid size the user stretches the widget to.

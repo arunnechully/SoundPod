@@ -31,7 +31,7 @@ import com.github.soundpod.enums.AutoBackUp
 import com.github.soundpod.internal
 import com.github.soundpod.query
 import com.github.soundpod.service.PlayerService
-import com.github.soundpod.ui.common.IconSource
+import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.SwitchSetting
 import com.github.soundpod.ui.screens.settings.EnumValueSelectorSettingsEntry
 import com.github.soundpod.ui.screens.settings.SettingsColumn

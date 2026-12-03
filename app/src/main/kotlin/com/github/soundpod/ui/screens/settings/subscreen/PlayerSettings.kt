@@ -15,7 +15,7 @@ import androidx.compose.ui.res.stringResource
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
-import com.github.soundpod.ui.common.IconSource
+import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.SliderSettingsItem
 import com.github.soundpod.ui.components.SwitchSetting
 import com.github.soundpod.ui.screens.settings.SettingsColumn

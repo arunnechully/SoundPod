@@ -16,7 +16,7 @@ import com.github.soundpod.R
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.models.Song
 import com.github.soundpod.ui.components.InHistoryMediaItemMenu
-import com.github.soundpod.ui.components.SettingsCard
+import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.StaticScreenLayout
 import com.github.soundpod.ui.components.SortingHeader
 import com.github.soundpod.ui.items.LocalSongItem

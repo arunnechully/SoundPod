@@ -28,7 +28,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.github.soundpod.BuildConfig
 import com.github.soundpod.R
-import com.github.soundpod.ui.common.IconSource
+import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.screens.settings.SettingsColumn
 import com.github.soundpod.ui.screens.settings.SettingsGroup
 

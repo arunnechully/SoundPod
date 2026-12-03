@@ -43,7 +43,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.cache.ContentMetadata
 import com.github.core.ui.LocalAppearance
 import com.github.innertube.Innertube
 import com.github.innertube.requests.likeData
@@ -65,6 +64,7 @@ import com.github.soundpod.utils.forceSeekToPrevious
 import com.github.soundpod.utils.queueLoopEnabledKey
 import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.shuffleQueue
+import com.github.soundpod.utils.toast
 import com.github.soundpod.utils.trackLoopEnabledKey
 import com.github.soundpod.viewmodels.PlayerViewModel
 import kotlinx.coroutines.Dispatchers
@@ -122,28 +122,15 @@ fun YoutubePlayer(
     var isDraggingSeekBar by remember { mutableStateOf(false) }
 
     var isFullyCached by remember { mutableStateOf(false) }
+    val activeDownloads by binder.activeDownloads.collectAsState()
     LaunchedEffect(mediaItem?.mediaId, binder) {
         val videoId = mediaItem?.mediaId ?: return@LaunchedEffect
-        val cache = binder.cache
 
         combine(
             db.isDownloaded(videoId),
-            db.format(videoId),
-            binder.cacheChanges.onStart { emit(Unit) }
-        ) { downloaded, format, _ ->
-            if (downloaded) {
-                val metadata = cache.getContentMetadata(videoId)
-                val length = ContentMetadata.getContentLength(metadata).takeIf { it > 0 }
-                    ?: format?.contentLength ?: -1L
-
-                if (length > 0) {
-                    cache.isCached(videoId, 0, length)
-                } else {
-                    cache.getCachedBytes(videoId, 0, -1) > 0L
-                }
-            } else {
-                false
-            }
+            binder.downloadChanges.onStart { emit(Unit) }
+        ) { downloaded, _ ->
+            downloaded && binder.downloadManager.isDownloaded(videoId)
         }.distinctUntilChanged().collect {
             isFullyCached = it
         }
@@ -300,6 +287,18 @@ fun YoutubePlayer(
                     else -> likeData?.likeCountIfIndifferent
                 }
 
+                val downloadingOfflineMessage = stringResource(id = R.string.downloading_offline)
+                val currentDownload = mediaItem?.mediaId?.let { activeDownloads[it] }
+                val downloadLabel = when {
+                    isFullyCached -> stringResource(id = R.string.downloaded)
+                    currentDownload != null -> if (currentDownload.progress >= 0f) {
+                        "${stringResource(id = R.string.downloading)} ${(currentDownload.progress * 100).toInt()}%"
+                    } else {
+                        stringResource(id = R.string.downloading)
+                    }
+                    else -> stringResource(id = R.string.download)
+                }
+
                 PlayerTabs(
                     isLiked = isLiked,
                     isDisliked = isDisliked,
@@ -367,13 +366,27 @@ fun YoutubePlayer(
                             }
                         ),
 
-                        //incomplete
-//                        ActionChipItem(
-//                            id = stringResource(id = R.string.download),
-//                            icon = R.drawable.download,
-//                            label = stringResource(id = R.string.download),
-//                            onClick = { /* Download track */ }
-//                        ),
+                        ActionChipItem(
+                            id = "download",
+                            icon = if (isFullyCached) R.drawable.offline_music else R.drawable.download,
+                            label = downloadLabel,
+                            isSelected = isFullyCached,
+                            onClick = {
+                                mediaItem?.let { item ->
+                                    if (isFullyCached) {
+                                        binder.downloadManager.removeDownloads(listOf(item.mediaId))
+                                        query {
+                                            db.removeOffline(listOf(item.mediaId))
+                                        }
+                                    } else {
+                                        if (currentDownload == null) {
+                                            binder.downloadManager.download(item)
+                                        }
+                                        context.toast(downloadingOfflineMessage)
+                                    }
+                                }
+                            }
+                        ),
 
 //                        ActionChipItem(
 //                            id = stringResource(id = R.string.lyrics),

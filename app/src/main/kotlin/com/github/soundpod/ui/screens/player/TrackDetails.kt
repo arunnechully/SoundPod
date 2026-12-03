@@ -48,7 +48,7 @@ import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.models.Info
 import com.github.soundpod.ui.components.AdaptiveThumbnail
-import com.github.soundpod.ui.components.SettingsCard
+import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.utils.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf

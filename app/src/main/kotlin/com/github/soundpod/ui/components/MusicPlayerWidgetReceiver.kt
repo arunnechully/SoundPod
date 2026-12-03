@@ -1,4 +1,4 @@
-package com.github.soundpod.ui.common
+package com.github.soundpod.ui.components
 
 import android.appwidget.AppWidgetManager
 import android.content.Context

@@ -37,7 +37,7 @@ import com.github.soundpod.enums.SongSortBy
 import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.Song
 import com.github.soundpod.query
-import com.github.soundpod.ui.components.SettingsCard
+import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.StaticScreenLayout
 import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.songSortByKey
@@ -148,14 +148,14 @@ fun OfflineScreen(
                                         db.removeSongsFromPlaylist(builtInPlaylist, uidsToDelete)
                                     }
                                     if (builtInPlaylist == BuiltInPlaylist.Offline) {
-                                        binder?.removeFromCache(uidsToDelete)
+                                        binder?.downloadManager?.removeDownloads(uidsToDelete)
                                     }
                                     isEditMode = false
                                     selectedUids = emptySet()
                                 } else {
                                     query { db.clearPlaylist(builtInPlaylist) }
                                     if (builtInPlaylist == BuiltInPlaylist.Offline) {
-                                        binder?.clearCache()
+                                        binder?.downloadManager?.clearDownloads()
                                     }
                                 }
                                 removeSongDialog = false

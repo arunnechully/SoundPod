@@ -11,7 +11,7 @@ import com.github.soundpod.R
 import com.github.soundpod.enums.AppIconColor
 import com.github.soundpod.enums.AppThemeColor
 import com.github.soundpod.enums.ProgressBar
-import com.github.soundpod.ui.common.IconSource
+import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.screens.settings.EnumValueSelectorSettingsEntry
 import com.github.soundpod.ui.screens.settings.MultiSelectorSettingsEntry
 import com.github.soundpod.ui.screens.settings.SettingsColumn

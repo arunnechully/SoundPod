@@ -14,7 +14,6 @@ import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.cache.Cache
 import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.models.Album
@@ -53,7 +52,7 @@ class PlayerMediaBrowserService : MediaBrowserService(), ServiceConnection {
         if (service is PlayerService.Binder) {
             bound = true
             sessionToken = service.mediaSession.sessionToken
-            service.mediaSession.setCallback(SessionCallback(service.player, service.cache))
+            service.mediaSession.setCallback(SessionCallback(service.player, service.downloadManager))
         }
     }
 
@@ -223,7 +222,10 @@ class PlayerMediaBrowserService : MediaBrowserService(), ServiceConnection {
         )
 
     @OptIn(UnstableApi::class)
-    private inner class SessionCallback(private val player: Player, private val cache: Cache) :
+    private inner class SessionCallback(
+        private val player: Player,
+        private val downloadManager: DownloadManager
+    ) :
         MediaSession.Callback() {
         override fun onPlay() = player.play()
         override fun onPause() = player.pause()
@@ -257,12 +259,7 @@ class PlayerMediaBrowserService : MediaBrowserService(), ServiceConnection {
                         .map { downloadedSongs ->
                             downloadedSongs
                                 .filter { item ->
-                                    val length = item.contentLength ?: 0L
-                                    if (length > 0) {
-                                        cache.isCached(item.song.id, 0, length)
-                                    } else {
-                                        (cache.getCachedBytes(item.song.id, 0, -1)) > 0L
-                                    }
+                                    downloadManager.isDownloaded(item.song.id)
                                 }
                                 .map(SongWithContentLength::song)
                                 .shuffled()

@@ -1,6 +1,5 @@
 package com.github.soundpod.ui.items
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -128,7 +126,6 @@ fun ItemPlaceholder(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ListItemContainer(
     modifier: Modifier = Modifier,
@@ -149,19 +146,6 @@ fun ListItemContainer(
     trailingContent: @Composable (() -> Unit)? = null
 ) {
     ListItem(
-        headlineContent = {
-            if (isPlaceholder) {
-                TextPlaceholder()
-            } else {
-                Text(
-                    text = title,
-                    color = titleColor,
-                    lineHeight = 16.sp,
-                    maxLines = maxLines,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        },
         modifier = modifier
             .clip(MaterialTheme.shapes.large)
             .combinedClickable(
@@ -169,19 +153,6 @@ fun ListItemContainer(
                 onClick = onClick ?: {},
                 onLongClick = onLongClick ?: {}
             ),
-        supportingContent = {
-            if (isPlaceholder) {
-                TextPlaceholder()
-            } else {
-                subtitle?.let {
-                    Text(
-                        text = subtitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        },
         leadingContent = leadingContent ?: thumbnail?.let { thumb ->
             {
                 Box(
@@ -208,9 +179,35 @@ fun ListItemContainer(
                 }
             }
         },
+        supportingContent = {
+            if (isPlaceholder) {
+                TextPlaceholder()
+            } else {
+                subtitle?.let {
+                    Text(
+                        text = subtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        },
         colors = ListItemDefaults.colors(
             containerColor = containerColor
-        )
+        ),
+        content = {
+            if (isPlaceholder) {
+                TextPlaceholder()
+            } else {
+                Text(
+                    text = title,
+                    color = titleColor,
+                    lineHeight = 16.sp,
+                    maxLines = maxLines,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     )
 }
 
@@ -333,7 +330,6 @@ fun LocalSongItem(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaSongItem(
     modifier: Modifier = Modifier,

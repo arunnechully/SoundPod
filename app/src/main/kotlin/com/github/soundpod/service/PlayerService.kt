@@ -99,6 +99,7 @@ class PlayerService : InvincibleService(), Player.Listener,
     private lateinit var queueManager: QueuePersistenceManager
     private lateinit var bitmapProvider: BitmapProvider
     private lateinit var mediaSourceProvider: PlayerMediaSourceProvider
+    private lateinit var downloadManager: DownloadManager
     private lateinit var preCacheManager: PreCacheManager
 
     private val coroutineScope = CoroutineScope(Dispatchers.IO) + SupervisorJob()
@@ -161,9 +162,10 @@ class PlayerService : InvincibleService(), Player.Listener,
         isShowingThumbnailInLockscreen = preferences.getBoolean(isShowingThumbnailInLockscreenKey, false)
 
         cacheManager = PlayerCacheManager(this)
+        downloadManager = DownloadManager.getInstance(this)
 
-        mediaSourceProvider = PlayerMediaSourceProvider(this, cacheManager)
-        preCacheManager = PreCacheManager(cacheManager, mediaSourceProvider)
+        mediaSourceProvider = PlayerMediaSourceProvider(this, cacheManager, downloadManager)
+        preCacheManager = PreCacheManager(cacheManager, mediaSourceProvider, downloadManager)
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
@@ -605,12 +607,15 @@ class PlayerService : InvincibleService(), Player.Listener,
         val player get() = this@PlayerService.player
         val cache get() = this@PlayerService.cacheManager.cache
         val mediaSourceProvider get() = this@PlayerService.mediaSourceProvider
+        val downloadManager get() = this@PlayerService.downloadManager
         val preCacheManager get() = this@PlayerService.preCacheManager
         val mediaSession get() = this@PlayerService.mediaSessionManager.mediaSession
 
         val sleepTimerMillisLeft get() = this@PlayerService.sleepTimerManager.millisLeft
 
         val cacheChanges get() = this@PlayerService.cacheManager.cacheChanges
+        val downloadChanges get() = this@PlayerService.downloadManager.downloadChanges
+        val activeDownloads get() = this@PlayerService.downloadManager.activeDownloads
 
         fun clearPersistentQueue() = this@PlayerService.queueManager.clearQueue()
 

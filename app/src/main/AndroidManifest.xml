@@ -177,7 +177,7 @@
         </provider>
 
         <receiver
-            android:name=".ui.common.MusicPlayerWidgetReceiver"
+            android:name=".ui.components.MusicPlayerWidgetReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

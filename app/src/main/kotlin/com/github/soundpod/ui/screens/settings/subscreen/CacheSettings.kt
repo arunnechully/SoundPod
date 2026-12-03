@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.RemoveRedEye
@@ -37,8 +38,9 @@ import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.enums.CoilDiskCacheMaxSize
+import com.github.soundpod.enums.DownloadQuality
 import com.github.soundpod.enums.ExoPlayerDiskCacheMaxSize
-import com.github.soundpod.ui.common.IconSource
+import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.SwitchSetting
 import com.github.soundpod.ui.screens.settings.EnumValueSelectorSettingsEntry
 import com.github.soundpod.ui.screens.settings.SettingsAlertDialog
@@ -46,6 +48,7 @@ import com.github.soundpod.ui.screens.settings.SettingsGroup
 import com.github.soundpod.ui.screens.settings.SettingsInformation
 import com.github.soundpod.ui.screens.settings.SettingsProgress
 import com.github.soundpod.utils.coilDiskCacheMaxSizeKey
+import com.github.soundpod.utils.downloadQualityKey
 import com.github.soundpod.utils.exoPlayerDiskCacheMaxSizeKey
 import com.github.soundpod.utils.pauseImageCacheKey
 import com.github.soundpod.utils.pauseSongCacheKey
@@ -73,6 +76,7 @@ fun CacheSettingsContent() {
     var pauseSongCache by rememberPreference(pauseSongCacheKey, false)
     var pauseImageCache by rememberPreference(pauseImageCacheKey, false)
     var showCachedSongsInOffline by rememberPreference(showCachedSongsInOfflineKey, true)
+    var downloadQuality by rememberPreference(downloadQualityKey, DownloadQuality.High)
     var showClearImageCacheDialog by remember { mutableStateOf(false) }
     var showClearSongCacheDialog by remember { mutableStateOf(false) }
 
@@ -159,6 +163,18 @@ fun CacheSettingsContent() {
                     showClearSongCacheDialog = false
                 },
                 alertMessage = stringResource(id = R.string.clear_audio_cache)
+            )
+        }
+
+        SettingsGroup(
+            title = stringResource(id = R.string.download_channel_name)
+        ) {
+            EnumValueSelectorSettingsEntry(
+                title = stringResource(id = R.string.download_quality),
+                selectedValue = downloadQuality,
+                onValueSelected = { downloadQuality = it },
+                icon = IconSource.Vector(Icons.Outlined.DownloadForOffline),
+                valueText = { stringResource(it.resourceId) }
             )
         }
 

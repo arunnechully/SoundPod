@@ -132,7 +132,7 @@ fun OnlinePlaylistScreen(
                 withContext(Dispatchers.Main) {
                     isLoadingMore = false
                 }
-                if (isScreenCacheEnabled && page != null) {
+                if (isScreenCacheEnabled) {
                     ScreenCache.save(cacheKey, page)
                 }
             }

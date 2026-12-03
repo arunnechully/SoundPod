@@ -10,7 +10,7 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.github.api.GitHub
-import com.github.soundpod.ui.common.UpdateStatus
+import com.github.soundpod.ui.components.common.UpdateStatus
 import kotlinx.coroutines.delay
 import java.io.File
 import java.net.HttpURLConnection

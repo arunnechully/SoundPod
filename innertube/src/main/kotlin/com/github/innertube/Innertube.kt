@@ -121,8 +121,7 @@ object Innertube {
     }
 
     fun resolvedLanguageCode(): String {
-        val raw = Locale.getDefault().language.trim().lowercase(Locale.ROOT)
-        return when (raw) {
+        return when (val raw = Locale.getDefault().language.trim().lowercase(Locale.ROOT)) {
             "iw" -> "he"
             "in" -> "id"
             "ji" -> "yi"
@@ -197,7 +196,7 @@ object Innertube {
         
         val timestamp = System.currentTimeMillis() / 1000
         val origin = "https://music.youtube.com"
-        val hash = sha1("${timestamp} ${sapisid} ${origin}")
+        val hash = sha1("$timestamp $sapisid $origin")
         return "SAPISIDHASH ${timestamp}_${hash}"
     }
 
@@ -237,9 +236,7 @@ object Innertube {
     }
 
     suspend fun waitForSession(timeoutMs: Long = 10000): Boolean {
-        if (visitorData != null) return true
-        
-        return coroutineScope {
+        return visitorData != null || coroutineScope {
             val result = withTimeoutOrNull(timeoutMs.milliseconds) {
                 if (visitorData == null) fetchVisitorData() else visitorData
             }

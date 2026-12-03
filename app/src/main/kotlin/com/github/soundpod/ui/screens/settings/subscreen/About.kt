@@ -30,9 +30,9 @@ import com.github.core.ui.LocalAppearance
 import com.github.soundpod.BuildConfig
 import com.github.soundpod.R
 import com.github.soundpod.github.UpdateMessage
-import com.github.soundpod.ui.common.IconSource
-import com.github.soundpod.ui.common.UpdateStatus
-import com.github.soundpod.ui.components.SettingsCard
+import com.github.soundpod.ui.components.common.IconSource
+import com.github.soundpod.ui.components.common.UpdateStatus
+import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.SwitchSetting
 import com.github.soundpod.ui.screens.settings.SettingRow
 import com.github.soundpod.ui.screens.settings.SettingsGroup
