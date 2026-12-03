@@ -74,7 +74,7 @@
     <string name="service_lifetime_description">Cuando desactivar la optimización de la batería no es suficiente</string>
     <string name="service_lifetime_information">Si se aplican las optimizaciones de la batería, la notificación de reproducción puede desaparecer repentinamente cuando se detiene la aplicación.</string>
     <string name="service_lifetime_information_plus">A partir de Android 12, debes deshabilitar las optimizaciones de la batería para que el servicio invencible funcione.</string>
-    <string name="about">About SoundPod</string>
+    <string name="about">Acerca de</string>
     <string name="search">Buscar</string>
     <string name="featured">Destacado</string>
     <string name="confirm">Confirmar</string>
@@ -399,6 +399,9 @@
     <string name="browser_not_found">Couldn\'t find a web browser</string>
     <string name="equalizer_not_found">Couldn\'t find an app to equalize audio</string>
     <string name="downloading_offline">Downloading for offline playback…</string>
+    <string name="downloading">Descargando…</string>
+    <string name="download_channel_name">Descargas</string>
+    <string name="download_channel_description">Notificaciones para descargas sin conexión</string>
     <string name="download_success">Successfully downloaded %s</string>
     <string name="download_failed">Download failed for %1$s: %2$s</string>
     <string name="update_notification_description">Notifications when a new update is available</string>
