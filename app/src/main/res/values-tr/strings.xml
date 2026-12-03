@@ -74,7 +74,7 @@
     <string name="service_lifetime_description">When turning off battery optimizations is not enough</string>
     <string name="service_lifetime_information">If battery optimizations are applied, the playback notification can suddenly disappear when paused.</string>
     <string name="service_lifetime_information_plus">Since Android 12, disabling battery optimizations is required for the \"Invincible service\" option to take effect.</string>
-    <string name="about">About SoundPod</string>
+    <string name="about">About</string>
     <string name="search">Search</string>
     <string name="featured">Featured</string>
     <string name="confirm">Confirm</string>
@@ -399,6 +399,9 @@
     <string name="browser_not_found">Couldn\'t find a web browser</string>
     <string name="equalizer_not_found">Couldn\'t find an app to equalize audio</string>
     <string name="downloading_offline">Downloading for offline playback…</string>
+    <string name="downloading">İndiriliyor…</string>
+    <string name="download_channel_name">İndirmeler</string>
+    <string name="download_channel_description">Çevrimdışı indirmeler için bildirimler</string>
     <string name="download_success">Successfully downloaded %s</string>
     <string name="download_failed">Download failed for %1$s: %2$s</string>
     <string name="update_notification_description">Notifications when a new update is available</string>
