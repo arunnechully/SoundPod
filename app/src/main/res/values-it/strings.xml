@@ -74,7 +74,7 @@
     <string name="service_lifetime_description">Quando disattivare le ottimizzazioni della batteria non è sufficiente</string>
     <string name="service_lifetime_information">Se le ottimizzazioni della batteria sono attive, la notifica di riproduzione potrebbe scomparire improvvisamente quando la riproduzione è in pausa.</string>
     <string name="service_lifetime_information_plus">Dal sistema Android 12, disabilitare le ottimizzazioni della batteria è necessario affinché l\'opzione \"Servizio invincibile\" abbia effetto.</string>
-    <string name="about">About SoundPod</string>
+    <string name="about">Informazioni</string>
     <string name="search">Cerca</string>
     <string name="featured">In evidenza</string>
     <string name="confirm">Conferma</string>
@@ -399,6 +399,9 @@
     <string name="browser_not_found">Couldn\'t find a web browser</string>
     <string name="equalizer_not_found">Couldn\'t find an app to equalize audio</string>
     <string name="downloading_offline">Downloading for offline playback…</string>
+    <string name="downloading">Download in corso…</string>
+    <string name="download_channel_name">Download</string>
+    <string name="download_channel_description">Notifiche per i download offline</string>
     <string name="download_success">Successfully downloaded %s</string>
     <string name="download_failed">Download failed for %1$s: %2$s</string>
     <string name="update_notification_description">Notifications when a new update is available</string>
