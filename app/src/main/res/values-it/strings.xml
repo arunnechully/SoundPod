@@ -54,7 +54,7 @@
     <string name="lockscreen">Schermata di Blocco</string>
     <string name="advanced">Avanzato</string>
     <string name="settings">Impostazioni</string>
-    <string name="image_cache">Cache delle immagini</string>
+    <string name="image">Cache delle immagini</string>
     <string name="audio_cache">Cache delle canzoni</string>
     <string name="max_size">Dimensione massima</string>
     <string name="cache_information">Quando la cache è piena, le risorse non accessibili da più tempo vengono eliminate.</string>

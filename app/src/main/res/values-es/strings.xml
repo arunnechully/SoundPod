@@ -54,7 +54,7 @@
     <string name="lockscreen">Pantalla de bloqueo</string>
     <string name="advanced">Avanzado</string>
     <string name="settings">Ajustes</string>
-    <string name="image_cache">Caché de imágenes</string>
+    <string name="image">Caché de imágenes</string>
     <string name="audio_cache">Caché de canciones</string>
     <string name="max_size">Tamaño máximo</string>
     <string name="cache_information">Cuando la caché se queda sin espacio, los recursos a los que no se ha accedido durante más tiempo se borran.</string>

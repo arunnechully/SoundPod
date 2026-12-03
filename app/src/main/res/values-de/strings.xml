@@ -54,7 +54,7 @@
     <string name="lockscreen">Lockscreen</string>
     <string name="advanced">Advanced</string>
     <string name="settings">Einstellungen</string>
-    <string name="image_cache">Bild-Cache</string>
+    <string name="image">Bild-Cache</string>
     <string name="audio_cache">Song-Cache</string>
     <string name="max_size">Max. Größe</string>
     <string name="cache_information">Wenn der Platz im Cache erschöpft ist, werden die Ressourcen, auf die am längsten nicht mehr zugegriffen wurde, geleert.</string>

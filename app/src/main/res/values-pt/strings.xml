@@ -54,7 +54,7 @@
     <string name="lockscreen">Tela de bloqueio</string>
     <string name="advanced">Avançado</string>
     <string name="settings">Configurações</string>
-    <string name="image_cache">Cache de imagens</string>
+    <string name="image">Cache de imagens</string>
     <string name="audio_cache">Cache de áudio</string>
     <string name="max_size">Tamanho máximo</string>
     <string name="cache_information">Quando o cache fica sem espaço, os arquivos não acessados há mais tempo são removidos.</string>

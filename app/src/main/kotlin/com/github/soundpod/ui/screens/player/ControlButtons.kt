@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -688,7 +687,6 @@ fun PlayerTopControl(
     onGoToArtist: (() -> Unit)? = null,
     onTrackDetailsClick: () -> Unit = {},
     onBack: () -> Unit,
-    onLyricsClick: () -> Unit = {},
     isPlaylistShowing: Boolean,
     onSettingsClick: () -> Unit,
     onSleepTimerClick: () -> Unit,
@@ -728,25 +726,13 @@ fun PlayerTopControl(
                     id = if (isPlaylistShowing) R.drawable.arrow_back else R.drawable.arrow_down
                 ),
                 tint = colorPalette.iconColor,
-                contentDescription = if (isPlaylistShowing) "Close Playlist" else "Minimize Player",
+                contentDescription = if (isPlaylistShowing) stringResource(id = R.string.close_playlist) else stringResource(id = R.string.minimize),
                 modifier = Modifier
                     .size(22.dp)
             )
         }
 
         Spacer(modifier = Modifier.weight(1f))
-
-        if (isFullyCached) {
-            Icon(
-                painter = painterResource(id = R.drawable.offline_music),
-                tint = colorPalette.text.copy(alpha = 0.5f),
-                contentDescription = "Cached",
-                modifier = Modifier
-                    .size(18.dp)
-                    .align(Alignment.CenterVertically)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-        }
 
         if (sleepTimerMillisLeft != null) {
             Text(
@@ -773,20 +759,6 @@ fun PlayerTopControl(
                     modifier = Modifier.size(22.dp)
                 )
             }
-        }
-
-        IconButton(
-            onClick = {
-                onLyricsClick()
-            }
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.music_lyric),
-                tint = colorPalette.iconColor,
-                contentDescription = "music lyrics",
-                modifier = Modifier
-                    .size(22.dp)
-            )
         }
 
         IconButton(

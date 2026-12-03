@@ -54,7 +54,7 @@
     <string name="lockscreen">Kilit Ekranı</string>
     <string name="advanced">Gelişmiş</string>
     <string name="settings">Ayarlar</string>
-    <string name="image_cache">Görsel önbelleği</string>
+    <string name="image">Görsel önbelleği</string>
     <string name="audio_cache">Ses önbelleği</string>
     <string name="max_size">Max size</string>
     <string name="cache_information">When the cache runs out of space, the resources that haven\'t been accessed for the longest time are cleared.</string>
