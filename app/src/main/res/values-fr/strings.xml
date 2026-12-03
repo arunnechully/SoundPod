@@ -399,6 +399,9 @@
     <string name="browser_not_found">Impossible de trouver un navigateur Web</string>
     <string name="equalizer_not_found">Impossible de trouver une application permettant d\'égaliser le son</string>
     <string name="downloading_offline">Téléchargement en cours pour une lecture hors ligne…</string>
+    <string name="downloading">Téléchargement…</string>
+    <string name="download_channel_name">Téléchargements</string>
+    <string name="download_channel_description">Notifications pour les téléchargements hors ligne</string>
     <string name="download_success">Téléchargement de %s réussi</string>
     <string name="download_failed">Échec du téléchargement de %1$s : %2$s</string>
     <string name="update_notification_description">Notifications lorsqu\'une nouvelle mise à jour est disponible</string>
