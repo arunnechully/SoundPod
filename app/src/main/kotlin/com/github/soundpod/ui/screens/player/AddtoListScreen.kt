@@ -39,7 +39,7 @@ import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.Playlist
 import com.github.soundpod.models.SongPlaylistMap
 import com.github.soundpod.transaction
-import com.github.soundpod.ui.components.SettingsCard
+import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.TextFieldDialog
 import com.github.soundpod.ui.screens.settings.SettingsColumn
 import com.github.soundpod.ui.styling.px

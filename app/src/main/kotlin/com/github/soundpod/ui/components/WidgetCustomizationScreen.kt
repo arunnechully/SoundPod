@@ -1,4 +1,4 @@
-package com.github.soundpod.ui.common
+package com.github.soundpod.ui.components
 
 import android.content.Intent
 import androidx.compose.foundation.background

@@ -42,8 +42,8 @@ import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
-import com.github.soundpod.ui.appearance.BackgroundStyles
-import com.github.soundpod.ui.appearance.PLAYER_BACKGROUND_STYLE_KEY
+import com.github.soundpod.ui.animations.BackgroundStyles
+import com.github.soundpod.ui.animations.PLAYER_BACKGROUND_STYLE_KEY
 import com.github.soundpod.ui.screens.settings.SettingsGroup
 import com.github.soundpod.utils.preferences
 import com.github.soundpod.utils.rememberPreference

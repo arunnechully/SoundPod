@@ -16,7 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
-import com.github.soundpod.ui.common.UpdateStatus
+import com.github.soundpod.ui.components.common.UpdateStatus
 
 @Composable
 fun DownloadProgressBar(

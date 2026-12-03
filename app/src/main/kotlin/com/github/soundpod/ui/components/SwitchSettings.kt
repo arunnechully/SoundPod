@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.github.core.ui.LocalAppearance
-import com.github.soundpod.ui.common.IconSource
+import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.screens.settings.SettingsColumn
 
 @Composable

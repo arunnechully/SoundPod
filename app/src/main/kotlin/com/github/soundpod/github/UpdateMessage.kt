@@ -26,8 +26,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.github.api.formatFileSize
 import com.github.soundpod.R
-import com.github.soundpod.ui.common.UpdateStatus
-import com.github.soundpod.ui.appearance.LoadingAnimation
+import com.github.soundpod.ui.components.common.UpdateStatus
+import com.github.soundpod.ui.animations.LoadingAnimation
 import java.io.File
 
 @Composable

@@ -36,8 +36,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.github.core.ui.LocalAppearance
-import com.github.soundpod.ui.common.IconSource
-import com.github.soundpod.ui.components.SettingsCard
+import com.github.soundpod.ui.components.common.IconSource
+import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.ThemeSelectorDialog
 
 @Composable

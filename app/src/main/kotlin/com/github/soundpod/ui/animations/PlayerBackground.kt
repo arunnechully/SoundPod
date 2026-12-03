@@ -1,4 +1,4 @@
-package com.github.soundpod.ui.appearance
+package com.github.soundpod.ui.animations
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween

@@ -29,7 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import com.github.soundpod.R
 import com.github.soundpod.service.PlayerMediaBrowserService
-import com.github.soundpod.ui.common.IconSource
+import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.SwitchSetting
 import com.github.soundpod.ui.screens.settings.SettingsColumn
 import com.github.soundpod.ui.screens.settings.SettingsGroup

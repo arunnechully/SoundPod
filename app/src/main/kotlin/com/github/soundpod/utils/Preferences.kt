@@ -93,10 +93,6 @@ enum class PlaybackSource(val resourceId: Int) {
 enum class HomeStyle(val resourceId: Int) {
     SamsungHome(R.string.samsung_music),
     SoundPodHome(R.string.app_name),
-
-    //For future update
-//    AppleHome (R.string.apple_music)
-
 }
 
 enum class PlayerLayout(
@@ -108,11 +104,6 @@ enum class PlayerLayout(
     SoundPod(
         resourceId = R.string.app_name,
     ),
-
-    //For future update
-//    AppleMusic(
-//        resourceId = R.string.apple_music,
-//    ),
 
     YoutubeMusic(
         resourceId = R.string.youtube_music,

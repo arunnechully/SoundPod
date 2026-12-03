@@ -13,8 +13,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
-import com.github.soundpod.ui.common.IconSource
-import com.github.soundpod.ui.components.SettingsCard
+import com.github.soundpod.ui.components.common.IconSource
+import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.StaticScreenLayout
 import com.github.soundpod.ui.navigation.SettingsDestinations
 import com.github.soundpod.ui.screens.player.AddToListScreen

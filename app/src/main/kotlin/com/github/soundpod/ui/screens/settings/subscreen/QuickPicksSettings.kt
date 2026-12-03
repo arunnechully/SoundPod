@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
 import com.github.soundpod.enums.QuickPicksSource
-import com.github.soundpod.ui.components.SettingsCard
+import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.screens.settings.SettingsColumn
 import com.github.soundpod.ui.screens.settings.SettingsGroup
 import com.github.soundpod.utils.quickPicksCustomGenreKey

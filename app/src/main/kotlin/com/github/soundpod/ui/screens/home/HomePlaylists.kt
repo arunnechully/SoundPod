@@ -32,7 +32,7 @@ import com.github.soundpod.enums.PlaylistSortBy
 import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.Playlist
 import com.github.soundpod.query
-import com.github.soundpod.ui.common.IconSource
+import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.FavoritesCard
 import com.github.soundpod.ui.components.TextFieldDialog
 import com.github.soundpod.utils.playlistSortByKey

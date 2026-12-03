@@ -1,4 +1,4 @@
-package com.github.soundpod.ui.appearance
+package com.github.soundpod.ui.animations
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,7 +20,6 @@ fun LoadingAnimation(
 
     LottieAnimation(
         composition = composition,
-        // Loop forever by default
         iterations = LottieConstants.IterateForever,
         isPlaying = isPlaying,
         speed = speed,

@@ -18,7 +18,7 @@ import com.github.api.GitHub
 import com.github.soundpod.BuildConfig
 import com.github.soundpod.R
 import com.github.soundpod.SettingsActivity
-import com.github.soundpod.ui.common.showUpdateAlert
+import com.github.soundpod.ui.components.common.showUpdateAlert
 import com.github.soundpod.ui.navigation.SettingsDestinations
 import com.github.soundpod.utils.preferences
 import com.github.soundpod.utils.updateAvailableKey

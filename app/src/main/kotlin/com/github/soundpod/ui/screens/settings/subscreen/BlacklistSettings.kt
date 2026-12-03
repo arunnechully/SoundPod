@@ -29,8 +29,8 @@ import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.query
-import com.github.soundpod.ui.common.IconSource
-import com.github.soundpod.ui.components.SettingsCard
+import com.github.soundpod.ui.components.common.IconSource
+import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.items.LocalSongItem
 import com.github.soundpod.ui.screens.settings.SettingsAlertDialog
 import com.github.soundpod.ui.screens.settings.SettingsColumn

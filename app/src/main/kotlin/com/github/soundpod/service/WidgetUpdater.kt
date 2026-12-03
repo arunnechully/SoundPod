@@ -6,11 +6,11 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.media3.common.Player
 import com.github.soundpod.R
-import com.github.soundpod.ui.common.MusicPlayerWidget
-import com.github.soundpod.ui.common.widgetArtistKey
-import com.github.soundpod.ui.common.widgetArtworkPathKey
-import com.github.soundpod.ui.common.widgetIsPlayingKey
-import com.github.soundpod.ui.common.widgetSongTitleKey
+import com.github.soundpod.ui.components.MusicPlayerWidget
+import com.github.soundpod.ui.components.widgetArtistKey
+import com.github.soundpod.ui.components.widgetArtworkPathKey
+import com.github.soundpod.ui.components.widgetIsPlayingKey
+import com.github.soundpod.ui.components.widgetSongTitleKey
 import com.github.soundpod.utils.shouldBePlaying
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

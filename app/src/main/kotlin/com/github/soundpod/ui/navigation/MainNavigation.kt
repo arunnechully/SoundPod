@@ -96,13 +96,6 @@ fun MainNavigation(
         playerComposable(route = Routes.Home::class) {
             val homeStyle by rememberPreference(homeStyleKey, HomeStyle.SoundPodHome)
             when (homeStyle) {
-
-                //For future update
-//                HomeStyle.AppleHome -> AppleHome(
-//                    navController = navController,
-//                    onSettingsClick = onNavigateToSettings
-//                )
-
                 HomeStyle.SamsungHome -> SamsungHome(
                     navController = navController,
                     onSettingsClick = onNavigateToSettings

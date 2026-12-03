@@ -51,7 +51,7 @@ import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.SettingsActivity
-import com.github.soundpod.ui.appearance.PlayerBackground
+import com.github.soundpod.ui.animations.PlayerBackground
 import com.github.soundpod.ui.navigation.Routes
 import com.github.soundpod.ui.navigation.SettingsDestinations
 import com.github.soundpod.utils.isLandscape

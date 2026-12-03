@@ -38,7 +38,7 @@ import com.github.soundpod.R
 import com.github.soundpod.enums.BuiltInPlaylist
 import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.ui.components.HorizontalTabs
-import com.github.soundpod.ui.components.SettingsCard
+import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.StaticScreenLayout
 import com.github.soundpod.ui.navigation.Routes
 import com.github.soundpod.ui.screens.home.HomeFavorites
