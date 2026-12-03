@@ -244,6 +244,7 @@ fun CacheSettingsContent() {
                 onDismissRequest = { showClearImageCacheDialog = false },
                 onConfirmClick = {
                     context.imageLoader.diskCache?.clear()
+                    context.imageLoader.memoryCache?.clear()
                     refreshTrigger++
                     showClearImageCacheDialog = false
                 },

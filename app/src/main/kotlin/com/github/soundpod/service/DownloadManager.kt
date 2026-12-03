@@ -52,7 +52,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -110,6 +109,8 @@ class DownloadManager private constructor(context: Context) {
     }
 
     private val uriPrefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val artworkPrefs = appContext.getSharedPreferences(ARTWORK_PREFS_NAME, Context.MODE_PRIVATE)
+    private val artworkToSongCache = ConcurrentHashMap<String, String>()
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val semaphore = Semaphore(2)
     private val activeTasks = ConcurrentHashMap<String, Job>()
@@ -364,6 +365,73 @@ class DownloadManager private constructor(context: Context) {
 
     fun isDownloaded(songId: String): Boolean = getDownloadedUri(songId) != null
 
+    fun normalizeArtworkLookupKey(url: String): String {
+        if (url.contains("i.ytimg.com")) {
+            val match = YT_IMG_ID_REGEX.find(url)
+            if (match != null) {
+                return "ytimg:${match.groupValues[1]}"
+            }
+        }
+        if (url.contains("googleusercontent.com") || url.contains("ggpht.com")) {
+            return "gimg:${url.substringBefore("=")}"
+        }
+        return url
+    }
+
+    fun registerArtworkMapping(songId: String, artworkUrl: String?) {
+        val url = artworkUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val key = normalizeArtworkLookupKey(url)
+        artworkToSongCache[key] = songId
+        artworkPrefs.edit { putString(key, songId) }
+    }
+
+    fun findDownloadedUriForArtworkUrl(url: String): Uri? {
+        if (url.isBlank()) return null
+
+        if (url.startsWith("soundpod://artwork/")) {
+            val songId = url.removePrefix("soundpod://artwork/")
+            return getDownloadedUri(songId)
+        }
+
+        val key = normalizeArtworkLookupKey(url)
+
+        val cachedSongId = artworkToSongCache[key] ?: artworkPrefs.getString(key, null)
+        if (!cachedSongId.isNullOrBlank()) {
+            val uri = getDownloadedUri(cachedSongId)
+            if (uri != null) {
+                artworkToSongCache[key] = cachedSongId
+                return uri
+            }
+        }
+
+        if (key.startsWith("ytimg:")) {
+            val videoId = key.removePrefix("ytimg:")
+            val uri = getDownloadedUri(videoId)
+            if (uri != null) {
+                registerArtworkMapping(videoId, url)
+                return uri
+            }
+        }
+
+        val dbSongId = runCatching {
+            when {
+                key.startsWith("gimg:") -> db.findSongIdByThumbnailPrefix(key.removePrefix("gimg:"))
+                key.startsWith("ytimg:") -> db.findSongIdByThumbnailPrefix("https://i.ytimg.com/vi/${key.removePrefix("ytimg:")}/")
+                else -> db.findSongIdByThumbnailUrl(url)
+            }
+        }.getOrNull()
+
+        if (!dbSongId.isNullOrBlank()) {
+            val uri = getDownloadedUri(dbSongId)
+            if (uri != null) {
+                registerArtworkMapping(dbSongId, url)
+                return uri
+            }
+        }
+
+        return null
+    }
+
     fun download(mediaItem: MediaItem) {
         val videoId = mediaItem.mediaId
         if (videoId.isBlank() ||
@@ -395,12 +463,22 @@ class DownloadManager private constructor(context: Context) {
 
     fun removeDownloads(songIds: List<String>) {
         if (songIds.isEmpty()) return
+        val removedSet = songIds.toSet()
         songIds.forEach { songId ->
             activeTasks.remove(songId)?.cancel()
             activeDownloadIds.remove(songId)
             clearProgress(songId)
             cancelNotification(songId)
             deleteStoredFilesForId(songId)
+        }
+        val keysToRemove = artworkPrefs.all.entries
+            .filter { it.value in removedSet }
+            .map { it.key }
+        if (keysToRemove.isNotEmpty()) {
+            artworkPrefs.edit {
+                keysToRemove.forEach { remove(it) }
+            }
+            keysToRemove.forEach { artworkToSongCache.remove(it) }
         }
         _downloadChanges.tryEmit(Unit)
     }
@@ -417,6 +495,8 @@ class DownloadManager private constructor(context: Context) {
             deleteStoredFilesForId(songId)
         }
         uriPrefs.edit { clear() }
+        artworkPrefs.edit { clear() }
+        artworkToSongCache.clear()
 
         legacyDownloadsDir.listFiles()?.forEach { file ->
             runCatching { file.delete() }
@@ -960,7 +1040,15 @@ class DownloadManager private constructor(context: Context) {
             resolved.extractedThumbnailUrl
         ).distinct()
 
+        candidateArtworkUrls.forEach { registerArtworkMapping(videoId, it) }
+
         val (artworkBytes, artworkMimeType) = fetchAndNormalizeArtwork(candidateArtworkUrls)
+
+        if (artworkBytes != null && localSong?.thumbnailUrl.isNullOrBlank() && artworkUrl.isNullOrBlank()) {
+            com.github.soundpod.internal.runInTransaction {
+                db.updateThumbnailUrl(videoId, "soundpod://artwork/$videoId")
+            }
+        }
 
         AudioMetadataTagger.TrackMetadata(
             title = title,
@@ -1211,9 +1299,11 @@ class DownloadManager private constructor(context: Context) {
     companion object {
         private const val TAG = "SoundPod-Download"
         private const val PREFS_NAME = "soundpod_downloads"
+        private const val ARTWORK_PREFS_NAME = "soundpod_download_artwork_map"
         private const val CHANNEL_ID = "soundpod_downloads_channel"
         private const val CHUNK_SIZE = 256 * 1024L
         private val SAFE_ID_REGEX = Regex("[A-Za-z0-9_-]+")
+        private val YT_IMG_ID_REGEX = Regex("/vi(?:_webp)?/([^/]+)/")
         private val KNOWN_EXTENSIONS = listOf("m4a", "webm", "mp4", "mp3", "ogg", "aac", "audio")
 
         @Volatile

@@ -586,6 +586,12 @@ interface Database {
     @Query("SELECT EXISTS(SELECT 1 FROM DownloadedSong WHERE id = :id)")
     fun isDownloaded(id: String): Flow<Boolean>
 
+    @Query("SELECT id FROM Song WHERE thumbnailUrl = :url LIMIT 1")
+    fun findSongIdByThumbnailUrl(url: String): String?
+
+    @Query("SELECT id FROM Song WHERE thumbnailUrl LIKE :prefix || '%' LIMIT 1")
+    fun findSongIdByThumbnailPrefix(prefix: String): String?
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     @Throws(SQLException::class)
     fun insert(event: Event)

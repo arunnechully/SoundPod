@@ -74,6 +74,13 @@ class AudioMetadataTaggerTest {
         val shiftedOffset = ByteBuffer.wrap(tagged, newStcoIndex + 16, 4).order(ByteOrder.BIG_ENDIAN).int
         assertEquals(newMdatIndex + 8, shiftedOffset)
         assertArrayEquals(mdatPayload, tagged.copyOfRange(shiftedOffset, shiftedOffset + mdatPayload.size))
+
+        val extracted = AudioMetadataTagger.extractMetadata(file)
+        assertEquals("Uyiril Thodum", extracted?.title)
+        assertEquals("Sushin Shyam, Sooraj Santhosh", extracted?.artist)
+        assertEquals("Kumbalangi Nights", extracted?.album)
+        assertEquals("2019", extracted?.year)
+        assertArrayEquals(fakeJpeg, AudioMetadataTagger.extractArtwork(file))
     }
 
     @Test
@@ -109,6 +116,12 @@ class AudioMetadataTaggerTest {
         assertTrue(utf8.contains("Vazhikatti"))
         assertTrue(utf8.contains("Test Artist"))
         assertTrue(utf8.contains("cover.jpg"))
+
+        val extracted = AudioMetadataTagger.extractMetadata(file)
+        assertEquals("Vazhikatti", extracted?.title)
+        assertEquals("Test Artist", extracted?.artist)
+        assertEquals("Test Album", extracted?.album)
+        assertArrayEquals(fakeJpeg, AudioMetadataTagger.extractArtwork(file))
     }
 
     @Test

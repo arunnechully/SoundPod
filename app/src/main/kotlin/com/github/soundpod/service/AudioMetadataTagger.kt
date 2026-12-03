@@ -1,5 +1,8 @@
 package com.github.soundpod.service
 
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import java.io.ByteArrayOutputStream
@@ -9,6 +12,7 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.channels.FileChannel
 import java.nio.charset.StandardCharsets
 
 @UnstableApi
@@ -70,6 +74,505 @@ object AudioMetadataTagger {
         }.onFailure { e ->
             Log.w(TAG, "Failed to embed metadata into ${file.name}", e)
         }.getOrDefault(false)
+    }
+
+    fun extractArtwork(context: Context, uri: Uri): ByteArray? {
+        val retrieverPicture = runCatching {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, uri)
+                retriever.embeddedPicture?.takeIf { it.isNotEmpty() }
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }.getOrNull()
+
+        if (retrieverPicture != null) return retrieverPicture
+
+        return extractContainerMetadata(context, uri)?.artworkBytes
+    }
+
+    fun extractArtwork(file: File): ByteArray? {
+        if (!file.exists() || !file.isFile || file.length() == 0L) return null
+        return runCatching {
+            FileInputStream(file).use { input ->
+                extractContainerMetadataFromChannel(input.channel)?.artworkBytes
+            }
+        }.getOrNull()
+    }
+
+    fun extractMetadata(context: Context, uri: Uri): TrackMetadata? {
+        var title: String? = null
+        var artist: String? = null
+        var album: String? = null
+        var albumArtist: String? = null
+        var composer: String? = null
+        var year: String? = null
+        var artwork: ByteArray? = null
+
+        runCatching {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, uri)
+                title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
+                artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
+                album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.takeIf { it.isNotBlank() }
+                albumArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)?.takeIf { it.isNotBlank() }
+                composer = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER)?.takeIf { it.isNotBlank() }
+                year = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)?.takeIf { it.isNotBlank() }
+                artwork = retriever.embeddedPicture?.takeIf { it.isNotEmpty() }
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+
+        if (artwork == null || title == null || artist == null || album == null) {
+            val containerMeta = extractContainerMetadata(context, uri)
+            if (containerMeta != null) {
+                title = title ?: containerMeta.title.takeIf { it.isNotBlank() }
+                artist = artist ?: containerMeta.artist
+                album = album ?: containerMeta.album
+                albumArtist = albumArtist ?: containerMeta.albumArtist
+                composer = composer ?: containerMeta.composer
+                year = year ?: containerMeta.year
+                artwork = artwork ?: containerMeta.artworkBytes
+            }
+        }
+
+        val resolvedTitle = title ?: return if (artwork == null && artist == null && album == null) null else {
+            TrackMetadata(
+                title = "",
+                artist = artist,
+                album = album,
+                albumArtist = albumArtist,
+                composer = composer,
+                year = year,
+                artworkBytes = artwork,
+                artworkMimeType = detectImageMimeType(artwork)
+            )
+        }
+
+        return TrackMetadata(
+            title = resolvedTitle,
+            artist = artist,
+            album = album,
+            albumArtist = albumArtist,
+            composer = composer,
+            year = year,
+            artworkBytes = artwork,
+            artworkMimeType = detectImageMimeType(artwork)
+        )
+    }
+
+    fun extractMetadata(file: File): TrackMetadata? {
+        if (!file.exists() || !file.isFile || file.length() == 0L) return null
+        return runCatching {
+            FileInputStream(file).use { input ->
+                extractContainerMetadataFromChannel(input.channel)
+            }
+        }.getOrNull()
+    }
+
+    private fun extractContainerMetadata(context: Context, uri: Uri): TrackMetadata? {
+        return runCatching {
+            when (uri.scheme) {
+                "file" -> {
+                    val path = uri.path ?: return@runCatching null
+                    extractMetadata(File(path))
+                }
+                "content" -> {
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                        FileInputStream(pfd.fileDescriptor).use { input ->
+                            extractContainerMetadataFromChannel(input.channel)
+                        }
+                    }
+                }
+                else -> null
+            }
+        }.getOrNull()
+    }
+
+    private fun extractContainerMetadataFromChannel(channel: FileChannel): TrackMetadata? {
+        val fileSize = channel.size()
+        if (fileSize < 12L) return null
+        channel.position(0L)
+        val probe = ByteArray(12)
+        if (!readFully(channel, probe)) return null
+
+        return when {
+            probe[0] == 0x1A.toByte() && probe[1] == 0x45.toByte() &&
+                probe[2] == 0xDF.toByte() && probe[3] == 0xA3.toByte() -> {
+                extractMatroskaMetadata(channel, fileSize)
+            }
+            String(probe, 4, 4, StandardCharsets.ISO_8859_1) == "ftyp" -> {
+                extractMp4Metadata(channel, fileSize)
+            }
+            else -> null
+        }
+    }
+
+    private fun extractMp4Metadata(channel: FileChannel, fileSize: Long): TrackMetadata? {
+        var pos = 0L
+        val headerBuf = ByteArray(16)
+        while (pos + 8L <= fileSize) {
+            channel.position(pos)
+            if (!readBytes(channel, headerBuf, 8)) break
+            val size32 = readIntBE(headerBuf, 0).toLong() and 0xFFFFFFFFL
+            val type = String(headerBuf, 4, 4, StandardCharsets.ISO_8859_1)
+            val headerSize: Int
+            val boxSize: Long
+            when (size32) {
+                0L -> {
+                    headerSize = 8
+                    boxSize = fileSize - pos
+                }
+                1L -> {
+                    if (!readBytes(channel, headerBuf, 8, 8)) break
+                    headerSize = 16
+                    boxSize = readLongBE(headerBuf, 8)
+                }
+                else -> {
+                    headerSize = 8
+                    boxSize = size32
+                }
+            }
+            if (boxSize < headerSize) break
+            if (type == "moov" && boxSize <= 32L * 1024L * 1024L) {
+                val payload = ByteArray((boxSize - headerSize).toInt())
+                channel.position(pos + headerSize)
+                if (!readFully(channel, payload)) return null
+                return parseMp4MoovMetadata(payload)
+            }
+            pos += boxSize
+        }
+        return null
+    }
+
+    private fun parseMp4MoovMetadata(moovPayload: ByteArray): TrackMetadata? {
+        var title: String? = null
+        var artist: String? = null
+        var album: String? = null
+        var albumArtist: String? = null
+        var composer: String? = null
+        var year: String? = null
+        var comment: String? = null
+        var lyrics: String? = null
+        var artwork: ByteArray? = null
+        var artworkMime: String? = null
+
+        iterateMemoryBoxes(moovPayload, 0, moovPayload.size) { type, boxStart, boxSize, headerSize ->
+            if (type == "udta") {
+                iterateMemoryBoxes(moovPayload, boxStart + headerSize, boxStart + boxSize) { uType, uStart, uSize, uHdr ->
+                    if (uType == "meta" && uSize > uHdr + 4) {
+                        iterateMemoryBoxes(moovPayload, uStart + uHdr + 4, uStart + uSize) { mType, mStart, mSize, mHdr ->
+                            if (mType == "ilst") {
+                                iterateMemoryBoxes(moovPayload, mStart + mHdr, mStart + mSize) { itemType, iStart, iSize, iHdr ->
+                                    iterateMemoryBoxes(moovPayload, iStart + iHdr, iStart + iSize) { dType, dStart, dSize, dHdr ->
+                                        if (dType == "data" && dSize > dHdr + 8) {
+                                            val dataType = readIntBE(moovPayload, dStart + dHdr)
+                                            val valueStart = dStart + dHdr + 8
+                                            val valueEnd = dStart + dSize
+                                            if (itemType == "covr" && (dataType == 13 || dataType == 14 || dataType == 0)) {
+                                                artwork = moovPayload.copyOfRange(valueStart, valueEnd)
+                                                artworkMime = if (dataType == 14) "image/png" else detectImageMimeType(artwork)
+                                            } else if (dataType == 1) {
+                                                val text = String(moovPayload, valueStart, valueEnd - valueStart, StandardCharsets.UTF_8)
+                                                when (itemType) {
+                                                    "\u00A9nam" -> title = text
+                                                    "\u00A9ART" -> artist = text
+                                                    "aART" -> albumArtist = text
+                                                    "\u00A9alb" -> album = text
+                                                    "\u00A9wrt" -> composer = text
+                                                    "\u00A9day" -> year = text
+                                                    "\u00A9cmt" -> comment = text
+                                                    "\u00A9lyr" -> lyrics = text
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (title == null && artist == null && album == null && artwork == null) return null
+        return TrackMetadata(
+            title = title.orEmpty(),
+            artist = artist,
+            album = album,
+            albumArtist = albumArtist,
+            composer = composer,
+            year = year,
+            comment = comment,
+            lyrics = lyrics,
+            artworkBytes = artwork,
+            artworkMimeType = artworkMime
+        )
+    }
+
+    private fun extractMatroskaMetadata(channel: FileChannel, fileSize: Long): TrackMetadata? {
+        var pos = 0L
+        var segmentDataStart = -1L
+        var segmentEnd = fileSize
+
+        while (pos < fileSize) {
+            channel.position(pos)
+            val id = readEbmlIdFromChannel(channel) ?: break
+            val size = readEbmlSizeFromChannel(channel) ?: break
+            val dataStart = channel.position()
+            if (id == 0x18538067) {
+                segmentDataStart = dataStart
+                segmentEnd = if (size.isUnknown) fileSize else minOf(fileSize, dataStart + size.value)
+                break
+            }
+            if (size.isUnknown) break
+            pos = dataStart + size.value
+        }
+
+        if (segmentDataStart < 0L) return null
+
+        var title: String? = null
+        var artist: String? = null
+        var album: String? = null
+        var albumArtist: String? = null
+        var composer: String? = null
+        var year: String? = null
+        var comment: String? = null
+        var lyrics: String? = null
+        var artwork: ByteArray? = null
+        var artworkMime: String? = null
+
+        pos = segmentDataStart
+        while (pos < segmentEnd) {
+            channel.position(pos)
+            val id = readEbmlIdFromChannel(channel) ?: break
+            val size = readEbmlSizeFromChannel(channel) ?: break
+            val dataStart = channel.position()
+            val payloadSize = if (size.isUnknown) segmentEnd - dataStart else size.value
+            val nextPos = dataStart + payloadSize
+
+            when (id) {
+                0x1254C367 -> if (payloadSize in 1L..(4L * 1024L * 1024L)) {
+                    val bytes = ByteArray(payloadSize.toInt())
+                    if (readFully(channel, bytes)) {
+                        parseMatroskaTags(bytes) { key, value ->
+                            when (key.uppercase()) {
+                                "TITLE" -> title = value
+                                "ARTIST" -> artist = value
+                                "ALBUM" -> album = value
+                                "ALBUM_ARTIST" -> albumArtist = value
+                                "COMPOSER" -> composer = value
+                                "DATE_RELEASED" -> year = value
+                                "COMMENT" -> comment = value
+                                "LYRICS" -> lyrics = value
+                            }
+                        }
+                    }
+                }
+                0x1941A469 -> if (payloadSize in 1L..(16L * 1024L * 1024L)) {
+                    val bytes = ByteArray(payloadSize.toInt())
+                    if (readFully(channel, bytes)) {
+                        parseMatroskaAttachments(bytes)?.let { (artBytes, mime) ->
+                            artwork = artBytes
+                            artworkMime = mime
+                        }
+                    }
+                }
+            }
+
+            if (size.isUnknown || nextPos <= pos) break
+            pos = nextPos
+        }
+
+        if (title == null && artist == null && album == null && artwork == null) return null
+        return TrackMetadata(
+            title = title.orEmpty(),
+            artist = artist,
+            album = album,
+            albumArtist = albumArtist,
+            composer = composer,
+            year = year,
+            comment = comment,
+            lyrics = lyrics,
+            artworkBytes = artwork,
+            artworkMimeType = artworkMime
+        )
+    }
+
+    private inline fun iterateEbmlMemory(
+        data: ByteArray,
+        start: Int,
+        end: Int,
+        onElement: (id: Int, payloadStart: Int, payloadSize: Int) -> Unit
+    ) {
+        var pos = start
+        while (pos < end) {
+            val firstId = data[pos].toInt() and 0xFF
+            var idMask = 0x80
+            var idLen = 1
+            while ((firstId and idMask) == 0 && idLen <= 4) {
+                idMask = idMask shr 1
+                idLen++
+            }
+            if (idLen > 4 || pos + idLen >= end) break
+            var id = firstId
+            for (i in 1 until idLen) {
+                id = (id shl 8) or (data[pos + i].toInt() and 0xFF)
+            }
+            pos += idLen
+
+            val firstSize = data[pos].toInt() and 0xFF
+            var szMask = 0x80
+            var szLen = 1
+            while ((firstSize and szMask) == 0 && szLen <= 8) {
+                szMask = szMask shr 1
+                szLen++
+            }
+            if (szLen > 8 || pos + szLen > end) break
+            var sizeVal = (firstSize and (szMask - 1)).toLong()
+            for (i in 1 until szLen) {
+                sizeVal = (sizeVal shl 8) or (data[pos + i].toInt() and 0xFF).toLong()
+            }
+            pos += szLen
+            if (sizeVal < 0L || pos + sizeVal > end) break
+            val payloadSize = sizeVal.toInt()
+            onElement(id, pos, payloadSize)
+            pos += payloadSize
+        }
+    }
+
+    private inline fun parseMatroskaTags(
+        tagsPayload: ByteArray,
+        onSimpleTag: (name: String, value: String) -> Unit
+    ) {
+        iterateEbmlMemory(tagsPayload, 0, tagsPayload.size) { tagId, tagStart, tagSize ->
+            if (tagId == 0x7373) {
+                iterateEbmlMemory(tagsPayload, tagStart, tagStart + tagSize) { childId, childStart, childSize ->
+                    if (childId == 0x67C8) {
+                        var name: String? = null
+                        var value: String? = null
+                        iterateEbmlMemory(tagsPayload, childStart, childStart + childSize) { stId, stStart, stSize ->
+                            when (stId) {
+                                0x45A3 -> name = String(tagsPayload, stStart, stSize, StandardCharsets.UTF_8)
+                                0x4487 -> value = String(tagsPayload, stStart, stSize, StandardCharsets.UTF_8)
+                            }
+                        }
+                        val tagName = name
+                        val tagValue = value
+                        if (!tagName.isNullOrBlank() && tagValue != null) {
+                            onSimpleTag(tagName, tagValue)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun parseMatroskaAttachments(attachmentsPayload: ByteArray): Pair<ByteArray, String>? {
+        var result: Pair<ByteArray, String>? = null
+        iterateEbmlMemory(attachmentsPayload, 0, attachmentsPayload.size) { afId, afStart, afSize ->
+            if (afId == 0x61A7 && result == null) {
+                var mime: String? = null
+                var data: ByteArray? = null
+                iterateEbmlMemory(attachmentsPayload, afStart, afStart + afSize) { fId, fStart, fSize ->
+                    when (fId) {
+                        0x4660 -> mime = String(attachmentsPayload, fStart, fSize, StandardCharsets.ISO_8859_1)
+                        0x465C -> data = attachmentsPayload.copyOfRange(fStart, fStart + fSize)
+                    }
+                }
+                val bytes = data
+                if (bytes != null && bytes.isNotEmpty()) {
+                    val resolvedMime = mime?.takeIf { it.startsWith("image/") }
+                        ?: detectImageMimeType(bytes)
+                        ?: "image/jpeg"
+                    result = bytes to resolvedMime
+                }
+            }
+        }
+        return result
+    }
+
+    private fun readEbmlIdFromChannel(channel: FileChannel): Int? {
+        val buf = ByteBuffer.allocate(1)
+        if (channel.read(buf) != 1) return null
+        val first = buf.get(0).toInt() and 0xFF
+        var mask = 0x80
+        var length = 1
+        while ((first and mask) == 0 && length <= 4) {
+            mask = mask shr 1
+            length++
+        }
+        if (length > 4) return null
+        var value = first
+        if (length > 1) {
+            val rest = ByteBuffer.allocate(length - 1)
+            while (rest.hasRemaining()) {
+                if (channel.read(rest) <= 0) return null
+            }
+            rest.flip()
+            repeat(length - 1) {
+                value = (value shl 8) or (rest.get().toInt() and 0xFF)
+            }
+        }
+        return value
+    }
+
+    private fun readEbmlSizeFromChannel(channel: FileChannel): EbmlVint? {
+        val buf = ByteBuffer.allocate(1)
+        if (channel.read(buf) != 1) return null
+        val first = buf.get(0).toInt() and 0xFF
+        var mask = 0x80
+        var length = 1
+        while ((first and mask) == 0 && length <= 8) {
+            mask = mask shr 1
+            length++
+        }
+        if (length > 8) return null
+        var value = (first and (mask - 1)).toLong()
+        var allOnes = (first and (mask - 1)) == (mask - 1)
+        if (length > 1) {
+            val rest = ByteBuffer.allocate(length - 1)
+            while (rest.hasRemaining()) {
+                if (channel.read(rest) <= 0) return null
+            }
+            rest.flip()
+            repeat(length - 1) {
+                val next = rest.get().toInt() and 0xFF
+                if (next != 0xFF) allOnes = false
+                value = (value shl 8) or next.toLong()
+            }
+        }
+        return EbmlVint(value = value, byteLength = length, isUnknown = allOnes)
+    }
+
+    private fun readFully(channel: FileChannel, dst: ByteArray): Boolean {
+        val buf = ByteBuffer.wrap(dst)
+        while (buf.hasRemaining()) {
+            if (channel.read(buf) <= 0) return false
+        }
+        return true
+    }
+
+    private fun readBytes(channel: FileChannel, dst: ByteArray, length: Int, offset: Int = 0): Boolean {
+        val buf = ByteBuffer.wrap(dst, offset, length)
+        while (buf.hasRemaining()) {
+            if (channel.read(buf) <= 0) return false
+        }
+        return true
+    }
+
+    private fun detectImageMimeType(bytes: ByteArray?): String? {
+        if (bytes == null || bytes.size < 4) return null
+        if (bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()) {
+            return "image/jpeg"
+        }
+        if (bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()) {
+            return "image/png"
+        }
+        return null
     }
 
     // -------------------------------------------------------------------------
