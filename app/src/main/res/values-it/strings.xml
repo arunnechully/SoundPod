@@ -402,6 +402,10 @@
     <string name="downloading">Download in corso…</string>
     <string name="download_channel_name">Download</string>
     <string name="download_channel_description">Notifiche per i download offline</string>
+    <string name="download_quality">Qualità download</string>
+    <string name="download_quality_low">Bassa (~50 kbps · Risparmio dati)</string>
+    <string name="download_quality_medium">Media (~70–128 kbps)</string>
+    <string name="download_quality_high">Alta (Migliore disponibile)</string>
     <string name="download_success">Successfully downloaded %s</string>
     <string name="download_failed">Download failed for %1$s: %2$s</string>
     <string name="update_notification_description">Notifications when a new update is available</string>

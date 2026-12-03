@@ -8,6 +8,8 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -23,12 +25,21 @@ import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import com.github.innertube.Innertube
 import com.github.innertube.requests.searchPage
+import com.github.innertube.requests.song
 import com.github.innertube.utils.from
 import com.github.soundpod.R
 import com.github.soundpod.db
+import com.github.soundpod.enums.DownloadQuality
+import com.github.soundpod.models.Album
 import com.github.soundpod.models.DownloadedSong
 import com.github.soundpod.models.Format
-import com.github.soundpod.models.Song
+import com.github.soundpod.models.SongAlbumMap
+import com.github.soundpod.models.firstCredit
+import com.github.soundpod.models.formattedCredits
+import com.github.soundpod.utils.downloadQualityKey
+import com.github.soundpod.utils.getEnum
+import com.github.soundpod.utils.preferences
+import com.github.soundpod.utils.thumbnail
 import com.github.soundpod.utils.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +53,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -50,13 +62,16 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 @UnstableApi
 class DownloadManager private constructor(context: Context) {
@@ -72,7 +87,11 @@ class DownloadManager private constructor(context: Context) {
         val contentLength: Long,
         val bitrate: Long?,
         val itag: Int?,
-        val mimeType: String?
+        val mimeType: String?,
+        val extractedTitle: String? = null,
+        val extractedArtist: String? = null,
+        val extractedThumbnailUrl: String? = null,
+        val extractedYear: String? = null
     )
 
     private class HttpStatusException(
@@ -439,26 +458,58 @@ class DownloadManager private constructor(context: Context) {
         }
     }
 
-    private suspend fun ensureSongExists(videoId: String, mediaItem: MediaItem?) {
+    private fun ensureSongExists(videoId: String, mediaItem: MediaItem?) {
         mediaItem?.let { item ->
-            val songExists = db.song(videoId).first() != null
-            if (!songExists) {
-                db.insert(
-                    Song(
-                        id = videoId,
-                        title = item.mediaMetadata.title?.toString() ?: videoId,
-                        artistsText = item.mediaMetadata.artist?.toString(),
-                        durationText = item.mediaMetadata.extras?.getString("durationText"),
-                        thumbnailUrl = item.mediaMetadata.artworkUri?.toString()
-                    )
-                )
+            com.github.soundpod.internal.runInTransaction {
+                val existing = db.getSong(videoId)
+                if (existing == null) {
+                    db.insert(item)
+                } else {
+                    val duration = item.mediaMetadata.extras?.getString("durationText")
+                        ?.takeIf { it.isNotBlank() }
+                    val artwork = item.mediaMetadata.artworkUri?.toString()
+                        ?.takeIf { it.isNotBlank() }
+
+                    if (existing.durationText.isNullOrBlank() && duration != null) {
+                        db.updateDurationText(videoId, duration)
+                    }
+                    if (existing.thumbnailUrl.isNullOrBlank() && artwork != null) {
+                        db.updateThumbnailUrl(videoId, artwork)
+                    }
+
+                    item.mediaMetadata.extras?.getString("albumId")?.let { albumId ->
+                        if (db.songAlbumInfo(videoId) == null) {
+                            db.insert(
+                                Album(id = albumId, title = item.mediaMetadata.albumTitle?.toString()),
+                                SongAlbumMap(songId = videoId, albumId = albumId, position = null)
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private fun AudioStream.kbps(): Int {
+        return averageBitrate.takeIf { it > 0 }
+            ?: itagItem?.bitrate?.takeIf { it > 0 }?.div(1000)
+            ?: 0
     }
 
     private fun extractWithNewPipe(ytVideoId: String): ResolvedStream {
         val streamExtractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$ytVideoId")
         streamExtractor.fetchPage()
+
+        val extractedTitle = runCatching { streamExtractor.name }.getOrNull()?.takeIf { it.isNotBlank() }
+        val extractedArtist = runCatching { streamExtractor.uploaderName }.getOrNull()?.takeIf { it.isNotBlank() }
+        val extractedThumbnailUrl = runCatching {
+            streamExtractor.thumbnails
+                .maxByOrNull { it.width * it.height }
+                ?.url
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+        val extractedYear = runCatching {
+            streamExtractor.uploadDate?.offsetDateTime()?.year?.toString()
+        }.getOrNull()?.takeIf { it.isNotBlank() }
 
         val audioStreams = streamExtractor.audioStreams
         val progressiveAudio = audioStreams.filter {
@@ -466,27 +517,58 @@ class DownloadManager private constructor(context: Context) {
         }
         val candidateAudio = progressiveAudio.ifEmpty { audioStreams.filter { it.isUrl } }
 
-        val bestM4a = candidateAudio
-            .filter {
-                val mime = it.format?.mimeType?.lowercase(Locale.ROOT).orEmpty()
-                val codec = it.codec?.lowercase(Locale.ROOT).orEmpty()
-                mime.contains("mp4") || mime.contains("m4a") || codec.startsWith("mp4a")
+        val downloadQuality = appContext.preferences.getEnum(downloadQualityKey, DownloadQuality.High)
+
+        val bestAudio = when (downloadQuality) {
+            DownloadQuality.Low -> {
+                val positiveStreams = candidateAudio.filter { it.kbps() > 0 }
+                val minKbps = positiveStreams.minOfOrNull { it.kbps() }
+                if (minKbps != null) {
+                    val lowTier = positiveStreams.filter { it.kbps() <= minKbps + 12 }
+                    lowTier.firstOrNull { it.codec?.lowercase(Locale.ROOT) == "opus" }
+                        ?: positiveStreams.minByOrNull { it.kbps() }
+                } else {
+                    candidateAudio.firstOrNull()
+                }
             }
-            .maxByOrNull { it.averageBitrate }
 
-        val bestOpus = candidateAudio
-            .filter { it.codec?.lowercase(Locale.ROOT) == "opus" }
-            .maxByOrNull { it.averageBitrate }
+            DownloadQuality.Medium -> {
+                val midTier = candidateAudio.filter { it.kbps() in 65..135 }
+                midTier.minByOrNull { abs(it.kbps() - 80) }
+                    ?: candidateAudio.filter { it.kbps() > 0 }.minByOrNull { abs(it.kbps() - 80) }
+                    ?: candidateAudio.firstOrNull()
+            }
 
-        val bestAudio = bestM4a ?: bestOpus ?: candidateAudio.maxByOrNull { it.averageBitrate }
+            DownloadQuality.High -> {
+                val bestM4a = candidateAudio
+                    .filter {
+                        val mime = it.format?.mimeType?.lowercase(Locale.ROOT).orEmpty()
+                        val codec = it.codec?.lowercase(Locale.ROOT).orEmpty()
+                        mime.contains("mp4") || mime.contains("m4a") || codec.startsWith("mp4a")
+                    }
+                    .maxByOrNull { it.kbps() }
+
+                val bestOpus = candidateAudio
+                    .filter { it.codec?.lowercase(Locale.ROOT) == "opus" }
+                    .maxByOrNull { it.kbps() }
+
+                bestM4a ?: bestOpus ?: candidateAudio.maxByOrNull { it.kbps() }
+            }
+        }
 
         if (bestAudio != null) {
+            val bitrateBps = bestAudio.itagItem?.bitrate?.takeIf { it > 0 }?.toLong()
+                ?: bestAudio.averageBitrate.takeIf { it > 0 }?.let { it * 1000L }
             return ResolvedStream(
                 uri = bestAudio.content.toUri(),
                 contentLength = bestAudio.itagItem?.contentLength?.takeIf { it > 0L } ?: -1L,
-                bitrate = bestAudio.averageBitrate.takeIf { it > 0 }?.toLong(),
+                bitrate = bitrateBps,
                 itag = bestAudio.itag.takeIf { it > 0 },
-                mimeType = bestAudio.format?.mimeType ?: "audio/mp4"
+                mimeType = bestAudio.format?.mimeType ?: "audio/mp4",
+                extractedTitle = extractedTitle,
+                extractedArtist = extractedArtist,
+                extractedThumbnailUrl = extractedThumbnailUrl,
+                extractedYear = extractedYear
             )
         }
 
@@ -503,7 +585,11 @@ class DownloadManager private constructor(context: Context) {
             contentLength = bestVideo.itagItem?.contentLength?.takeIf { it > 0L } ?: -1L,
             bitrate = bestVideo.bitrate.takeIf { it > 0 }?.toLong(),
             itag = bestVideo.itag.takeIf { it > 0 },
-            mimeType = bestVideo.format?.mimeType ?: "video/mp4"
+            mimeType = bestVideo.format?.mimeType ?: "video/mp4",
+            extractedTitle = extractedTitle,
+            extractedArtist = extractedArtist,
+            extractedThumbnailUrl = extractedThumbnailUrl,
+            extractedYear = extractedYear
         )
     }
 
@@ -763,6 +849,215 @@ class DownloadManager private constructor(context: Context) {
         return finalUri
     }
 
+    private fun cleanArtistText(raw: String?): String? {
+        return Innertube.Info.cleanName(raw)
+            ?.replace(" • & • ", " & ")
+            ?.replace(" • , • ", ", ")
+            ?.replace(" • ", ", ")
+            ?.replace(Regex("\\s*,\\s*,+"), ",")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    private suspend fun resolveTrackMetadata(
+        videoId: String,
+        displayTitle: String,
+        mediaItem: MediaItem?,
+        resolved: ResolvedStream
+    ): AudioMetadataTagger.TrackMetadata = withContext(Dispatchers.IO) {
+        val localSong = runCatching { db.getSong(videoId) }.getOrNull()
+        val albumInfo = runCatching { db.songAlbumInfo(videoId) }.getOrNull()
+        val localAlbum = albumInfo?.id?.let { albumId -> runCatching { db.getAlbum(albumId) }.getOrNull() }
+        val artistInfoNames = runCatching {
+            db.songArtistInfo(videoId).mapNotNull { it.name?.takeIf(String::isNotBlank) }
+        }.getOrDefault(emptyList())
+        val songCredits = runCatching { db.getSongCredits(videoId) }.getOrNull()
+        val localLyrics = runCatching { db.lyrics(videoId).firstOrNull() }.getOrNull()
+
+        var title = mediaItem?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() }
+            ?: localSong?.title?.takeIf { it.isNotBlank() }
+            ?: resolved.extractedTitle
+            ?: displayTitle
+
+        var artist = cleanArtistText(mediaItem?.mediaMetadata?.artist?.toString())
+            ?: cleanArtistText(localSong?.artistsText)
+            ?: artistInfoNames.takeIf { it.isNotEmpty() }?.joinToString(", ")
+
+        var album = mediaItem?.mediaMetadata?.albumTitle?.toString()?.takeIf { it.isNotBlank() }
+            ?: albumInfo?.name?.takeIf { it.isNotBlank() }
+
+        var artworkUrl = mediaItem?.mediaMetadata?.artworkUri?.toString()?.takeIf { it.isNotBlank() }
+            ?: localSong?.thumbnailUrl?.takeIf { it.isNotBlank() }
+            ?: localAlbum?.thumbnailUrl?.takeIf { it.isNotBlank() }
+
+        val innertubeSong = if (videoId.length == 11 &&
+            !videoId.startsWith("http") &&
+            (album == null || artist == null || artworkUrl == null)
+        ) {
+            runCatching { Innertube.song(videoId)?.getOrNull() }.getOrNull()
+        } else null
+
+        innertubeSong?.let { ytSong ->
+            if (title == videoId) {
+                title = ytSong.info?.name?.takeIf { it.isNotBlank() } ?: title
+            }
+            if (artist == null) {
+                artist = ytSong.authors
+                    ?.mapNotNull { it.name?.takeIf(String::isNotBlank) }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.joinToString(", ")
+                    ?.let { cleanArtistText(it) }
+            }
+            if (album == null) {
+                album = ytSong.album?.name?.takeIf { it.isNotBlank() }
+            }
+            if (artworkUrl == null) {
+                artworkUrl = ytSong.thumbnail?.url?.takeIf { it.isNotBlank() }
+            }
+
+            com.github.soundpod.internal.runInTransaction {
+                if (localSong?.thumbnailUrl.isNullOrBlank() && !artworkUrl.isNullOrBlank()) {
+                    db.updateThumbnailUrl(videoId, artworkUrl)
+                }
+                val ytAlbumId = ytSong.album?.endpoint?.browseId
+                if (!ytAlbumId.isNullOrBlank() && db.songAlbumInfo(videoId) == null) {
+                    db.insert(
+                        Album(id = ytAlbumId, title = ytSong.album?.name, thumbnailUrl = ytSong.thumbnail?.url),
+                        SongAlbumMap(songId = videoId, albumId = ytAlbumId, position = null)
+                    )
+                }
+            }
+        }
+
+        if (artist == null) {
+            artist = cleanArtistText(resolved.extractedArtist)
+        }
+
+        val albumArtist = localAlbum?.authorsText?.takeIf { it.isNotBlank() }
+            ?: songCredits?.primaryArtist?.firstCredit()?.takeIf { it.isNotBlank() }
+            ?: songCredits?.musicDirector?.firstCredit()?.takeIf { it.isNotBlank() }
+            ?: artist
+
+        val composer = songCredits?.musicDirector?.formattedCredits()?.takeIf { it.isNotBlank() }
+            ?: songCredits?.composer?.formattedCredits()?.takeIf { it.isNotBlank() }
+
+        val year = localAlbum?.year?.takeIf { it.isNotBlank() }
+            ?: resolved.extractedYear
+
+        val lyricsText = localLyrics?.synced?.takeIf { it.isNotBlank() }
+            ?: localLyrics?.fixed?.takeIf { it.isNotBlank() }
+
+        val comment = if (videoId.length == 11 && !videoId.startsWith("http")) {
+            "Downloaded via SoundPod (https://youtu.be/$videoId)"
+        } else {
+            "Downloaded via SoundPod"
+        }
+
+        val candidateArtworkUrls = listOfNotNull(
+            artworkUrl,
+            localSong?.thumbnailUrl,
+            localAlbum?.thumbnailUrl,
+            resolved.extractedThumbnailUrl
+        ).distinct()
+
+        val (artworkBytes, artworkMimeType) = fetchAndNormalizeArtwork(candidateArtworkUrls)
+
+        AudioMetadataTagger.TrackMetadata(
+            title = title,
+            artist = artist,
+            album = album,
+            albumArtist = albumArtist,
+            composer = composer,
+            year = year,
+            comment = comment,
+            lyrics = lyricsText,
+            artworkBytes = artworkBytes,
+            artworkMimeType = artworkMimeType
+        )
+    }
+
+    private fun fetchAndNormalizeArtwork(candidateUrls: List<String>): Pair<ByteArray?, String?> {
+        val urlsToTry = candidateUrls.flatMap { rawUrl ->
+            val highRes = rawUrl.thumbnail(800)
+            if (highRes != null && highRes != rawUrl) listOf(highRes, rawUrl) else listOf(rawUrl)
+        }.distinct()
+
+        for (url in urlsToTry) {
+            val rawBytes = runCatching {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", PlayerMediaSourceProvider.DEFAULT_USER_AGENT)
+                    .get()
+                    .build()
+                okHttpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@runCatching null
+                    val body = response.body
+                    val contentLength = body.contentLength()
+                    if (contentLength > 6L * 1024L * 1024L) return@runCatching null
+                    body.bytes()
+                }
+            }.getOrNull() ?: continue
+
+            val normalized = normalizeArtwork(rawBytes)
+            if (normalized != null) return normalized
+        }
+
+        return null to null
+    }
+
+    private fun normalizeArtwork(rawBytes: ByteArray): Pair<ByteArray, String>? {
+        if (rawBytes.size < 16) return null
+
+        val isJpeg = rawBytes[0] == 0xFF.toByte() && rawBytes[1] == 0xD8.toByte() && rawBytes[2] == 0xFF.toByte()
+        if (isJpeg && rawBytes.size <= 1024 * 1024) {
+            return rawBytes to "image/jpeg"
+        }
+
+        val isPng = rawBytes[0] == 0x89.toByte() &&
+            rawBytes[1] == 0x50.toByte() &&
+            rawBytes[2] == 0x4E.toByte() &&
+            rawBytes[3] == 0x47.toByte()
+        if (isPng && rawBytes.size <= 1024 * 1024) {
+            return rawBytes to "image/png"
+        }
+
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+
+            var sampleSize = 1
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            while (maxDim / sampleSize > 1600) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+                ?: return@runCatching null
+
+            val scaled = if (maxOf(decoded.width, decoded.height) > 800) {
+                val ratio = 800f / maxOf(decoded.width, decoded.height).toFloat()
+                val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
+                val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
+                    if (it !== decoded) decoded.recycle()
+                }
+            } else {
+                decoded
+            }
+
+            try {
+                ByteArrayOutputStream().use { out ->
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                    out.toByteArray() to "image/jpeg"
+                }
+            } finally {
+                scaled.recycle()
+            }
+        }.getOrNull()
+    }
+
     private suspend fun downloadSong(videoId: String, displayTitle: String, mediaItem: MediaItem) {
         ensureSongExists(videoId, mediaItem)
 
@@ -847,9 +1142,21 @@ class DownloadManager private constructor(context: Context) {
 
                 val completedPart = partFile
                 val ext = extensionForMimeType(resolved.mimeType)
-                val savedUri = savePartFileToStorage(
+
+                val trackMetadata = resolveTrackMetadata(
                     videoId = videoId,
                     displayTitle = displayTitle,
+                    mediaItem = mediaItem,
+                    resolved = resolved
+                )
+                if (AudioMetadataTagger.embedMetadata(completedPart, ext, trackMetadata)) {
+                    bytesWritten = completedPart.length()
+                    Log.d(TAG, "Embedded metadata into ${completedPart.name} (artwork=${trackMetadata.artworkBytes?.size ?: 0} bytes)")
+                }
+
+                val savedUri = savePartFileToStorage(
+                    videoId = videoId,
+                    displayTitle = trackMetadata.title,
                     ext = ext,
                     resolvedMimeType = resolved.mimeType,
                     partFile = completedPart
