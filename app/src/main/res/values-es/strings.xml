@@ -54,7 +54,7 @@
     <string name="lockscreen">Pantalla de bloqueo</string>
     <string name="advanced">Avanzado</string>
     <string name="settings">Ajustes</string>
-    <string name="image_cache">Caché de imágenes</string>
+    <string name="image">Caché de imágenes</string>
     <string name="audio_cache">Caché de canciones</string>
     <string name="max_size">Tamaño máximo</string>
     <string name="cache_information">Cuando la caché se queda sin espacio, los recursos a los que no se ha accedido durante más tiempo se borran.</string>
@@ -407,7 +407,7 @@
     <string name="download_quality_medium">Media (~70–128 kbps)</string>
     <string name="download_quality_high">Alta (Mejor disponible)</string>
     <string name="download_to_local_folder">Download to local folder</string>
-    <string name="download_to_local_folder_description">Save downloaded tracks as .mp4 files in Downloads/SoundPod (visible to other players and file managers)</string>
+    <string name="download_to_local_folder_description">Track Will Be Saved to \nDownloads/SoundPod</string>
     <string name="download_success">Successfully downloaded %s</string>
     <string name="download_failed">Download failed for %1$s: %2$s</string>
     <string name="update_notification_description">Notifications when a new update is available</string>
@@ -428,4 +428,5 @@
     <string name="saturation">Saturation</string>
     <string name="brightness">Brightness</string>
     <string name="sound_quality_and_effects">Sound quality and effects</string>
+    <string name="close_playlist">Close Playlist</string>
 </resources>
