@@ -207,6 +207,10 @@ object AudioMetadataTagger {
             String(probe, 4, 4, StandardCharsets.ISO_8859_1) == "ftyp" -> {
                 extractMp4Metadata(channel, fileSize)
             }
+            probe[0] == 'I'.code.toByte() && probe[1] == 'D'.code.toByte() &&
+                probe[2] == '3'.code.toByte() -> {
+                extractId3v2Metadata(channel, fileSize, probe)
+            }
             else -> null
         }
     }
@@ -400,6 +404,105 @@ object AudioMetadataTagger {
             artworkBytes = artwork,
             artworkMimeType = artworkMime
         )
+    }
+
+    private fun extractId3v2Metadata(channel: FileChannel, fileSize: Long, probe: ByteArray): TrackMetadata? {
+        val majorVersion = probe[3].toInt() and 0xFF
+        if (majorVersion !in 3..4) return null
+        val tagSize = ((probe[6].toInt() and 0x7F) shl 21) or
+            ((probe[7].toInt() and 0x7F) shl 14) or
+            ((probe[8].toInt() and 0x7F) shl 7) or
+            (probe[9].toInt() and 0x7F)
+        if (tagSize <= 0 || 10L + tagSize > fileSize || tagSize > 16 * 1024 * 1024) return null
+
+        val payload = ByteArray(tagSize)
+        channel.position(10L)
+        if (!readFully(channel, payload)) return null
+
+        var title: String? = null
+        var artist: String? = null
+        var album: String? = null
+        var albumArtist: String? = null
+        var composer: String? = null
+        var year: String? = null
+        var artwork: ByteArray? = null
+        var artworkMime: String? = null
+
+        var pos = 0
+        while (pos + 10 <= payload.size) {
+            if (payload[pos] == 0.toByte()) break
+            val frameId = String(payload, pos, 4, StandardCharsets.ISO_8859_1)
+            val frameSize = if (majorVersion == 4) {
+                ((payload[pos + 4].toInt() and 0x7F) shl 21) or
+                    ((payload[pos + 5].toInt() and 0x7F) shl 14) or
+                    ((payload[pos + 6].toInt() and 0x7F) shl 7) or
+                    (payload[pos + 7].toInt() and 0x7F)
+            } else {
+                readIntBE(payload, pos + 4)
+            }
+            pos += 10
+            if (frameSize <= 0 || pos + frameSize > payload.size) break
+
+            when (frameId) {
+                "TIT2" -> title = decodeId3Text(payload, pos, frameSize)
+                "TPE1" -> artist = decodeId3Text(payload, pos, frameSize)
+                "TALB" -> album = decodeId3Text(payload, pos, frameSize)
+                "TPE2" -> albumArtist = decodeId3Text(payload, pos, frameSize)
+                "TCOM" -> composer = decodeId3Text(payload, pos, frameSize)
+                "TYER", "TDRC" -> year = decodeId3Text(payload, pos, frameSize)
+                "APIC" -> if (frameSize > 4) {
+                    val encoding = payload[pos].toInt() and 0xFF
+                    var idx = pos + 1
+                    val frameEnd = pos + frameSize
+                    while (idx < frameEnd && payload[idx] != 0.toByte()) idx++
+                    val mime = String(payload, pos + 1, idx - (pos + 1), StandardCharsets.ISO_8859_1)
+                    idx += 2 // null terminator + picture type byte
+                    if (idx < frameEnd) {
+                        if (encoding == 1 || encoding == 2) {
+                            while (idx + 1 < frameEnd && (payload[idx] != 0.toByte() || payload[idx + 1] != 0.toByte())) {
+                                idx += 2
+                            }
+                            idx += 2
+                        } else {
+                            while (idx < frameEnd && payload[idx] != 0.toByte()) idx++
+                            idx += 1
+                        }
+                        if (idx < frameEnd) {
+                            artwork = payload.copyOfRange(idx, frameEnd)
+                            artworkMime = mime.takeIf { it.startsWith("image/") } ?: detectImageMimeType(artwork)
+                        }
+                    }
+                }
+            }
+            pos += frameSize
+        }
+
+        if (title == null && artist == null && album == null && artwork == null) return null
+        return TrackMetadata(
+            title = title.orEmpty(),
+            artist = artist,
+            album = album,
+            albumArtist = albumArtist,
+            composer = composer,
+            year = year,
+            artworkBytes = artwork,
+            artworkMimeType = artworkMime
+        )
+    }
+
+    private fun decodeId3Text(data: ByteArray, start: Int, length: Int): String? {
+        if (length <= 1) return null
+        val encoding = data[start].toInt() and 0xFF
+        val textStart = start + 1
+        val textLen = length - 1
+        val raw = when (encoding) {
+            0 -> String(data, textStart, textLen, StandardCharsets.ISO_8859_1)
+            1 -> String(data, textStart, textLen, StandardCharsets.UTF_16)
+            2 -> String(data, textStart, textLen, StandardCharsets.UTF_16BE)
+            3 -> String(data, textStart, textLen, StandardCharsets.UTF_8)
+            else -> String(data, textStart, textLen, StandardCharsets.UTF_8)
+        }
+        return raw.trimEnd('\u0000').takeIf { it.isNotBlank() }
     }
 
     private inline fun iterateEbmlMemory(

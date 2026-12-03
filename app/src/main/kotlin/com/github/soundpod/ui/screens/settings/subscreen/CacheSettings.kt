@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.RemoveRedEye
@@ -49,6 +50,7 @@ import com.github.soundpod.ui.screens.settings.SettingsInformation
 import com.github.soundpod.ui.screens.settings.SettingsProgress
 import com.github.soundpod.utils.coilDiskCacheMaxSizeKey
 import com.github.soundpod.utils.downloadQualityKey
+import com.github.soundpod.utils.downloadToLocalFolderKey
 import com.github.soundpod.utils.exoPlayerDiskCacheMaxSizeKey
 import com.github.soundpod.utils.pauseImageCacheKey
 import com.github.soundpod.utils.pauseSongCacheKey
@@ -77,6 +79,7 @@ fun CacheSettingsContent() {
     var pauseImageCache by rememberPreference(pauseImageCacheKey, false)
     var showCachedSongsInOffline by rememberPreference(showCachedSongsInOfflineKey, true)
     var downloadQuality by rememberPreference(downloadQualityKey, DownloadQuality.High)
+    var downloadToLocalFolder by rememberPreference(downloadToLocalFolderKey, false)
     var showClearImageCacheDialog by remember { mutableStateOf(false) }
     var showClearSongCacheDialog by remember { mutableStateOf(false) }
 
@@ -175,6 +178,13 @@ fun CacheSettingsContent() {
                 onValueSelected = { downloadQuality = it },
                 icon = IconSource.Vector(Icons.Outlined.DownloadForOffline),
                 valueText = { stringResource(it.resourceId) }
+            )
+            SwitchSetting(
+                icon = IconSource.Vector(Icons.Outlined.Folder),
+                title = stringResource(id = R.string.download_to_local_folder),
+                description = stringResource(id = R.string.download_to_local_folder_description),
+                switchState = downloadToLocalFolder,
+                onSwitchChange = { downloadToLocalFolder = it }
             )
         }
 

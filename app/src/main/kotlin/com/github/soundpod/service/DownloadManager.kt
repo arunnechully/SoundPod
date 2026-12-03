@@ -37,6 +37,7 @@ import com.github.soundpod.models.SongAlbumMap
 import com.github.soundpod.models.firstCredit
 import com.github.soundpod.models.formattedCredits
 import com.github.soundpod.utils.downloadQualityKey
+import com.github.soundpod.utils.downloadToLocalFolderKey
 import com.github.soundpod.utils.getEnum
 import com.github.soundpod.utils.preferences
 import com.github.soundpod.utils.thumbnail
@@ -100,8 +101,12 @@ class DownloadManager private constructor(context: Context) {
 
     private val appContext = context.applicationContext
 
-    private val legacyDownloadsDir: File = appContext.filesDir.resolve("downloads").apply {
+    private val privateDownloadsDir: File = appContext.filesDir.resolve("downloads").apply {
         if (!exists()) mkdirs()
+        val nomedia = File(this, ".nomedia")
+        if (!nomedia.exists()) {
+            runCatching { nomedia.createNewFile() }
+        }
     }
 
     private val tempPartsDir: File = appContext.cacheDir.resolve("download_parts").apply {
@@ -248,25 +253,33 @@ class DownloadManager private constructor(context: Context) {
             .ifBlank { "Track" }
     }
 
-    private fun extensionForMimeType(mimeType: String?): String {
+    private fun isLocalFolderDownloadEnabled(): Boolean =
+        appContext.preferences.getBoolean(downloadToLocalFolderKey, false)
+
+    private fun extensionForMimeType(mimeType: String?, localFolderEnabled: Boolean): String {
         val normalized = mimeType?.lowercase(Locale.ROOT).orEmpty()
         return when {
-            normalized.contains("mp4") || normalized.contains("m4a") -> "m4a"
+            normalized.contains("mp4") || normalized.contains("m4a") -> if (localFolderEnabled) "mp4" else "m4a"
             normalized.contains("mpeg") || normalized.contains("mp3") -> "mp3"
             normalized.contains("ogg") -> "ogg"
             normalized.contains("aac") -> "aac"
             normalized.contains("webm") -> "webm"
-            else -> "m4a"
+            else -> if (localFolderEnabled) "mp4" else "m4a"
         }
     }
 
     private fun mimeTypeForExtension(ext: String, resolvedMimeType: String?): String {
+        val lowerExt = ext.lowercase(Locale.ROOT)
+        if (lowerExt == "mp4") {
+            // Use video/mp4 in MediaStore.Downloads so Android keeps the .mp4 extension as requested.
+            return "video/mp4"
+        }
         val cleanResolved = resolvedMimeType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
         if (!cleanResolved.isNullOrBlank() && cleanResolved.startsWith("audio/")) {
             return cleanResolved
         }
-        return when (ext.lowercase(Locale.ROOT)) {
-            "m4a", "mp4" -> "audio/mp4"
+        return when (lowerExt) {
+            "m4a" -> "audio/mp4"
             "mp3" -> "audio/mpeg"
             "ogg" -> "audio/ogg"
             "aac" -> "audio/aac"
@@ -345,8 +358,15 @@ class DownloadManager private constructor(context: Context) {
         }
 
         val baseName = sanitizeId(songId)
+        val opaqueFile = File(privateDownloadsDir, "$baseName.$OPAQUE_EXTENSION")
+        if (opaqueFile.exists() && opaqueFile.isFile && opaqueFile.length() > 0L) {
+            val uri = Uri.fromFile(opaqueFile)
+            uriPrefs.edit { putString(songId, uri.toString()) }
+            return uri
+        }
+
         for (ext in KNOWN_EXTENSIONS) {
-            val legacyFile = File(legacyDownloadsDir, "$baseName.$ext")
+            val legacyFile = File(privateDownloadsDir, "$baseName.$ext")
             if (legacyFile.exists() && legacyFile.isFile && legacyFile.length() > 0L) {
                 val uri = Uri.fromFile(legacyFile)
                 uriPrefs.edit { putString(songId, uri.toString()) }
@@ -498,8 +518,10 @@ class DownloadManager private constructor(context: Context) {
         artworkPrefs.edit { clear() }
         artworkToSongCache.clear()
 
-        legacyDownloadsDir.listFiles()?.forEach { file ->
-            runCatching { file.delete() }
+        privateDownloadsDir.listFiles()?.forEach { file ->
+            if (file.name != ".nomedia") {
+                runCatching { file.delete() }
+            }
         }
         tempPartsDir.listFiles()?.forEach { file ->
             runCatching { file.delete() }
@@ -523,15 +545,17 @@ class DownloadManager private constructor(context: Context) {
             runCatching { appContext.contentResolver.delete(msUri, null, null) }
         }
 
+        File(privateDownloadsDir, "$baseName.$OPAQUE_EXTENSION").delete()
+        File(privateDownloadsDir, "$baseName.$OPAQUE_EXTENSION.part").delete()
         KNOWN_EXTENSIONS.forEach { ext ->
-            File(legacyDownloadsDir, "$baseName.$ext").delete()
-            File(legacyDownloadsDir, "$baseName.$ext.part").delete()
+            File(privateDownloadsDir, "$baseName.$ext").delete()
+            File(privateDownloadsDir, "$baseName.$ext.part").delete()
             val tempFile = File(tempPartsDir, "$baseName.$ext.part")
             if (preserveFile == null || tempFile.absolutePath != preserveFile.absolutePath) {
                 tempFile.delete()
             }
         }
-        File(legacyDownloadsDir, "$baseName.part").delete()
+        File(privateDownloadsDir, "$baseName.part").delete()
         val tempFallback = File(tempPartsDir, "$baseName.part")
         if (preserveFile == null || tempFallback.absolutePath != preserveFile.absolutePath) {
             tempFallback.delete()
@@ -576,7 +600,13 @@ class DownloadManager private constructor(context: Context) {
             ?: 0
     }
 
-    private fun extractWithNewPipe(ytVideoId: String): ResolvedStream {
+    private fun AudioStream.isMp4Container(): Boolean {
+        val mime = format?.mimeType?.lowercase(Locale.ROOT).orEmpty()
+        val codecName = codec?.lowercase(Locale.ROOT).orEmpty()
+        return mime.contains("mp4") || mime.contains("m4a") || codecName.startsWith("mp4a")
+    }
+
+    private fun extractWithNewPipe(ytVideoId: String, preferMp4: Boolean = false): ResolvedStream {
         val streamExtractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$ytVideoId")
         streamExtractor.fetchPage()
 
@@ -603,7 +633,10 @@ class DownloadManager private constructor(context: Context) {
             DownloadQuality.Low -> {
                 val positiveStreams = candidateAudio.filter { it.kbps() > 0 }
                 val minKbps = positiveStreams.minOfOrNull { it.kbps() }
-                if (minKbps != null) {
+                val preferredMp4 = if (preferMp4) {
+                    positiveStreams.filter { it.isMp4Container() }.minByOrNull { it.kbps() }
+                } else null
+                preferredMp4 ?: if (minKbps != null) {
                     val lowTier = positiveStreams.filter { it.kbps() <= minKbps + 12 }
                     lowTier.firstOrNull { it.codec?.lowercase(Locale.ROOT) == "opus" }
                         ?: positiveStreams.minByOrNull { it.kbps() }
@@ -614,18 +647,20 @@ class DownloadManager private constructor(context: Context) {
 
             DownloadQuality.Medium -> {
                 val midTier = candidateAudio.filter { it.kbps() in 65..135 }
-                midTier.minByOrNull { abs(it.kbps() - 80) }
+                val preferredMp4 = if (preferMp4) {
+                    midTier.filter { it.isMp4Container() }.minByOrNull { abs(it.kbps() - 80) }
+                        ?: candidateAudio.filter { it.kbps() > 0 && it.isMp4Container() }
+                            .minByOrNull { abs(it.kbps() - 80) }
+                } else null
+                preferredMp4
+                    ?: midTier.minByOrNull { abs(it.kbps() - 80) }
                     ?: candidateAudio.filter { it.kbps() > 0 }.minByOrNull { abs(it.kbps() - 80) }
                     ?: candidateAudio.firstOrNull()
             }
 
             DownloadQuality.High -> {
                 val bestM4a = candidateAudio
-                    .filter {
-                        val mime = it.format?.mimeType?.lowercase(Locale.ROOT).orEmpty()
-                        val codec = it.codec?.lowercase(Locale.ROOT).orEmpty()
-                        mime.contains("mp4") || mime.contains("m4a") || codec.startsWith("mp4a")
-                    }
+                    .filter { it.isMp4Container() }
                     .maxByOrNull { it.kbps() }
 
                 val bestOpus = candidateAudio
@@ -673,7 +708,11 @@ class DownloadManager private constructor(context: Context) {
         )
     }
 
-    private suspend fun resolveStream(videoId: String, mediaItem: MediaItem?): ResolvedStream {
+    private suspend fun resolveStream(
+        videoId: String,
+        mediaItem: MediaItem?,
+        preferMp4: Boolean
+    ): ResolvedStream {
         if (videoId.startsWith("http")) {
             return ResolvedStream(
                 uri = videoId.toUri(),
@@ -693,7 +732,7 @@ class DownloadManager private constructor(context: Context) {
 
         if (isYouTubeTrack) {
             return runCatching {
-                extractWithNewPipe(videoId)
+                extractWithNewPipe(videoId, preferMp4 = preferMp4)
             }.getOrElse { newPipeError ->
                 val soundcoreUrl = runCatching {
                     com.github.soundcore.Soundcore.resolveSongUrl(
@@ -747,7 +786,7 @@ class DownloadManager private constructor(context: Context) {
                 )?.getOrNull()?.items?.firstOrNull()?.info?.endpoint?.videoId
             } else null
 
-            return extractWithNewPipe(ytVideoId ?: videoId)
+            return extractWithNewPipe(ytVideoId ?: videoId, preferMp4 = preferMp4)
         }
     }
 
@@ -867,15 +906,16 @@ class DownloadManager private constructor(context: Context) {
         displayTitle: String,
         ext: String,
         resolvedMimeType: String?,
-        partFile: File
+        partFile: File,
+        localFolderEnabled: Boolean
     ): Uri {
         val baseName = sanitizeId(videoId)
-        val storageMimeType = mimeTypeForExtension(ext, resolvedMimeType)
-        val publicFileName = "${sanitizeFileName(displayTitle)} [$baseName].$ext"
-
         deleteStoredFilesForId(videoId, preserveFile = partFile)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (localFolderEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val storageMimeType = mimeTypeForExtension(ext, resolvedMimeType)
+            val publicFileName = "${sanitizeFileName(displayTitle)} [$baseName].$ext"
+
             val savedMediaStoreUri = runCatching {
                 val resolver = appContext.contentResolver
                 val contentValues = ContentValues().apply {
@@ -919,7 +959,10 @@ class DownloadManager private constructor(context: Context) {
             }
         }
 
-        val finalFile = File(legacyDownloadsDir, "$baseName.$ext")
+        // Default private storage: save inside app files/downloads as an opaque garbage file (.dat)
+        // with .nomedia so external music players and file managers cannot detect it.
+        val privateFileName = if (localFolderEnabled) "$baseName.$ext" else "$baseName.$OPAQUE_EXTENSION"
+        val finalFile = File(privateDownloadsDir, privateFileName)
         if (!partFile.renameTo(finalFile)) {
             partFile.copyTo(finalFile, overwrite = true)
             partFile.delete()
@@ -1177,6 +1220,7 @@ class DownloadManager private constructor(context: Context) {
             updateProgress(videoId, displayTitle, -1f)
 
             val baseName = sanitizeId(videoId)
+            val localFolderEnabled = isLocalFolderDownloadEnabled()
             var partFile: File? = null
 
             try {
@@ -1185,7 +1229,7 @@ class DownloadManager private constructor(context: Context) {
                 var bytesWritten: Long
 
                 while (true) {
-                    resolved = resolveStream(videoId, mediaItem)
+                    resolved = resolveStream(videoId, mediaItem, preferMp4 = localFolderEnabled)
                     currentCoroutineContext().ensureActive()
 
                     val uri = resolved.uri
@@ -1199,7 +1243,7 @@ class DownloadManager private constructor(context: Context) {
                         emptyMap()
                     }
 
-                    val ext = extensionForMimeType(resolved.mimeType)
+                    val ext = extensionForMimeType(resolved.mimeType, localFolderEnabled)
                     partFile?.delete()
                     partFile = File(tempPartsDir, "$baseName.$ext.part")
 
@@ -1229,7 +1273,7 @@ class DownloadManager private constructor(context: Context) {
                 }
 
                 val completedPart = partFile
-                val ext = extensionForMimeType(resolved.mimeType)
+                val ext = extensionForMimeType(resolved.mimeType, localFolderEnabled)
 
                 val trackMetadata = resolveTrackMetadata(
                     videoId = videoId,
@@ -1247,7 +1291,8 @@ class DownloadManager private constructor(context: Context) {
                     displayTitle = trackMetadata.title,
                     ext = ext,
                     resolvedMimeType = resolved.mimeType,
-                    partFile = completedPart
+                    partFile = completedPart,
+                    localFolderEnabled = localFolderEnabled
                 )
 
                 com.github.soundpod.internal.runInTransaction {
@@ -1302,6 +1347,7 @@ class DownloadManager private constructor(context: Context) {
         private const val ARTWORK_PREFS_NAME = "soundpod_download_artwork_map"
         private const val CHANNEL_ID = "soundpod_downloads_channel"
         private const val CHUNK_SIZE = 256 * 1024L
+        private const val OPAQUE_EXTENSION = "dat"
         private val SAFE_ID_REGEX = Regex("[A-Za-z0-9_-]+")
         private val YT_IMG_ID_REGEX = Regex("/vi(?:_webp)?/([^/]+)/")
         private val KNOWN_EXTENSIONS = listOf("m4a", "webm", "mp4", "mp3", "ogg", "aac", "audio")

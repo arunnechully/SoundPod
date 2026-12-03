@@ -146,6 +146,44 @@ class AudioMetadataTaggerTest {
         val tagged = file.readBytes()
         assertEquals("ID3", String(tagged, 0, 3, StandardCharsets.ISO_8859_1))
         assertArrayEquals(audioData, tagged.copyOfRange(tagged.size - audioData.size, tagged.size))
+
+        val opaqueFile = File(tempFolder.root, "opaque_mp3.dat")
+        assertTrue(file.renameTo(opaqueFile))
+        val extracted = AudioMetadataTagger.extractMetadata(opaqueFile)
+        assertEquals("Test MP3", extracted?.title)
+        assertEquals("MP3 Artist", extracted?.artist)
+        assertEquals("MP3 Album", extracted?.album)
+        assertArrayEquals(fakeJpeg, AudioMetadataTagger.extractArtwork(opaqueFile))
+    }
+
+    @Test
+    fun `extractMetadata and extractArtwork read mp4 and webm from opaque dat files`() {
+        val mdatPayload = byteArrayOf(0x11, 0x22, 0x33, 0x44)
+        val ftyp = box("ftyp", "M4A ".toByteArray() + ByteArray(8))
+        val moov = box("moov", box("trak", box("mdia", box("minf", box("stbl", fullBox("stco", ByteArray(8)))))))
+        val mdat = box("mdat", mdatPayload)
+        val mp4File = File(tempFolder.root, "hidden_mp4.dat").apply { writeBytes(ftyp + moov + mdat) }
+        val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 7, 6, 5)
+
+        assertTrue(
+            AudioMetadataTagger.embedMetadata(
+                file = mp4File,
+                extension = "m4a",
+                metadata = AudioMetadataTagger.TrackMetadata(
+                    title = "Hidden Track",
+                    artist = "Hidden Artist",
+                    album = "Hidden Album",
+                    artworkBytes = fakeJpeg,
+                    artworkMimeType = "image/jpeg"
+                )
+            )
+        )
+
+        val extractedMp4 = AudioMetadataTagger.extractMetadata(mp4File)
+        assertEquals("Hidden Track", extractedMp4?.title)
+        assertEquals("Hidden Artist", extractedMp4?.artist)
+        assertEquals("Hidden Album", extractedMp4?.album)
+        assertArrayEquals(fakeJpeg, AudioMetadataTagger.extractArtwork(mp4File))
     }
 
     private fun box(type: String, payload: ByteArray): ByteArray {
