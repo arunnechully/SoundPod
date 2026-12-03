@@ -74,7 +74,7 @@
     <string name="service_lifetime_description">Lorsque la désactivation des optimisations de la batterie ne suffit pas</string>
     <string name="service_lifetime_information">Si des optimisations de batterie sont appliquées, la notification de lecture peut soudainement disparaître lors de la mise en pause.</string>
     <string name="service_lifetime_information_plus">Depuis Android 12, la désactivation des optimisations de la batterie est nécessaire pour que l\'option \"Service invincible\" prenne effet.</string>
-    <string name="about">À propos</string>
+    <string name="about">À propos de SoundPod</string>
     <string name="search">Recherche…</string>
     <string name="featured">En vedette</string>
     <string name="confirm">Confirmer</string>
