@@ -429,7 +429,7 @@
     <string name="brightness">Luminosité</string>
     <string name="sound_quality_and_effects">Qualité sonore et effets</string>
     <string name="close_playlist">Fermer la playlist</string>
-    <string name="delete">Delete</string>
-    <string name="clear_search">Clear Search</string>
-    <string name="voice_search">Voice Search</string>
+    <string name="delete">Supprimer</string>
+    <string name="clear_search">Effacer la recherche</string>
+    <string name="voice_search">Recherche vocale</string>
 </resources>
