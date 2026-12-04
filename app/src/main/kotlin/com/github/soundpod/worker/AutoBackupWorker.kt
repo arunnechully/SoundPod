@@ -6,9 +6,10 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.github.soundpod.db
-import com.github.soundpod.query
 import com.github.soundpod.utils.autoBackupUriPrefKey
 import com.github.soundpod.utils.preferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.FileInputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -35,11 +36,13 @@ class AutoBackupWorker(
                 ?: return Result.failure()
 
             val dbFile = context.getDatabasePath("data.db")
-            query { db.checkpoint() }
+            withContext(Dispatchers.IO) {
+                db.checkpoint()
 
-            context.contentResolver.openOutputStream(newFile.uri)?.use { outputStream ->
-                FileInputStream(dbFile).use { inputStream ->
-                    inputStream.copyTo(outputStream)
+                context.contentResolver.openOutputStream(newFile.uri)?.use { outputStream ->
+                    FileInputStream(dbFile).use { inputStream ->
+                        inputStream.copyTo(outputStream)
+                    }
                 }
             }
 

@@ -2,10 +2,18 @@ package com.github.soundpod.models
 
 import androidx.compose.runtime.Immutable
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Immutable
-@Entity
+@Entity(
+    indices = [
+        Index(value = ["likedAt"]),
+        Index(value = ["blacklistedAt"]),
+        Index(value = ["totalPlayTimeMs"]),
+        Index(value = ["thumbnailUrl"])
+    ]
+)
 data class Song(
     @PrimaryKey val id: String,
     val title: String,

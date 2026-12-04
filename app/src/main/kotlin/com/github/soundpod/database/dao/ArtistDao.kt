@@ -4,7 +4,6 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RewriteQueriesToDropUnusedColumns
-import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import com.github.soundpod.enums.ArtistSortBy
@@ -73,12 +72,10 @@ interface ArtistDao {
         }
     }
 
-    @Transaction
     @Query("SELECT * FROM Song JOIN SongArtistMap ON Song.id = SongArtistMap.songId WHERE SongArtistMap.artistId = :artistId AND Song.blacklistedAt IS NULL ORDER BY Song.ROWID DESC")
     @RewriteQueriesToDropUnusedColumns
     fun artistSongs(artistId: String): Flow<List<Song>>
 
-    @Transaction
     @Query("SELECT Album.* FROM Album JOIN SongAlbumMap ON Album.id = SongAlbumMap.albumId JOIN SongArtistMap ON SongAlbumMap.songId = SongArtistMap.songId JOIN Song ON Song.id = SongArtistMap.songId WHERE SongArtistMap.artistId = :artistId AND Song.blacklistedAt IS NULL GROUP BY Album.id")
     fun artistAlbums(artistId: String): Flow<List<Album>>
 

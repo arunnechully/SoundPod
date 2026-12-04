@@ -33,8 +33,7 @@ class QueuePersistenceManager(
         }
 
         query {
-            db.clearQueue()
-            db.insert(queuedMediaItems)
+            db.replaceQueue(queuedMediaItems)
         }
     }
 
@@ -49,8 +48,7 @@ class QueuePersistenceManager(
         if (!isEnabled) return
 
         query {
-            val queuedSong = db.queue()
-            db.clearQueue()
+            val queuedSong = db.consumeQueue()
 
             if (queuedSong.isEmpty()) return@query
 

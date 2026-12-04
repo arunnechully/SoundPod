@@ -15,7 +15,6 @@ interface OfflineDao {
     @Query("SELECT * FROM Format WHERE songId = :songId")
     fun format(songId: String): Flow<Format?>
 
-    @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     @Query("SELECT Song.*, contentLength FROM Song LEFT JOIN Format ON id = songId WHERE Song.blacklistedAt IS NULL ORDER BY Song.ROWID DESC")
     fun songsWithContentLength(): Flow<List<SongWithContentLength>>
@@ -50,7 +49,6 @@ interface OfflineDao {
     @Query("SELECT id FROM DownloadedSong")
     fun downloadedSongIds(): Flow<List<String>>
 
-    @Transaction
     @Query("SELECT Song.*, contentLength, downloadedAt FROM Song JOIN DownloadedSong ON Song.id = DownloadedSong.id LEFT JOIN Format ON Song.id = Format.songId WHERE Song.blacklistedAt IS NULL ORDER BY downloadedAt DESC")
     fun downloadedSongs(): Flow<List<SongWithContentLength>>
 

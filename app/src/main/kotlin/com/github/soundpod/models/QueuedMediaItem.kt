@@ -8,8 +8,8 @@ import androidx.room.PrimaryKey
 
 @Immutable
 @Entity
-class QueuedMediaItem(
+data class QueuedMediaItem(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val mediaItem: MediaItem,
-    var position: Long?
+    val position: Long?
 )

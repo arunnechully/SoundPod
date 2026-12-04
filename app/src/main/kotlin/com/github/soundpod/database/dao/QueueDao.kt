@@ -3,6 +3,7 @@ package com.github.soundpod.database.dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.github.soundpod.models.QueuedMediaItem
 
 interface QueueDao {
@@ -14,4 +15,17 @@ interface QueueDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     fun insert(queuedMediaItems: List<QueuedMediaItem>)
+
+    @Transaction
+    fun replaceQueue(queuedMediaItems: List<QueuedMediaItem>) {
+        clearQueue()
+        if (queuedMediaItems.isNotEmpty()) {
+            insert(queuedMediaItems)
+        }
+    }
+
+    @Transaction
+    fun consumeQueue(): List<QueuedMediaItem> {
+        return queue().also { clearQueue() }
+    }
 }

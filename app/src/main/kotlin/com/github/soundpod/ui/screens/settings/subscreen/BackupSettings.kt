@@ -43,6 +43,7 @@ import com.github.soundpod.utils.intent
 import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.toast
 import com.github.soundpod.worker.scheduleAutoBackup
+import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.time.LocalDateTime
@@ -101,9 +102,13 @@ fun BackupSettingsContent() {
                 db.checkpoint()
                 internal.close()
 
+                val dbPath = internal.path
+                File("$dbPath-wal").delete()
+                File("$dbPath-shm").delete()
+
                 context.applicationContext.contentResolver.openInputStream(uri)
                     ?.use { inputStream ->
-                        FileOutputStream(internal.path).use { outputStream ->
+                        FileOutputStream(dbPath).use { outputStream ->
                             inputStream.copyTo(outputStream)
                         }
                     }

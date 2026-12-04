@@ -46,6 +46,10 @@ object Converters {
                     when (val extraVal = extrasJson.get(key)) {
                         is String -> bundle.putString(key, extraVal)
                         is Boolean -> bundle.putBoolean(key, extraVal)
+                        is Int -> bundle.putInt(key, extraVal)
+                        is Long -> bundle.putLong(key, extraVal)
+                        is Double -> bundle.putDouble(key, extraVal)
+                        is Float -> bundle.putFloat(key, extraVal)
                         is JSONArray -> {
                             val list = ArrayList<String>()
                             for (i in 0 until extraVal.length()) {
@@ -83,7 +87,8 @@ object Converters {
                     extras.keySet().forEach { key ->
                         @Suppress("DEPRECATION")
                         when (val extraVal = extras.get(key)) {
-                            is String, is Boolean -> extrasJson.put(key, extraVal)
+                            is String, is Boolean, is Int, is Long, is Double, is Float ->
+                                extrasJson.put(key, extraVal)
                             is ArrayList<*> -> extrasJson.put(key, JSONArray(extraVal))
                         }
                     }

@@ -22,7 +22,6 @@ interface PlaylistDao {
     @Query("SELECT * FROM Playlist WHERE id = :id")
     fun playlist(id: Long): Flow<Playlist?>
 
-    @Transaction
     @Query("SELECT Song.* FROM SongPlaylistMap JOIN Song on Song.id = SongPlaylistMap.songId WHERE playlistId = :id AND Song.blacklistedAt IS NULL ORDER BY position")
     fun playlistSongs(id: Long): Flow<List<Song>>
 
@@ -30,32 +29,25 @@ interface PlaylistDao {
     @Query("SELECT * FROM Playlist WHERE id = :id")
     fun playlistWithSongs(id: Long): Flow<PlaylistWithSongs?>
 
-    @Transaction
-    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist WHERE id = :id")
+    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id AND Song.blacklistedAt IS NULL ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist WHERE id = :id")
     fun playlistPreview(id: Long): Flow<PlaylistPreview?>
 
-    @Transaction
-    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist ORDER BY name ASC")
+    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id AND Song.blacklistedAt IS NULL ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist ORDER BY name ASC")
     fun playlistPreviewsByNameAsc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
-    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist ORDER BY ROWID ASC")
+    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id AND Song.blacklistedAt IS NULL ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist ORDER BY ROWID ASC")
     fun playlistPreviewsByDateAddedAsc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
-    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist ORDER BY songCount ASC")
+    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id AND Song.blacklistedAt IS NULL ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist ORDER BY songCount ASC")
     fun playlistPreviewsByDateSongCountAsc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
-    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist ORDER BY name DESC")
+    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id AND Song.blacklistedAt IS NULL ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist ORDER BY name DESC")
     fun playlistPreviewsByNameDesc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
-    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist ORDER BY ROWID DESC")
+    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id AND Song.blacklistedAt IS NULL ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist ORDER BY ROWID DESC")
     fun playlistPreviewsByDateAddedDesc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
-    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist ORDER BY songCount DESC")
+    @Query("SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, IFNULL((SELECT GROUP_CONCAT(thumbnailUrl) FROM (SELECT thumbnailUrl FROM Song JOIN SongPlaylistMap ON Song.id = SongPlaylistMap.songId WHERE playlistId = Playlist.id AND Song.blacklistedAt IS NULL ORDER BY position LIMIT 4)), '') as thumbnails FROM Playlist ORDER BY songCount DESC")
     fun playlistPreviewsByDateSongCountDesc(): Flow<List<PlaylistPreview>>
 
     fun playlistPreviews(
