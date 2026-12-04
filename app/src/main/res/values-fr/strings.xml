@@ -54,7 +54,7 @@
     <string name="lockscreen">Écran de verrouillage</string>
     <string name="advanced">Avancé</string>
     <string name="settings">Paramètres</string>
-    <string name="image">Cache d\'images</string>
+    <string name="image">Image</string>
     <string name="audio_cache">Cache des titres</string>
     <string name="max_size">Taille maximale</string>
     <string name="cache_information">Lorsque le cache manque d\'espace, les ressources qui n\'ont pas été utilisées depuis longtemps sont effacées.</string>
@@ -429,4 +429,7 @@
     <string name="brightness">Luminosité</string>
     <string name="sound_quality_and_effects">Qualité sonore et effets</string>
     <string name="close_playlist">Fermer la playlist</string>
+    <string name="delete">Delete</string>
+    <string name="clear_search">Clear Search</string>
+    <string name="voice_search">Voice Search</string>
 </resources>
