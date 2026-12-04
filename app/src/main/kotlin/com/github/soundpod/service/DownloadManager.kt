@@ -203,7 +203,7 @@ class DownloadManager private constructor(context: Context) {
             appContext.getString(R.string.download_failed, title, error)
         }
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
-            .setSmallIcon(if (error == null) R.drawable.offline_music else R.drawable.download)
+            .setSmallIcon(if (error == null) R.drawable.music_icon else R.drawable.download)
             .setContentTitle(title)
             .setContentText(contentText)
             .setProgress(0, 0, false)

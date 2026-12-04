@@ -16,7 +16,6 @@ import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,7 +54,6 @@ import com.github.soundpod.utils.exoPlayerDiskCacheMaxSizeKey
 import com.github.soundpod.utils.pauseImageCacheKey
 import com.github.soundpod.utils.pauseSongCacheKey
 import com.github.soundpod.utils.rememberPreference
-import com.github.soundpod.utils.showCachedSongsInOfflineKey
 
 @SuppressLint("LocalContextGetResourceValueCall")
 @OptIn(UnstableApi::class)
@@ -77,7 +75,6 @@ fun CacheSettingsContent() {
 
     var pauseSongCache by rememberPreference(pauseSongCacheKey, false)
     var pauseImageCache by rememberPreference(pauseImageCacheKey, false)
-    var showCachedSongsInOffline by rememberPreference(showCachedSongsInOfflineKey, true)
     var downloadQuality by rememberPreference(downloadQualityKey, DownloadQuality.High)
     var downloadToLocalFolder by rememberPreference(downloadToLocalFolderKey, false)
     var showClearImageCacheDialog by remember { mutableStateOf(false) }
@@ -87,8 +84,24 @@ fun CacheSettingsContent() {
 
     Column {
         SettingsGroup(
-            title = stringResource(id = R.string.audio_cache)
+            title = stringResource(id = R.string.audio)
         ) {
+            EnumValueSelectorSettingsEntry(
+                title = stringResource(id = R.string.download_quality),
+                selectedValue = downloadQuality,
+                onValueSelected = { downloadQuality = it },
+                icon = IconSource.Vector(Icons.Outlined.DownloadForOffline),
+                valueText = { stringResource(it.resourceId) }
+            )
+            SwitchSetting(
+                icon = IconSource.Vector(Icons.Outlined.Folder),
+                title = stringResource(id = R.string.download_to_local_folder),
+                description = stringResource(id = R.string.download_to_local_folder_description),
+                switchState = downloadToLocalFolder,
+                onSwitchChange = { downloadToLocalFolder = it }
+            )
+        }
+        SettingsGroup {
             SwitchSetting(
                 icon = IconSource.Icon(painterResource(id = R.drawable.music_file)),
                 title = stringResource(id = R.string.pause_song_cache),
@@ -143,14 +156,6 @@ fun CacheSettingsContent() {
                 onValueSelected = { exoPlayerDiskCacheMaxSize = it },
                 icon = IconSource.Vector(Icons.Outlined.MusicNote)
             )
-            SwitchSetting(
-                icon = IconSource.Vector(Icons.Outlined.RemoveRedEye),
-                title = stringResource(id = R.string.show_cached_songs),
-                description = stringResource(id = R.string.show_cached_songs_description),
-                switchState = showCachedSongsInOffline,
-                onSwitchChange = { showCachedSongsInOffline = it }
-            )
-
         }
 
         if (showClearSongCacheDialog) {
@@ -170,26 +175,7 @@ fun CacheSettingsContent() {
         }
 
         SettingsGroup(
-            title = stringResource(id = R.string.download_channel_name)
-        ) {
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(id = R.string.download_quality),
-                selectedValue = downloadQuality,
-                onValueSelected = { downloadQuality = it },
-                icon = IconSource.Vector(Icons.Outlined.DownloadForOffline),
-                valueText = { stringResource(it.resourceId) }
-            )
-            SwitchSetting(
-                icon = IconSource.Vector(Icons.Outlined.Folder),
-                title = stringResource(id = R.string.download_to_local_folder),
-                description = stringResource(id = R.string.download_to_local_folder_description),
-                switchState = downloadToLocalFolder,
-                onSwitchChange = { downloadToLocalFolder = it }
-            )
-        }
-
-        SettingsGroup(
-            title = stringResource(id = R.string.image_cache)
+            title = stringResource(id = R.string.image)
         ) {
             SwitchSetting(
                 icon = IconSource.Icon(painterResource(id = R.drawable.image_file)),

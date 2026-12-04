@@ -54,7 +54,7 @@
     <string name="lockscreen">Écran de verrouillage</string>
     <string name="advanced">Avancé</string>
     <string name="settings">Paramètres</string>
-    <string name="image">Image</string>
+    <string name="image">Cache d\'images</string>
     <string name="audio_cache">Cache des titres</string>
     <string name="max_size">Taille maximale</string>
     <string name="cache_information">Lorsque le cache manque d\'espace, les ressources qui n\'ont pas été utilisées depuis longtemps sont effacées.</string>

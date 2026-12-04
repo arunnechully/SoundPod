@@ -2,9 +2,9 @@ package com.github.soundpod.ui.screens.player.layout
 
 import androidx.compose.runtime.Composable
 import com.github.soundpod.utils.PlayerLayout
-import com.github.soundpod.ui.screens.player.layout.main.MainPlayerContent
-import com.github.soundpod.ui.screens.player.layout.main.SamsungPlayer
-import com.github.soundpod.ui.screens.player.layout.main.YoutubePlayer
+import com.github.soundpod.ui.screens.player.layout.main.SoundPodPlayer
+import com.github.soundpod.ui.screens.player.layout.main.SamsungMusicPlayer
+import com.github.soundpod.ui.screens.player.layout.main.YoutubeMusicPlayer
 import com.github.soundpod.utils.playerlayout
 import com.github.soundpod.utils.rememberPreference
 
@@ -24,11 +24,10 @@ fun PlayerLayout(
     onTogglePlaylist: (Boolean) -> Unit
 ) {
     val playerLayoutState = rememberPreference(playerlayout, PlayerLayout.SamsungMusic)
-    val currentLayout = playerLayoutState.value
 
     when (playerLayoutState.value) {
         PlayerLayout.SamsungMusic -> {
-            SamsungPlayer(
+            SamsungMusicPlayer(
                 expandProgress = expandProgress,
                 onGoToAlbum = onGoToAlbum,
                 onGoToArtist = onGoToArtist,
@@ -36,7 +35,6 @@ fun PlayerLayout(
                 onAddToPlaylist = onAddToPlaylist,
                 onBack = onBack,
                 showPlaylist = showPlaylist,
-                onLyricsClick = onLyricsClick,
                 onSettingsClick = onSettingsClick,
                 onSleepTimerClick = onSleepTimerClick,
                 showLyrics = showLyrics,
@@ -45,38 +43,20 @@ fun PlayerLayout(
             )
         }
 
-        //For future update
-//        PlayerLayout.AppleMusic -> {
-//            ApplePlayer(
-//                expandProgress = expandProgress,
-//                onGoToAlbum = onGoToAlbum,
-//                onGoToArtist = onGoToArtist,
-//                onTrackDetailsClick = onGoToTrackDetails,
-//                onAddToPlaylist = onAddToPlaylist,
-//                onBack = onBack,
-//                showPlaylist = showPlaylist,
-//                onLyricsClick = onLyricsClick,
-//                onSettingsClick = onSettingsClick,
-//                onSleepTimerClick = onSleepTimerClick,
-//                showLyrics = showLyrics,
-//                onTogglePlaylist = onTogglePlaylist,
-//                layoutMode = currentLayout
-//            )
-//        }
-
         PlayerLayout.YoutubeMusic -> {
-            YoutubePlayer(
+            YoutubeMusicPlayer(
                 onGoToAlbum = onGoToAlbum,
                 onGoToArtist = onGoToArtist,
                 onAddToPlaylist = onAddToPlaylist,
                 onBack = onBack,
                 showPlaylist = showPlaylist,
-                onTogglePlaylist = onTogglePlaylist
+                onTogglePlaylist = onTogglePlaylist,
+                onLyricsClick = onLyricsClick
             )
         }
 
         PlayerLayout.SoundPod -> {
-            MainPlayerContent(
+            SoundPodPlayer(
                 expandProgress = expandProgress,
                 onGoToAlbum = onGoToAlbum,
                 onGoToArtist = onGoToArtist,
@@ -84,7 +64,6 @@ fun PlayerLayout(
                 onAddToPlaylist = onAddToPlaylist,
                 onBack = onBack,
                 showPlaylist = showPlaylist,
-                onLyricsClick = onLyricsClick,
                 onSettingsClick = onSettingsClick,
                 onSleepTimerClick = onSleepTimerClick,
                 showLyrics = showLyrics,

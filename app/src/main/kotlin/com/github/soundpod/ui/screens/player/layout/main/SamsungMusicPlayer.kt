@@ -56,7 +56,7 @@ import kotlinx.coroutines.flow.onStart
 
 @OptIn(UnstableApi::class)
 @Composable
-fun SamsungPlayer(
+fun SamsungMusicPlayer(
     expandProgress: Float,
     onGoToAlbum: (String) -> Unit,
     onGoToArtist: (String) -> Unit,
@@ -65,7 +65,6 @@ fun SamsungPlayer(
     showPlaylist: Boolean,
     onSettingsClick: () -> Unit = {},
     onSleepTimerClick: () -> Unit = {},
-    onLyricsClick: () -> Unit = {},
     onAddToPlaylist: () -> Unit = {},
     onTogglePlaylist: (Boolean) -> Unit,
     showLyrics: Boolean
@@ -181,7 +180,6 @@ fun SamsungPlayer(
                             { handleGoToArtist(artistId) }
                         } else null,
                         onTrackDetailsClick = onTrackDetailsClick,
-                        onLyricsClick = onLyricsClick,
                         onSettingsClick = onSettingsClick,
                         onSleepTimerClick = onSleepTimerClick,
                         onBack = {
@@ -255,7 +253,6 @@ fun SamsungPlayer(
                         { handleGoToArtist(artistId) }
                     } else null,
                     onTrackDetailsClick = onTrackDetailsClick,
-                    onLyricsClick = onLyricsClick,
                     onSettingsClick = onSettingsClick,
                     onSleepTimerClick = onSleepTimerClick,
                     onBack = {

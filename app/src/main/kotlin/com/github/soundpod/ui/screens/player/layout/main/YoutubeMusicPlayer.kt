@@ -78,13 +78,14 @@ import java.util.concurrent.TimeUnit
 private val LIKE_DATA_CACHE_TTL_MS = TimeUnit.DAYS.toMillis(3)
 @OptIn(UnstableApi::class)
 @Composable
-fun YoutubePlayer(
+fun YoutubeMusicPlayer(
     onGoToAlbum: (String) -> Unit,
     onGoToArtist: (String) -> Unit,
     onBack: () -> Unit,
     showPlaylist: Boolean,
     onAddToPlaylist: () -> Unit = {},
-    onTogglePlaylist: (Boolean) -> Unit
+    onTogglePlaylist: (Boolean) -> Unit,
+    onLyricsClick: () -> Unit = {}
 ) {
     val binder = LocalPlayerServiceBinder.current
     val player = binder?.player ?: return
@@ -368,7 +369,7 @@ fun YoutubePlayer(
                         ),
                         ActionChipItem(
                             id = "download",
-                            icon = if (isFullyCached) R.drawable.offline_music else R.drawable.download,
+                            icon = if (isFullyCached) R.drawable.circle_check_filled else R.drawable.download,
                             label = downloadLabel,
                             isSelected = isFullyCached,
                             onClick = {
@@ -388,12 +389,12 @@ fun YoutubePlayer(
                             }
                         ),
 
-//                        ActionChipItem(
-//                            id = stringResource(id = R.string.lyrics),
-//                            icon = R.drawable.quote,
-//                            label = stringResource(id = R.string.lyrics),
-//                            onClick = { onLyricsClick() }
-//                        )
+                        ActionChipItem(
+                            id = stringResource(id = R.string.lyrics),
+                            icon = R.drawable.quote,
+                            label = stringResource(id = R.string.lyrics),
+                            onClick = { onLyricsClick() }
+                        )
                     )
                 )
             }
