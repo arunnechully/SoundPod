@@ -144,6 +144,13 @@
             android:label="@string/settings"
             android:theme="@style/Theme.SoundPod.Settings" />
 
+        <activity
+            android:name=".SearchActivity"
+            android:exported="false"
+            android:label="@string/search"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.SoundPod" />
+
         <service
             android:name=".service.PlayerService"
             android:exported="false"

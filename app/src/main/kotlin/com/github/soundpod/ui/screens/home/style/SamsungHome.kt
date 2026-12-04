@@ -57,6 +57,7 @@ import com.github.soundpod.utils.toast
 fun SamsungHome(
     navController: NavController,
     onSettingsClick: () -> Unit,
+    onSearchClick: () -> Unit,
 ) {
     val binder = LocalPlayerServiceBinder.current
     val activityResultLauncher =
@@ -93,7 +94,7 @@ fun SamsungHome(
         horizontalPadding = 0.dp,
         actions = {
             IconButton(
-                onClick = { navController.navigate(route = Routes.Search) },
+                onClick = onSearchClick,
             ) {
                 Icon(
                     imageVector = Icons.Default.Search,

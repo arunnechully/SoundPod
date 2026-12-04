@@ -2,10 +2,9 @@ package com.github.soundpod.ui.screens.search
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -23,16 +21,13 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,23 +46,22 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavController
-import com.github.core.ui.ColorPalette
 import com.github.core.ui.LocalAppearance
 import com.github.innertube.Innertube
 import com.github.innertube.requests.searchSuggestions
+import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.models.SearchQuery
 import com.github.soundpod.query
 import com.github.soundpod.ui.animations.LoadingAnimation
-import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.StaticScreenLayout
+import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.navigation.Routes
 import com.github.soundpod.utils.pauseSearchHistoryKey
 import com.github.soundpod.utils.preferences
@@ -84,6 +78,7 @@ import kotlin.time.Duration.Companion.milliseconds
 fun NewSearchLayout(
     initialTextInput: String = "",
     navController: NavController,
+    onBack: () -> Unit = { navController.popBackStack() },
     onAlbumClick: (String) -> Unit,
     onArtistClick: (String) -> Unit,
     onPlaylistClick: (String) -> Unit
@@ -92,6 +87,7 @@ fun NewSearchLayout(
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val (colorPalette) = LocalAppearance.current
+    val playerPadding = LocalPlayerPadding.current
 
     val searchViewModel: SearchViewModel = viewModel()
 
@@ -132,7 +128,7 @@ fun NewSearchLayout(
         if (confirmedSearchQuery != null) {
             confirmedSearchQuery = null
         } else {
-            navController.popBackStack()
+            onBack()
         }
     }
 
@@ -201,15 +197,15 @@ fun NewSearchLayout(
             )
         },
         scrollable = false,
-        horizontalPadding = 0.dp,
-        onBackClick = { navController.popBackStack() },
+        horizontalPadding = 14.dp,
+        onBackClick = onBack,
         actions = {
-            Crossfade(targetState = textFieldState.text.isEmpty(), label = "SearchActions") { isEmpty ->
+            Crossfade(targetState = textFieldState.text.isEmpty()) { isEmpty ->
                 if (isEmpty) {
                     IconButton(onClick = { launchVoiceSearch() }) {
                         Icon(
                             imageVector = Icons.Outlined.Mic,
-                            contentDescription = "Voice Search",
+                            contentDescription = stringResource(id = R.string.voice_search),
                             tint = colorPalette.text
                         )
                     }
@@ -224,7 +220,7 @@ fun NewSearchLayout(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Clear,
-                            contentDescription = "Clear Search",
+                            contentDescription = stringResource(id = R.string.clear_search),
                             tint = colorPalette.text
                         )
                     }
@@ -232,13 +228,13 @@ fun NewSearchLayout(
             }
         }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(modifier = Modifier.height(6.dp))
+//        Column(
+//            modifier = Modifier
+//                .fillMaxSize(),
+//                .weight(1f),
+//            horizontalAlignment = Alignment.CenterHorizontally
+//        ) {
+//            Spacer(modifier = Modifier.height(6.dp))
 
             when {
                 confirmedSearchQuery != null -> {
@@ -259,9 +255,7 @@ fun NewSearchLayout(
                 }
 
                 currentQueryText.isNotEmpty() -> {
-                    SettingsCard(
-                        shape = RoundedCornerShape(topStart = 25.dp, topEnd = 25.dp)
-                    ) {
+                    SettingsCard {
                         if (isLoadingSuggestions) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
@@ -278,7 +272,9 @@ fun NewSearchLayout(
                                 }
                             }
                         } else {
-                            LazyColumn {
+                            LazyColumn(
+                                contentPadding = PaddingValues(bottom = playerPadding + 16.dp)
+                            ) {
                                 suggestionsResult?.getOrNull()?.let { suggestions ->
                                     items(items = suggestions) { suggestion ->
                                         SuggestionItem(
@@ -303,7 +299,8 @@ fun NewSearchLayout(
                         onHistoryClick = { performSearch(it) },
                         onDeleteClick = { query { db.delete(it) } },
                         onClearAllClick = { query { db.clearQueries() } },
-                        colorPalette = colorPalette
+                        colorPalette = colorPalette,
+                        playerPadding = playerPadding
                     )
                 }
 
@@ -311,95 +308,9 @@ fun NewSearchLayout(
                     EmptySearchPlaceholder(color = colorPalette.text)
                 }
             }
-        }
+//        }
     }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
-    }
-}
-
-@Composable
-private fun SuggestionItem(
-    text: String,
-    onClick: () -> Unit,
-    color: androidx.compose.ui.graphics.Color
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = text,
-            style = typography.titleMedium.copy(fontWeight = FontWeight.Medium, color = color),
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun HistorySection(
-    history: List<SearchQuery>,
-    onHistoryClick: (String) -> Unit,
-    onDeleteClick: (SearchQuery) -> Unit,
-    onClearAllClick: () -> Unit,
-    colorPalette: ColorPalette
-) {
-    Column {
-        Text(
-            text = stringResource(R.string.search_history),
-            style = typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-            color = colorPalette.text.copy(alpha = 0.5f),
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 22.dp)
-        )
-
-        SettingsCard {
-            LazyColumn {
-                items(history) { item ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onHistoryClick(item.query) }
-                            .padding(horizontal = 22.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = item.query,
-                            style = typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                            color = colorPalette.text
-                        )
-                        IconButton(
-                            onClick = { onDeleteClick(item) },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(Icons.Outlined.Clear, "Delete", tint = colorPalette.text)
-                        }
-                    }
-                }
-                item {
-                    TextButton(
-                        onClick = onClearAllClick,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColors(contentColor = colorPalette.text)
-                    ) {
-                        Text(stringResource(R.string.clear))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptySearchPlaceholder(color: androidx.compose.ui.graphics.Color) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(
-            text = stringResource(R.string.no_search_history),
-            style = typography.titleMedium.copy(color = color, fontSize = 20.sp),
-            textAlign = TextAlign.Center
-        )
     }
 }

@@ -55,6 +55,7 @@ import com.github.soundpod.utils.updateAvailableKey
 fun SoundPodHome(
     navController: NavController,
     onSettingsClick: () -> Unit,
+    onSearchClick: () -> Unit,
 ) {
     val updateAvailable by rememberPreference(updateAvailableKey, false)
     val appearanceUpdated by rememberPreference(appearanceUpdatedKey, false)
@@ -88,7 +89,7 @@ fun SoundPodHome(
         horizontalPadding = 0.dp,
         actions = {
             OutlinedButton(
-                onClick = { navController.navigate(route = Routes.Search) },
+                onClick = onSearchClick,
                 shape = RoundedCornerShape(60),
                 border = BorderStroke(1.dp, Color.Gray),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),

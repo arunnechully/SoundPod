@@ -2,45 +2,42 @@ package com.github.soundpod.ui.screens.search
 
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
-import com.github.core.ui.LocalAppearance
 import com.github.innertube.Innertube
+import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.ui.animations.LoadingAnimation
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
-import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.items.AlbumItem
 import com.github.soundpod.ui.items.ArtistItem
 import com.github.soundpod.ui.items.PlaylistItem
 import com.github.soundpod.ui.items.SongItem
 import com.github.soundpod.ui.items.VideoItem
+import com.github.soundpod.ui.screens.settings.SettingsColumn
+import com.github.soundpod.ui.screens.settings.SettingsGroup
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.forcePlay
 
@@ -59,9 +56,9 @@ fun OnlineSearch(
     onPlaylistClick: (String) -> Unit,
     onViewAllClick: (String) -> Unit
 ) {
-    val (colorPalette) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
+    val playerPadding = LocalPlayerPadding.current
 
     androidx.compose.runtime.LaunchedEffect(songResults) {
         songResults?.take(5)?.map(Innertube.SongItem::asMediaItem)?.let { mediaItems ->
@@ -86,23 +83,17 @@ fun OnlineSearch(
             )
         }
     } else {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 110.dp),
-            contentPadding = PaddingValues(bottom = 16.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
 
+        LazyColumn {
             // Songs Section
+
             if (songResults?.isNotEmpty() == true) {
-                item(span = { GridItemSpan(maxCurrentLineSpan) }) {
-                    SearchSectionHeader(
+                item {
+
+
+                    SettingsGroup(
                         title = stringResource(R.string.songs),
-                        onViewAllClick = onViewAllClick,
-                        colorPalette = colorPalette
-                    )
-                }
-                item(span = { GridItemSpan(maxCurrentLineSpan) }) {
-                    SettingsCard {
+                    ) {
                         Column {
                             songResults.take(4).forEach { song ->
                                 SongItem(
@@ -110,7 +101,11 @@ fun OnlineSearch(
                                     onClick = {
                                         binder?.stopRadio()
                                         binder?.player?.forcePlay(song.asMediaItem)
-                                        binder?.setupRadio(song.info?.endpoint, song.info?.name, song.authors?.firstOrNull()?.name)
+                                        binder?.setupRadio(
+                                            song.info?.endpoint,
+                                            song.info?.name,
+                                            song.authors?.firstOrNull()?.name
+                                        )
                                     },
                                     onLongClick = {
                                         menuState.display {
@@ -125,152 +120,186 @@ fun OnlineSearch(
                                 )
                             }
                         }
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            HorizontalDivider(
+                                modifier = Modifier.fillMaxWidth(0.88f),
+                            )
+                        }
+
+                        val songsLabel = stringResource(id = R.string.songs)
+
+                        SettingsColumn(
+                            title = stringResource(id = R.string.view_all),
+                            titleAlignment = TextAlign.Center,
+                            onClick = { onViewAllClick(songsLabel) },
+                        )
                     }
                 }
             }
 
             // Videos Section
             if (videoResults?.isNotEmpty() == true) {
-                item(span = { GridItemSpan(maxCurrentLineSpan) }) {
-                    SearchSectionHeader(
+                item {
+                    SettingsGroup(
                         title = stringResource(R.string.videos),
-                        onViewAllClick = onViewAllClick,
-                        colorPalette = colorPalette
-                    )
-                }
-                item(span = { GridItemSpan(maxCurrentLineSpan) }) {
-                    SettingsCard {
-                        Column {
-                            videoResults.forEach { video ->
-                                VideoItem(
-                                    video = video,
-                                    onClick = {
-                                        binder?.stopRadio()
-                                        binder?.player?.forcePlay(video.asMediaItem)
-                                        binder?.setupRadio(video.info?.endpoint)
-                                    },
-                                    onLongClick = {
-                                        menuState.display {
-                                            NonQueuedMediaItemMenu(
-                                                onDismiss = menuState::hide,
-                                                mediaItem = video.asMediaItem,
-                                                onGoToAlbum = onAlbumClick,
-                                                onGoToArtist = onArtistClick
-                                            )
-                                        }
+                    ) {
+                        videoResults.take(4).forEach { video ->
+                            VideoItem(
+                                video = video,
+                                onClick = {
+                                    binder?.stopRadio()
+                                    binder?.player?.forcePlay(video.asMediaItem)
+                                    binder?.setupRadio(video.info?.endpoint)
+                                },
+                                onLongClick = {
+                                    menuState.display {
+                                        NonQueuedMediaItemMenu(
+                                            onDismiss = menuState::hide,
+                                            mediaItem = video.asMediaItem,
+                                            onGoToAlbum = onAlbumClick,
+                                            onGoToArtist = onArtistClick
+                                        )
                                     }
-                                )
-                            }
+                                }
+                            )
                         }
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            HorizontalDivider(
+                                modifier = Modifier.fillMaxWidth(0.88f),
+                            )
+                        }
+
+                        val videoLabel = stringResource(id = R.string.videos)
+
+                        SettingsColumn(
+                            title = stringResource(id = R.string.view_all),
+                            titleAlignment = TextAlign.Center,
+                            onClick = { onViewAllClick(videoLabel) },
+                        )
                     }
                 }
             }
 
             // Albums Section
             if (albumResults?.isNotEmpty() == true) {
-                item(span = { GridItemSpan(maxCurrentLineSpan) }) {
-                    SearchSectionHeader(
+                item {
+                    SettingsGroup(
                         title = stringResource(R.string.albums),
-                        onViewAllClick = onViewAllClick,
-                        colorPalette = colorPalette
-                    )
-                }
-                item(span = { GridItemSpan(maxCurrentLineSpan) }) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(albumResults.take(8)) { album ->
-                            AlbumItem(
-                                modifier = Modifier.width(120.dp),
-                                album = album,
-                                onClick = { onAlbumClick(album.key) }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(albumResults.take(8)) { album ->
+                                AlbumItem(
+                                    modifier = Modifier.width(120.dp),
+                                    album = album,
+                                    onClick = { onAlbumClick(album.key) }
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            HorizontalDivider(
+                                modifier = Modifier.fillMaxWidth(0.88f),
                             )
                         }
+
+                        val albumLabel = stringResource(id = R.string.albums)
+
+                        SettingsColumn(
+                            title = stringResource(id = R.string.view_all),
+                            titleAlignment = TextAlign.Center,
+                            onClick = { onViewAllClick(albumLabel) },
+                        )
                     }
                 }
             }
-
-            // Artists Section
             if (artistResults?.isNotEmpty() == true) {
-                item(span = { GridItemSpan(maxCurrentLineSpan) }) {
-                    SearchSectionHeader(
-                        title = stringResource(R.string.artists),
-                        onViewAllClick = onViewAllClick,
-                        colorPalette = colorPalette
-                    )
-                }
-                item(span = { GridItemSpan(maxCurrentLineSpan) }) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                item {
+                    SettingsGroup(
+                        title = stringResource(R.string.artist),
                     ) {
-                        items(artistResults.take(8)) { artist ->
-                            ArtistItem(
-                                modifier = Modifier.width(120.dp),
-                                artist = artist,
-                                onClick = { onArtistClick(artist.key) }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(artistResults.take(8)) { artist ->
+                                ArtistItem(
+                                    modifier = Modifier.width(120.dp),
+                                    artist = artist,
+                                    onClick = { onArtistClick(artist.key) }
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            HorizontalDivider(
+                                modifier = Modifier.fillMaxWidth(0.88f),
                             )
                         }
+
+                        val artistLabel = stringResource(id = R.string.artists)
+
+                        SettingsColumn(
+                            title = stringResource(id = R.string.view_all),
+                            titleAlignment = TextAlign.Center,
+                            onClick = { onViewAllClick(artistLabel) },
+                        )
                     }
                 }
             }
 
             // Playlists Section
             if (playlistResults?.isNotEmpty() == true) {
-                item(span = { GridItemSpan(maxCurrentLineSpan) }) {
-                    SearchSectionHeader(
+                item {
+                    SettingsGroup(
                         title = stringResource(R.string.playlists),
-                        onViewAllClick = onViewAllClick,
-                        colorPalette = colorPalette
-                    )
-                }
-                item(span = { GridItemSpan(maxCurrentLineSpan) }) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(playlistResults.take(8)) { playlist ->
-                            PlaylistItem(
-                                modifier = Modifier.width(120.dp),
-                                playlist = playlist,
-                                onClick = { onPlaylistClick(playlist.key) }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(playlistResults.take(8)) { playlist ->
+                                PlaylistItem(
+                                    modifier = Modifier.width(120.dp),
+                                    playlist = playlist,
+                                    onClick = { onPlaylistClick(playlist.key) }
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            HorizontalDivider(
+                                modifier = Modifier.fillMaxWidth(0.88f),
                             )
                         }
+
+                        val playlistLabel = stringResource(id = R.string.playlists)
+
+                        SettingsColumn(
+                            title = stringResource(id = R.string.view_all),
+                            titleAlignment = TextAlign.Center,
+                            onClick = { onViewAllClick(playlistLabel) },
+                        )
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SearchSectionHeader(
-    title: String,
-    onViewAllClick: (String) -> Unit,
-    colorPalette: com.github.core.ui.ColorPalette,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, start = 22.dp, end = 8.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = colorPalette.text.copy(alpha = 0.5f)
-        )
-
-        TextButton(
-            onClick = { onViewAllClick(title) },
-            colors = ButtonDefaults.textButtonColors(contentColor = colorPalette.text)
-        ) {
-            Text(
-                text = stringResource(R.string.view_all),
-                style = MaterialTheme.typography.labelLarge
-            )
+            item {
+                Spacer(modifier = Modifier.height(playerPadding))
+            }
         }
     }
 }

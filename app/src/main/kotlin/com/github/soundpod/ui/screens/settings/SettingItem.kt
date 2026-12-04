@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.ui.components.common.IconSource
@@ -274,8 +275,10 @@ fun SettingsColumn(
     icon: IconSource? = null,
     leadingContent: @Composable (() -> Unit)? = null,
     title: String,
+    titleAlignment: TextAlign = TextAlign.Start,
     description: String? = null,
     onClick: (() -> Unit)? = null,
+    onClickString: ((String) -> Unit)? = null,
     isEnabled: Boolean = true,
     trailingContent: @Composable (() -> Unit)? = null,
     showDivider: Boolean = false,
@@ -284,14 +287,18 @@ fun SettingsColumn(
 ) {
     val (colorPalette) = LocalAppearance.current
 
-    val clickModifier = if (onClick != null) {
-        Modifier.clickable(
+    val clickModifier = when {
+        onClickString != null -> Modifier.clickable(
+            enabled = isEnabled,
+            onClick = { onClickString(title) }
+        )
+        onClick != null -> Modifier.clickable(
             enabled = isEnabled,
             onClick = onClick
         )
-    } else {
-        Modifier
+        else -> Modifier
     }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -336,7 +343,9 @@ fun SettingsColumn(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = colorPalette.text
+                        color = colorPalette.text,
+                        textAlign = titleAlignment,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     if (description != null) {
                         Spacer(modifier = Modifier.height(4.dp))

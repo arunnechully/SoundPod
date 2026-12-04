@@ -212,6 +212,10 @@ class MainActivity : ComponentActivity() {
                                 onNavigateToSettings = {
                                     val intent = Intent(context, SettingsActivity::class.java)
                                     context.startActivity(intent)
+                                },
+                                onNavigateToSearch = {
+                                    val intent = Intent(context, SearchActivity::class.java)
+                                    context.startActivity(intent)
                                 }
                             )
                         }

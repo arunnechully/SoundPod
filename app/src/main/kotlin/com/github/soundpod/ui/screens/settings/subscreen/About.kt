@@ -63,9 +63,7 @@ fun AboutSettingsContent(
 
     val checkInstallPermission = {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.packageManager.canRequestPackageInstalls()
-            } else true
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
         } catch (_: SecurityException) {
             false
         }

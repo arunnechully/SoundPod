@@ -16,10 +16,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.navArgument
 import androidx.navigation.toRoute
 import com.github.soundpod.enums.BuiltInPlaylist
 import com.github.soundpod.ui.screens.album.AlbumScreen
@@ -32,8 +30,6 @@ import com.github.soundpod.ui.screens.home.style.SoundPodHome
 import com.github.soundpod.ui.screens.offline.OfflineScreen
 import com.github.soundpod.ui.screens.playlist.FavoritePlaylistScreen
 import com.github.soundpod.ui.screens.playlist.OnlinePlaylistScreen
-import com.github.soundpod.ui.screens.search.NewSearchLayout
-import com.github.soundpod.ui.screens.search.NewSearchResult
 import com.github.soundpod.utils.HomeStyle
 import com.github.soundpod.utils.homeStyleKey
 import com.github.soundpod.utils.rememberPreference
@@ -47,7 +43,8 @@ import kotlin.reflect.KClass
 fun MainNavigation(
     navController: NavHostController,
     sheetState: SheetState,
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit,
+    onNavigateToSearch: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
 
@@ -98,30 +95,15 @@ fun MainNavigation(
             when (homeStyle) {
                 HomeStyle.SamsungHome -> SamsungHome(
                     navController = navController,
-                    onSettingsClick = onNavigateToSettings
+                    onSettingsClick = onNavigateToSettings,
+                    onSearchClick = onNavigateToSearch
                 )
                 HomeStyle.SoundPodHome -> SoundPodHome(
                     navController = navController,
-                    onSettingsClick = onNavigateToSettings
+                    onSettingsClick = onNavigateToSettings,
+                    onSearchClick = onNavigateToSearch
                 )
             }
-        }
-
-        composable(
-            route = "${Routes.SearchResult}/{query}/{type}",
-            arguments = listOf(
-                navArgument("query") { type = NavType.StringType },
-                navArgument("type") { type = NavType.StringType }
-            )
-        ) { backStackEntry ->
-            val query = backStackEntry.arguments?.getString("query") ?: ""
-            val type = backStackEntry.arguments?.getString("type")
-
-            NewSearchResult(
-                navController = navController,
-                query = query,
-                resultType = type
-            )
         }
 
         playerComposable(route = Routes.Artist::class) { navBackStackEntry ->
@@ -130,7 +112,7 @@ fun MainNavigation(
             ArtistScreen(
                 browseId = route.id,
                 onBack = { navController.popBackStack() },
-                onSearchClick = { navController.navigate(route = Routes.Search) },
+                onSearchClick = onNavigateToSearch,
                 onSettingsClick = onNavigateToSettings,
                 onAlbumClick = navigateToAlbum,
                 onArtistClick = navigateToArtist
@@ -143,7 +125,7 @@ fun MainNavigation(
             AlbumScreen(
                 browseId = route.id,
                 onGoToArtist = navigateToArtist,
-                onSearchClick = { navController.navigate(route = Routes.Search) },
+                onSearchClick = onNavigateToSearch,
                 onSettingsClick = onNavigateToSettings,
                 onBack = { navController.popBackStack() }
             )
@@ -160,18 +142,6 @@ fun MainNavigation(
             )
         }
 
-        playerComposable(route = Routes.Search::class) {
-            NewSearchLayout(
-                initialTextInput = "",
-                navController = navController,
-                onAlbumClick = navigateToAlbum,
-                onArtistClick = navigateToArtist,
-                onPlaylistClick = { browseId ->
-                    navController.navigate(route = Routes.Playlist(id = browseId))
-                }
-            )
-        }
-
         composable(route = Routes.BuiltInPlaylist::class) { navBackStackEntry ->
             val route: Routes.BuiltInPlaylist = navBackStackEntry.toRoute()
 
@@ -180,7 +150,7 @@ fun MainNavigation(
                 pop = popDestination,
                 onGoToAlbum = navigateToAlbum,
                 onGoToArtist = navigateToArtist,
-                onSearchClick = { navController.navigate(route = Routes.Search) },
+                onSearchClick = onNavigateToSearch,
                 onSettingsClick = onNavigateToSettings
             )
         }
@@ -193,7 +163,7 @@ fun MainNavigation(
                 pop = popDestination,
                 onGoToAlbum = navigateToAlbum,
                 onGoToArtist = navigateToArtist,
-                onSearchClick = { navController.navigate(route = Routes.Search) },
+                onSearchClick = onNavigateToSearch,
                 onSettingsClick = onNavigateToSettings
             )
         }

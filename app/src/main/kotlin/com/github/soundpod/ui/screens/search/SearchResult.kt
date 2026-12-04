@@ -44,7 +44,7 @@ import com.github.soundpod.utils.forcePlay
 @OptIn(ExperimentalAnimationApi::class)
 @UnstableApi
 @Composable
-fun NewSearchResult(
+fun SearchResult(
     navController: NavController,
     query: String,
     resultType: String?
