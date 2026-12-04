@@ -100,7 +100,7 @@ class AlbumViewModel : ViewModel() {
                         ),
                         currentAlbumPage.songsPage?.items
                             ?.map(Innertube.SongItem::asMediaItem)
-                            ?.onEach(db::insert)
+                            ?.onEach { db.insert(it) }
                             ?.mapIndexed { position, mediaItem ->
                                 SongAlbumMap(
                                     songId = mediaItem.mediaId,

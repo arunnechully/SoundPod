@@ -11,14 +11,14 @@ interface SongMetadataDao {
     fun likeData(songId: String): Flow<SongLikeData?>
 
     @Query("SELECT * FROM SongLikeData WHERE songId = :songId")
-    fun getLikeData(songId: String): SongLikeData?
+    suspend fun getLikeData(songId: String): SongLikeData?
 
     @Upsert
-    fun upsert(likeData: SongLikeData)
+    suspend fun upsert(likeData: SongLikeData)
 
     @Query("SELECT * FROM SongCredits WHERE songId = :songId")
-    fun getSongCredits(songId: String): SongCredits?
+    suspend fun getSongCredits(songId: String): SongCredits?
 
     @Upsert
-    fun upsert(songCredits: SongCredits)
+    suspend fun upsert(songCredits: SongCredits)
 }

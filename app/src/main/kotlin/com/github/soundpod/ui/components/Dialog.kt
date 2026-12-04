@@ -20,15 +20,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +58,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -65,6 +65,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun TextFieldDialog(
@@ -82,15 +83,10 @@ fun TextFieldDialog(
     isTextInputValid: (String) -> Boolean = { it.isNotEmpty() }
 ) {
     val focusRequester = remember { FocusRequester() }
-
-    var textFieldValue by remember {
-        mutableStateOf(
-            TextFieldValue(
-                text = initialTextInput,
-                selection = TextRange(0, initialTextInput.length)
-            )
-        )
-    }
+    val textFieldState = rememberTextFieldState(
+        initialText = initialTextInput,
+        initialSelection = TextRange(0, initialTextInput.length)
+    )
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -127,35 +123,38 @@ fun TextFieldDialog(
                     Spacer(modifier = Modifier.height(24.dp))
 
                     BasicTextField(
-                        value = textFieldValue,
-                        onValueChange = { textFieldValue = it },
-                        singleLine = singleLine,
-                        maxLines = maxLines,
+                        state = textFieldState,
+                        lineLimits = if (singleLine) {
+                            TextFieldLineLimits.SingleLine
+                        } else {
+                            TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines)
+                        },
                         textStyle = TextStyle(
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 16.sp
                         ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(imeAction = if (singleLine) ImeAction.Done else ImeAction.None),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                if (isTextInputValid(textFieldValue.text)) {
-                                    onDismiss()
-                                    onDone(textFieldValue.text)
-                                }
-                            }
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = if (singleLine) ImeAction.Done else ImeAction.None
                         ),
+                        onKeyboardAction = KeyboardActionHandler {
+                            val currentText = textFieldState.text.toString()
+                            if (isTextInputValid(currentText)) {
+                                onDismiss()
+                                onDone(currentText)
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp)
                             .focusRequester(focusRequester),
-                        decorationBox = { innerTextField ->
+                        decorator = { innerTextField ->
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Box(
                                     modifier = Modifier.fillMaxWidth(),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
-                                    if (textFieldValue.text.isEmpty()) {
+                                    if (textFieldState.text.isEmpty()) {
                                         Text(
                                             text = hintText,
                                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
@@ -205,9 +204,10 @@ fun TextFieldDialog(
 
                         TextButton(
                             onClick = {
-                                if (isTextInputValid(textFieldValue.text)) {
+                                val currentText = textFieldState.text.toString()
+                                if (isTextInputValid(currentText)) {
                                     onDismiss()
-                                    onDone(textFieldValue.text)
+                                    onDone(currentText)
                                 }
                             },
                             modifier = Modifier.weight(1f)
@@ -225,11 +225,11 @@ fun TextFieldDialog(
     }
 
     LaunchedEffect(Unit) {
-        delay(100)
+        delay(100.milliseconds)
         focusRequester.requestFocus()
-        textFieldValue = textFieldValue.copy(
-            selection = TextRange(0, textFieldValue.text.length)
-        )
+        textFieldState.edit {
+            selection = TextRange(0, length)
+        }
     }
 }
 @Composable
@@ -297,7 +297,6 @@ inline fun <T> ValueSelectorDialog(
             ) {
                 values.forEach { value ->
                     ListItem(
-                        headlineContent = { Text(text = valueText(value)) },
                         modifier = Modifier.clickable(
                             onClick = {
                                 onDismiss()
@@ -316,7 +315,9 @@ inline fun <T> ValueSelectorDialog(
                         colors = ListItemDefaults.colors(
                             containerColor = AlertDialogDefaults.containerColor
                         )
-                    )
+                    ) {
+                        Text(text = valueText(value))
+                    }
                 }
             }
         }
@@ -324,7 +325,6 @@ inline fun <T> ValueSelectorDialog(
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 inline fun <T> ThemeSelectorDialog(
     title: String,
@@ -434,7 +434,6 @@ inline fun <T> ThemeSelectorDialog(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 inline fun <T> MultiSelectorDialog(
     title: String,

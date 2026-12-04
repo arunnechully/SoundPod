@@ -5,6 +5,7 @@ import androidx.media3.common.MediaItem
 import androidx.room.Dao
 import androidx.room.RawQuery
 import androidx.room.Transaction
+import androidx.room.withTransaction
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.github.innertube.Innertube
@@ -24,6 +25,10 @@ import com.github.soundpod.models.Artist
 import com.github.soundpod.models.Song
 import com.github.soundpod.models.SongAlbumMap
 import com.github.soundpod.models.SongArtistMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 @Dao
 interface Database :
@@ -39,13 +44,13 @@ interface Database :
     SongMetadataDao {
 
     @Transaction
-    fun insert(mediaItem: MediaItem, block: (Song) -> Song = { it }) {
+    suspend fun insert(mediaItem: MediaItem, block: (Song) -> Song = { it }) {
         val song = Song(
             id = mediaItem.mediaId,
             title = mediaItem.mediaMetadata.title?.toString() ?: mediaItem.mediaId,
             artistsText = Innertube.Info.cleanName(mediaItem.mediaMetadata.artist?.toString()),
             durationText = mediaItem.mediaMetadata.extras?.getString("durationText"),
-            thumbnailUrl = mediaItem.mediaMetadata.artworkUri?.toString()
+            thumbnailUrl = mediaItem.mediaMetadata.artworkUri?.toString(),
         ).let(block).also { songInstance ->
             if (insert(songInstance) == -1L) return
         }
@@ -74,7 +79,7 @@ interface Database :
     }
 
     @Transaction
-    fun removeSongsFromPlaylist(playlist: BuiltInPlaylist, songIds: List<String>) {
+    suspend fun removeSongsFromPlaylist(playlist: BuiltInPlaylist, songIds: List<String>) {
         when (playlist) {
             BuiltInPlaylist.Favorites -> removeFavorites(songIds)
             BuiltInPlaylist.Offline -> removeOffline(songIds)
@@ -82,7 +87,7 @@ interface Database :
     }
 
     @Transaction
-    fun clearPlaylist(playlist: BuiltInPlaylist) {
+    suspend fun clearPlaylist(playlist: BuiltInPlaylist) {
         when (playlist) {
             BuiltInPlaylist.Favorites -> clearFavorites()
             BuiltInPlaylist.Offline -> clearOfflineAll()
@@ -90,9 +95,9 @@ interface Database :
     }
 
     @RawQuery
-    fun raw(supportSQLiteQuery: SupportSQLiteQuery): Int
+    suspend fun raw(supportSQLiteQuery: SupportSQLiteQuery): Int
 
-    fun checkpoint() {
+    suspend fun checkpoint() {
         raw(SimpleSQLiteQuery("PRAGMA wal_checkpoint(FULL)"))
     }
 }
@@ -106,10 +111,15 @@ val db: Database
 val internal: DatabaseInitializer
     get() = DatabaseInitializer.get(appContext)
 
-fun query(block: () -> Unit) =
-    internal.queryExecutor.execute(block)
+private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-fun transaction(block: () -> Unit) =
-    internal.transactionExecutor.execute {
-        internal.runInTransaction(block)
-    }
+fun query(block: suspend () -> Unit) {
+    dbScope.launch { block() }
+}
+
+fun transaction(block: suspend () -> Unit) {
+    dbScope.launch { internal.withTransaction { block() } }
+}
+
+suspend fun <R> withDbTransaction(block: suspend () -> R): R =
+    internal.withTransaction(block)

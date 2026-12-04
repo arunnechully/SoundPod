@@ -23,28 +23,28 @@ interface OfflineDao {
     fun loudnessDb(songId: String): Flow<Float?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(format: Format)
+    suspend fun insert(format: Format)
 
     @Query("SELECT id FROM PrecachedSong")
     fun precachedSongIds(): Flow<List<String>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(precachedSong: PrecachedSong)
+    suspend fun insert(precachedSong: PrecachedSong)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(downloadedSong: DownloadedSong)
+    suspend fun insert(downloadedSong: DownloadedSong)
 
     @Query("UPDATE PrecachedSong SET timestamp = :timestamp WHERE id = :id")
-    fun updatePrecachedTimestamp(id: String, timestamp: Long = System.currentTimeMillis())
+    suspend fun updatePrecachedTimestamp(id: String, timestamp: Long = System.currentTimeMillis())
 
     @Query("DELETE FROM PrecachedSong WHERE id = :id")
-    fun deletePrecachedSong(id: String)
+    suspend fun deletePrecachedSong(id: String)
 
     @Query("DELETE FROM DownloadedSong WHERE id = :id")
-    fun deleteDownloadedSong(id: String)
+    suspend fun deleteDownloadedSong(id: String)
 
     @Query("SELECT * FROM PrecachedSong WHERE timestamp < :threshold")
-    fun oldPrecachedSongs(threshold: Long): List<PrecachedSong>
+    suspend fun oldPrecachedSongs(threshold: Long): List<PrecachedSong>
 
     @Query("SELECT id FROM DownloadedSong")
     fun downloadedSongIds(): Flow<List<String>>
@@ -56,34 +56,34 @@ interface OfflineDao {
     fun isDownloaded(id: String): Flow<Boolean>
 
     @Transaction
-    fun removeOffline(songIds: List<String>) {
+    suspend fun removeOffline(songIds: List<String>) {
         removeOfflineFormats(songIds)
         removePrecachedSongs(songIds)
         removeDownloadedSongs(songIds)
     }
 
     @Transaction
-    fun clearOfflineAll() {
+    suspend fun clearOfflineAll() {
         clearOfflineAllFormats()
         clearPrecachedSongs()
         clearDownloadedSongs()
     }
 
     @Query("DELETE FROM Format WHERE songId IN (:songIds)")
-    fun removeOfflineFormats(songIds: List<String>)
+    suspend fun removeOfflineFormats(songIds: List<String>)
 
     @Query("DELETE FROM Format")
-    fun clearOfflineAllFormats()
+    suspend fun clearOfflineAllFormats()
 
     @Query("DELETE FROM PrecachedSong WHERE id IN (:songIds)")
-    fun removePrecachedSongs(songIds: List<String>)
+    suspend fun removePrecachedSongs(songIds: List<String>)
 
     @Query("DELETE FROM PrecachedSong")
-    fun clearPrecachedSongs()
+    suspend fun clearPrecachedSongs()
 
     @Query("DELETE FROM DownloadedSong WHERE id IN (:songIds)")
-    fun removeDownloadedSongs(songIds: List<String>)
+    suspend fun removeDownloadedSongs(songIds: List<String>)
 
     @Query("DELETE FROM DownloadedSong")
-    fun clearDownloadedSongs()
+    suspend fun clearDownloadedSongs()
 }

@@ -29,6 +29,7 @@ import com.github.innertube.requests.song
 import com.github.innertube.utils.from
 import com.github.soundpod.R
 import com.github.soundpod.db
+import com.github.soundpod.withDbTransaction
 import com.github.soundpod.enums.DownloadQuality
 import com.github.soundpod.models.Album
 import com.github.soundpod.models.DownloadedSong
@@ -406,7 +407,7 @@ class DownloadManager private constructor(context: Context) {
         artworkPrefs.edit { putString(key, songId) }
     }
 
-    fun findDownloadedUriForArtworkUrl(url: String): Uri? {
+    suspend fun findDownloadedUriForArtworkUrl(url: String): Uri? {
         if (url.isBlank()) return null
 
         if (url.startsWith("soundpod://artwork/")) {
@@ -563,9 +564,9 @@ class DownloadManager private constructor(context: Context) {
         }
     }
 
-    private fun ensureSongExists(videoId: String, mediaItem: MediaItem?) {
+    private suspend fun ensureSongExists(videoId: String, mediaItem: MediaItem?) {
         mediaItem?.let { item ->
-            com.github.soundpod.internal.runInTransaction {
+            withDbTransaction {
                 val existing = db.getSong(videoId)
                 if (existing == null) {
                     db.insert(item)
@@ -993,7 +994,7 @@ class DownloadManager private constructor(context: Context) {
                 artworkUrl = ytSong.thumbnail?.url?.takeIf { it.isNotBlank() }
             }
 
-            com.github.soundpod.internal.runInTransaction {
+            withDbTransaction {
                 if (localSong?.thumbnailUrl.isNullOrBlank() && !artworkUrl.isNullOrBlank()) {
                     db.updateThumbnailUrl(videoId, artworkUrl)
                 }
@@ -1043,7 +1044,7 @@ class DownloadManager private constructor(context: Context) {
         val (artworkBytes, artworkMimeType) = fetchAndNormalizeArtwork(candidateArtworkUrls)
 
         if (artworkBytes != null && localSong?.thumbnailUrl.isNullOrBlank() && artworkUrl.isNullOrBlank()) {
-            com.github.soundpod.internal.runInTransaction {
+            withDbTransaction {
                 db.updateThumbnailUrl(videoId, "soundpod://artwork/$videoId")
             }
         }
@@ -1149,7 +1150,7 @@ class DownloadManager private constructor(context: Context) {
 
         val existingUri = getDownloadedUri(videoId)
         if (existingUri != null) {
-            com.github.soundpod.internal.runInTransaction {
+            withDbTransaction {
                 if (db.getSong(videoId) != null) {
                     db.insert(DownloadedSong(videoId))
                 }
@@ -1250,7 +1251,7 @@ class DownloadManager private constructor(context: Context) {
                     localFolderEnabled = localFolderEnabled
                 )
 
-                com.github.soundpod.internal.runInTransaction {
+                withDbTransaction {
                     db.insert(
                         Format(
                             songId = videoId,

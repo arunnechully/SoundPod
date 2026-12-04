@@ -10,9 +10,9 @@ import com.github.soundpod.db
 import com.github.soundpod.enums.SongSortBy
 import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.Song
-import com.github.soundpod.query
 import com.github.soundpod.utils.preferences
 import com.github.soundpod.utils.queryMediaStoreSongs
+import com.github.soundpod.withDbTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -38,7 +38,7 @@ class HomeSongsViewModel : ViewModel() {
 
             availableSongIds = result.songs.mapTo(mutableSetOf()) { it.id }
             if (result.songs.isNotEmpty()) {
-                query {
+                withDbTransaction {
                     result.songs.forEach {
                         db.insert(it)
                         db.updateThumbnailUrl(it.id, it.thumbnailUrl)

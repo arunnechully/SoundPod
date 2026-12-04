@@ -80,23 +80,23 @@ interface ArtistDao {
     fun artistAlbums(artistId: String): Flow<List<Album>>
 
     @Query("SELECT id, name FROM Artist LEFT JOIN SongArtistMap ON id = artistId WHERE songId = :songId")
-    fun songArtistInfo(songId: String): List<Info>
+    suspend fun songArtistInfo(songId: String): List<Info>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    fun insert(songArtistMap: SongArtistMap): Long
+    suspend fun insert(songArtistMap: SongArtistMap): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insertArtists(artists: List<Artist>)
+    suspend fun insertArtists(artists: List<Artist>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insertSongArtistMaps(songArtistMaps: List<SongArtistMap>)
+    suspend fun insertSongArtistMaps(songArtistMaps: List<SongArtistMap>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insert(artists: List<Artist>, songArtistMaps: List<SongArtistMap>)
+    suspend fun insert(artists: List<Artist>, songArtistMaps: List<SongArtistMap>)
 
     @Update
-    fun update(artist: Artist)
+    suspend fun update(artist: Artist)
 
     @Upsert
-    fun upsert(artist: Artist)
+    suspend fun upsert(artist: Artist)
 }

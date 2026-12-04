@@ -19,10 +19,10 @@ interface AlbumDao {
     fun album(id: String): Flow<Album?>
 
     @Query("SELECT * FROM Album WHERE id = :id")
-    fun getAlbum(id: String): Album?
+    suspend fun getAlbum(id: String): Album?
 
     @Query("SELECT timestamp FROM Album WHERE id = :id")
-    fun albumTimestamp(id: String): Long?
+    suspend fun albumTimestamp(id: String): Long?
 
     @Query("SELECT * FROM Song JOIN SongAlbumMap ON Song.id = SongAlbumMap.songId WHERE SongAlbumMap.albumId = :albumId AND Song.blacklistedAt IS NULL ORDER BY position")
     @RewriteQueriesToDropUnusedColumns
@@ -99,26 +99,26 @@ interface AlbumDao {
     }
 
     @Query("DELETE FROM SongAlbumMap WHERE albumId = :id")
-    fun clearAlbum(id: String)
+    suspend fun clearAlbum(id: String)
 
     @Query("SELECT albumId AS id, title AS name FROM Album JOIN SongAlbumMap ON id = albumId WHERE songId = :songId")
-    fun songAlbumInfo(songId: String): Info?
+    suspend fun songAlbumInfo(songId: String): Info?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insertAlbums(albums: List<Album>)
+    suspend fun insertAlbums(albums: List<Album>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insertSongAlbumMaps(songAlbumMaps: List<SongAlbumMap>)
+    suspend fun insertSongAlbumMaps(songAlbumMaps: List<SongAlbumMap>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insert(album: Album, songAlbumMap: SongAlbumMap)
+    suspend fun insert(album: Album, songAlbumMap: SongAlbumMap)
 
     @Update
-    fun update(album: Album)
+    suspend fun update(album: Album)
 
     @Upsert
-    fun upsert(album: Album, songAlbumMaps: List<SongAlbumMap>)
+    suspend fun upsert(album: Album, songAlbumMaps: List<SongAlbumMap>)
 
     @Upsert
-    fun upsert(songAlbumMap: SongAlbumMap)
+    suspend fun upsert(songAlbumMap: SongAlbumMap)
 }

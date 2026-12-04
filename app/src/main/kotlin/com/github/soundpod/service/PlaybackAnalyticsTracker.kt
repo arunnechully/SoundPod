@@ -8,7 +8,7 @@ import androidx.media3.exoplayer.analytics.PlaybackStats
 import androidx.media3.exoplayer.analytics.PlaybackStatsListener
 import com.github.soundpod.db
 import com.github.soundpod.models.Event
-import com.github.soundpod.query
+import com.github.soundpod.transaction
 
 @UnstableApi
 class PlaybackAnalyticsTracker : PlaybackStatsListener.Callback {
@@ -20,14 +20,11 @@ class PlaybackAnalyticsTracker : PlaybackStatsListener.Callback {
         val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
         val totalPlayTimeMs = playbackStats.totalPlayTimeMs
 
-        if (totalPlayTimeMs > 5000) {
-            query {
-                db.incrementTotalPlayTimeMs(mediaItem.mediaId, totalPlayTimeMs)
-            }
-        }
+        if (totalPlayTimeMs <= 5000) return
 
-        if (totalPlayTimeMs > 30000) {
-            query {
+        transaction {
+            db.incrementTotalPlayTimeMs(mediaItem.mediaId, totalPlayTimeMs)
+            if (totalPlayTimeMs > 30000) {
                 try {
                     db.insert(
                         Event(

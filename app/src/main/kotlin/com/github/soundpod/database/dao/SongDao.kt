@@ -124,7 +124,7 @@ interface SongDao {
     fun song(id: String): Flow<Song?>
 
     @Query("SELECT * FROM Song WHERE id = :id")
-    fun getSong(id: String): Song?
+    suspend fun getSong(id: String): Song?
 
     @Query("SELECT likedAt FROM Song WHERE id = :songId")
     fun likedAt(songId: String): Flow<Long?>
@@ -133,10 +133,10 @@ interface SongDao {
     fun blacklistedAt(songId: String): Flow<Long?>
 
     @Query("UPDATE Song SET likedAt = :likedAt, blacklistedAt = CASE WHEN :likedAt IS NOT NULL THEN NULL ELSE blacklistedAt END WHERE id = :songId")
-    fun like(songId: String, likedAt: Long?): Int
+    suspend fun like(songId: String, likedAt: Long?): Int
 
     @Query("UPDATE Song SET blacklistedAt = :blacklistedAt, likedAt = CASE WHEN :blacklistedAt IS NOT NULL THEN NULL ELSE likedAt END WHERE id = :songId")
-    fun blacklist(songId: String, blacklistedAt: Long?): Int
+    suspend fun blacklist(songId: String, blacklistedAt: Long?): Int
 
     @Query("SELECT * FROM Song WHERE blacklistedAt IS NOT NULL ORDER BY blacklistedAt DESC")
     fun blacklistedSongs(): Flow<List<Song>>
@@ -148,22 +148,22 @@ interface SongDao {
     fun blacklistedSongIds(): Flow<List<String>>
 
     @Query("SELECT id FROM Song WHERE blacklistedAt IS NOT NULL")
-    fun getBlacklistedSongIds(): List<String>
+    suspend fun getBlacklistedSongIds(): List<String>
 
     @Query("UPDATE Song SET blacklistedAt = NULL WHERE id IN (:songIds)")
-    fun removeBlacklist(songIds: List<String>)
+    suspend fun removeBlacklist(songIds: List<String>)
 
     @Query("UPDATE Song SET blacklistedAt = NULL")
-    fun clearBlacklist()
+    suspend fun clearBlacklist()
 
     @Query("UPDATE Song SET durationText = :durationText WHERE id = :songId")
-    fun updateDurationText(songId: String, durationText: String): Int
+    suspend fun updateDurationText(songId: String, durationText: String): Int
 
     @Query("UPDATE Song SET thumbnailUrl = :thumbnailUrl WHERE id = :songId")
-    fun updateThumbnailUrl(songId: String, thumbnailUrl: String?): Int
+    suspend fun updateThumbnailUrl(songId: String, thumbnailUrl: String?): Int
 
     @Query("UPDATE Song SET totalPlayTimeMs = totalPlayTimeMs + :addition WHERE id = :id")
-    fun incrementTotalPlayTimeMs(id: String, addition: Long)
+    suspend fun incrementTotalPlayTimeMs(id: String, addition: Long)
 
     @Query("SELECT * FROM Song WHERE (title LIKE :query OR artistsText LIKE :query) AND blacklistedAt IS NULL")
     fun search(query: String): Flow<List<Song>>
@@ -175,17 +175,17 @@ interface SongDao {
     fun randomSong(): Flow<Song?>
 
     @Query("SELECT id FROM Song WHERE thumbnailUrl = :url LIMIT 1")
-    fun findSongIdByThumbnailUrl(url: String): String?
+    suspend fun findSongIdByThumbnailUrl(url: String): String?
 
     @Query("SELECT id FROM Song WHERE thumbnailUrl LIKE :prefix || '%' LIMIT 1")
-    fun findSongIdByThumbnailPrefix(prefix: String): String?
+    suspend fun findSongIdByThumbnailPrefix(prefix: String): String?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insert(song: Song): Long
+    suspend fun insert(song: Song): Long
 
     @Query("UPDATE Song SET likedAt = NULL WHERE id IN (:songIds)")
-    fun removeFavorites(songIds: List<String>)
+    suspend fun removeFavorites(songIds: List<String>)
 
     @Query("UPDATE Song SET likedAt = NULL")
-    fun clearFavorites()
+    suspend fun clearFavorites()
 }

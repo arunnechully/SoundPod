@@ -8,16 +8,16 @@ import com.github.soundpod.models.QueuedMediaItem
 
 interface QueueDao {
     @Query("SELECT * FROM QueuedMediaItem")
-    fun queue(): List<QueuedMediaItem>
+    suspend fun queue(): List<QueuedMediaItem>
 
     @Query("DELETE FROM QueuedMediaItem")
-    fun clearQueue()
+    suspend fun clearQueue()
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    fun insert(queuedMediaItems: List<QueuedMediaItem>)
+    suspend fun insert(queuedMediaItems: List<QueuedMediaItem>)
 
     @Transaction
-    fun replaceQueue(queuedMediaItems: List<QueuedMediaItem>) {
+    suspend fun replaceQueue(queuedMediaItems: List<QueuedMediaItem>) {
         clearQueue()
         if (queuedMediaItems.isNotEmpty()) {
             insert(queuedMediaItems)
@@ -25,7 +25,7 @@ interface QueueDao {
     }
 
     @Transaction
-    fun consumeQueue(): List<QueuedMediaItem> {
+    suspend fun consumeQueue(): List<QueuedMediaItem> {
         return queue().also { clearQueue() }
     }
 }

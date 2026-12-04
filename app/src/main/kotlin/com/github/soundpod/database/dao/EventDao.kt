@@ -35,12 +35,12 @@ interface EventDao {
     fun eventsCount(): Flow<Int>
 
     @Query("DELETE FROM Event")
-    fun clearEvents()
+    suspend fun clearEvents()
 
     @Query("DELETE FROM Event WHERE songId = :songId")
-    fun clearEventsFor(songId: String)
+    suspend fun clearEventsFor(songId: String)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     @Throws(SQLException::class)
-    fun insert(event: Event)
+    suspend fun insert(event: Event)
 }

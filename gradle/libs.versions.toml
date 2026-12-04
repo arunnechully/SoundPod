@@ -78,6 +78,7 @@ palette-ktx = { module = "androidx.palette:palette-ktx", version.ref = "palette-
 preference-ktx = { module = "androidx.preference:preference-ktx", version.ref = "preference-ktx" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 room = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 runtime = { module = "androidx.compose.runtime:runtime", version.ref = "runtime" }
 swipe = { group = "me.saket.swipe", name = "swipe", version.ref = "swipe" }

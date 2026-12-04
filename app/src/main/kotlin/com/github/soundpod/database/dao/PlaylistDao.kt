@@ -82,26 +82,26 @@ interface PlaylistDao {
           END 
         WHERE playlistId = :playlistId AND position BETWEEN MIN(:fromPosition,:toPosition) and MAX(:fromPosition,:toPosition)
     """)
-    fun move(playlistId: Long, fromPosition: Int, toPosition: Int)
+    suspend fun move(playlistId: Long, fromPosition: Int, toPosition: Int)
 
     @Query("DELETE FROM SongPlaylistMap WHERE playlistId = :id")
-    fun clearPlaylist(id: Long)
+    suspend fun clearPlaylist(id: Long)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insert(playlist: Playlist): Long
+    suspend fun insert(playlist: Playlist): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insert(songPlaylistMap: SongPlaylistMap): Long
+    suspend fun insert(songPlaylistMap: SongPlaylistMap): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insertSongPlaylistMaps(songPlaylistMaps: List<SongPlaylistMap>)
+    suspend fun insertSongPlaylistMaps(songPlaylistMaps: List<SongPlaylistMap>)
 
     @Update
-    fun update(playlist: Playlist)
+    suspend fun update(playlist: Playlist)
 
     @Delete
-    fun delete(playlist: Playlist)
+    suspend fun delete(playlist: Playlist)
 
     @Delete
-    fun delete(songPlaylistMap: SongPlaylistMap)
+    suspend fun delete(songPlaylistMap: SongPlaylistMap)
 }

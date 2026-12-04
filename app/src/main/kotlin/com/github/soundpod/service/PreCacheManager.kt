@@ -20,7 +20,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -80,8 +79,7 @@ class PreCacheManager(
 
     private suspend fun ensureSongExists(videoId: String, mediaItem: MediaItem?) {
         mediaItem?.let { item ->
-            val songExists = db.song(videoId).first() != null
-            if (!songExists) {
+            if (db.getSong(videoId) == null) {
                 db.insert(
                     Song(
                         id = videoId,

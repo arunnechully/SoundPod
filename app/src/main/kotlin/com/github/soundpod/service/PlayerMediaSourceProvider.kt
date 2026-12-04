@@ -211,7 +211,7 @@ class PlayerMediaSourceProvider(
 
             val ytVideoId = if (!isYouTubeTrack) {
                 runCatching {
-                    val localSong = runCatching { db.getSong(videoId) }.getOrNull()
+                    val localSong = runCatching { runBlocking { db.getSong(videoId) } }.getOrNull()
                     val t = localSong?.title
                     val a = localSong?.artistsText
                     val query = listOfNotNull(t, a).filter { it.isNotBlank() }.joinToString(" ").trim()

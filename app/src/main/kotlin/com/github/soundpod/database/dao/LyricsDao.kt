@@ -10,5 +10,5 @@ interface LyricsDao {
     fun lyrics(songId: String): Flow<Lyrics?>
 
     @Upsert
-    fun upsert(lyrics: Lyrics)
+    suspend fun upsert(lyrics: Lyrics)
 }

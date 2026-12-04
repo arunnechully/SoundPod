@@ -184,7 +184,7 @@ fun FavoritePlaylistScreen(
             onDone = { text ->
                 query {
                     playlist?.copy(name = text)
-                        ?.let(db::update)
+                        ?.let { db.update(it) }
                 }
             }
         )
@@ -196,7 +196,7 @@ fun FavoritePlaylistScreen(
             onDismiss = { isDeleting = false },
             onConfirm = {
                 query {
-                    playlist?.let(db::delete)
+                    playlist?.let { db.delete(it) }
                 }
                 pop()
             }

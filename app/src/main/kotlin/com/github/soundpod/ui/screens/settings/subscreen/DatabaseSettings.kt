@@ -96,7 +96,7 @@ fun DatabaseSettingsContent(
                 title = stringResource(id = R.string.reset_quick_picks),
                 onDismissRequest = { showClearQuickPicksDialog = false },
                 onConfirmClick = {
-                    query(db::clearEvents)
+                    query { db.clearEvents() }
                     showClearQuickPicksDialog = false
                 },
                 alertMessage = stringResource(id = R.string.reset_quick_picks_alert)

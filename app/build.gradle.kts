@@ -126,6 +126,7 @@ dependencies {
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.reorderable)
     implementation(libs.room)
+    implementation(libs.room.ktx)
     implementation(libs.swipe)
     implementation(libs.core.splashscreen)
     implementation(libs.palette.ktx)

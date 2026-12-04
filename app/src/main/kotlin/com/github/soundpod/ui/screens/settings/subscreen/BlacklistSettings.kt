@@ -120,7 +120,7 @@ fun BlacklistSettingsContent() {
                 title = stringResource(R.string.clear_blacklist),
                 onDismissRequest = { showClearDialog = false },
                 onConfirmClick = {
-                    query(db::clearBlacklist)
+                    query { db.clearBlacklist() }
                     showClearDialog = false
                 },
                 alertMessage = stringResource(R.string.clear_blacklist_confirm)

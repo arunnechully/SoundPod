@@ -15,11 +15,11 @@ interface SearchQueryDao {
     fun queriesCount(): Flow<Int>
 
     @Query("DELETE FROM SearchQuery")
-    fun clearQueries()
+    suspend fun clearQueries()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(searchQuery: SearchQuery)
+    suspend fun insert(searchQuery: SearchQuery)
 
     @Delete
-    fun delete(searchQuery: SearchQuery)
+    suspend fun delete(searchQuery: SearchQuery)
 }

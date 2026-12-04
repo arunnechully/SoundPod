@@ -34,7 +34,7 @@ import com.github.soundpod.db
 import com.github.soundpod.models.Playlist
 import com.github.soundpod.models.SongPlaylistMap
 import com.github.soundpod.query
-import com.github.soundpod.transaction
+import com.github.soundpod.withDbTransaction
 import com.github.soundpod.ui.components.ParallaxScreenLayout
 import com.github.soundpod.ui.components.TextFieldDialog
 import com.github.soundpod.utils.ScreenCache
@@ -145,7 +145,7 @@ fun OnlinePlaylistScreen(
                 IconButton(
                     onClick = {
                         if (isBookmarked) {
-                            query { localPlaylist?.let(db::delete) }
+                            query { localPlaylist?.let { db.delete(it) } }
                         } else {
                             isImportingPlaylist = true
                         }
@@ -212,26 +212,24 @@ fun OnlinePlaylistScreen(
                     val fullPage = playlistPage?.let { page ->
                         Result.success(page).completed()?.getOrNull() ?: page
                     } ?: playlistPage
-                    query {
-                        transaction {
-                            val playlistId = db.insert(
-                                Playlist(
-                                    name = text,
-                                    browseId = browseId
-                                )
+                    withDbTransaction {
+                        val playlistId = db.insert(
+                            Playlist(
+                                name = text,
+                                browseId = browseId
                             )
+                        )
 
-                            fullPage?.songsPage?.items
-                                ?.map(Innertube.SongItem::asMediaItem)
-                                ?.onEach(db::insert)
-                                ?.mapIndexed { index, mediaItem ->
-                                    SongPlaylistMap(
-                                        songId = mediaItem.mediaId,
-                                        playlistId = playlistId,
-                                        position = index
-                                    )
-                                }?.let(db::insertSongPlaylistMaps)
-                        }
+                        fullPage?.songsPage?.items
+                            ?.map(Innertube.SongItem::asMediaItem)
+                            ?.onEach { db.insert(it) }
+                            ?.mapIndexed { index, mediaItem ->
+                                SongPlaylistMap(
+                                    songId = mediaItem.mediaId,
+                                    playlistId = playlistId,
+                                    position = index
+                                )
+                            }?.let { db.insertSongPlaylistMaps(it) }
                     }
                     withContext(Dispatchers.Main) {
                         isImportingPlaylist = false
