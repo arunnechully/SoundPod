@@ -25,7 +25,7 @@ import com.github.soundpod.ui.screens.settings.subscreen.AppearanceSettingsConte
 import com.github.soundpod.ui.screens.settings.subscreen.BackgroundSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.BackupSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.BlacklistSettingsContent
-import com.github.soundpod.ui.screens.settings.subscreen.CacheSettingsContent
+import com.github.soundpod.ui.screens.settings.subscreen.StorageSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.DatabaseSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.MoreSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.PlayerSettingsContent
@@ -52,7 +52,7 @@ fun SettingsScreen(
         SettingsDestinations.BACKUP -> stringResource(R.string.backup_restore)
         SettingsDestinations.DATABASE -> stringResource(R.string.database)
         SettingsDestinations.MORE -> stringResource(R.string.more_settings)
-        SettingsDestinations.CACHE -> stringResource(R.string.cache)
+        SettingsDestinations.STORAGE -> stringResource(R.string.storage)
         SettingsDestinations.ABOUT -> stringResource(R.string.about)
         SettingsDestinations.SLEEP_TIMER -> stringResource(R.string.sleep_timer)
         SettingsDestinations.QUICK_PICKS -> stringResource(R.string.quick_picks)
@@ -89,7 +89,7 @@ fun SettingsScreen(
                 SettingsDestinations.PRIVACY -> PrivacySettingsContent()
                 SettingsDestinations.BACKUP -> BackupSettingsContent()
                 SettingsDestinations.DATABASE -> DatabaseSettingsContent(onOptionClick)
-                SettingsDestinations.CACHE -> CacheSettingsContent()
+                SettingsDestinations.STORAGE -> StorageSettingsContent()
                 SettingsDestinations.MORE -> MoreSettingsContent()
                 SettingsDestinations.ABOUT -> AboutSettingsContent()
                 SettingsDestinations.QUICK_PICKS -> QuickPicksSettingsContent()
@@ -108,19 +108,15 @@ fun SettingsMainContent(
     viewModel: SettingsViewModel = viewModel()
 ) {
     val sections by viewModel.sections.collectAsStateWithLifecycle()
-    val isAppearanceUpdated by rememberPreference(appearanceUpdatedKey, false)
-
     Spacer(modifier = modifier.height(8.dp))
 
     sections.forEach { section ->
         SettingsCard {
             section.options.forEach { option ->
-                val showBadge = option.screenId == SettingsDestinations.APPEARANCE && isAppearanceUpdated
                 if (option.icon != null) {
                     SettingRow(
                         title = stringResource(id = option.title),
                         icon = IconSource.Vector(option.icon),
-                        showBadge = showBadge,
                         onClick = { onOptionClick(option.screenId) }
                     )
                 } else {
@@ -128,7 +124,6 @@ fun SettingsMainContent(
                         SettingRow(
                             title = stringResource(id = option.title),
                             icon = IconSource.Icon(painterResource(iconResId)),
-                            showBadge = showBadge,
                             onClick = { onOptionClick(option.screenId) }
                         )
                     }

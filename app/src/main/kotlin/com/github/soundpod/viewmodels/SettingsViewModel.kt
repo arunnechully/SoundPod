@@ -62,9 +62,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 SettingsSection(
                     listOf(
                         SettingOption(
-                            title = R.string.cache,
+                            title = R.string.storage,
                             iconRes = R.drawable.cache,
-                            screenId = SettingsDestinations.CACHE
+                            screenId = SettingsDestinations.STORAGE
                         ),
                         SettingOption(
                             title = R.string.more_settings,

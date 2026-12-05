@@ -58,7 +58,7 @@ import com.github.soundpod.utils.rememberPreference
 @SuppressLint("LocalContextGetResourceValueCall")
 @OptIn(UnstableApi::class)
 @Composable
-fun CacheSettingsContent() {
+fun StorageSettingsContent() {
 
     val context = LocalContext.current
     val binder = LocalPlayerServiceBinder.current
