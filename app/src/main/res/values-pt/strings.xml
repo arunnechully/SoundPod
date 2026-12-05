@@ -16,12 +16,12 @@
     <string name="unfollow">Deixar de seguir</string>
     <string name="followed">Seguindo</string>
     <string name="followed_artists">Artistas seguidos</string>
-    <string name="offline">Offline</string>
+    <string name="offline">Desconectado</string>
     <string name="playlist_name_hint">Digite o nome</string>
     <string name="cancel">Cancelar</string>
     <string name="done">Concluído</string>
     <string name="library">Biblioteca</string>
-    <string name="singles">Singles</string>
+    <string name="singles">Solteiros</string>
     <string name="start_radio">Iniciar rádio</string>
     <string name="play_next">Reproduzir a seguir</string>
     <string name="enqueue">Adicionar à fila</string>
@@ -31,7 +31,7 @@
     <string name="other_versions">Outras versões</string>
     <string name="videos">Vídeos</string>
     <string name="player">Reprodutor</string>
-    <string name="cache">Cache</string>
+    <string name="cache">Cachear</string>
     <string name="database">Banco de dados</string>
     <string name="other">Outros</string>
     <string name="persistent_queue">Fila persistente</string>
@@ -113,8 +113,8 @@
         <item quantity="other">%d álbuns</item>
     </plurals>
     <plurals name="number_of_playlists">
-        <item quantity="one">%d playlist</item>
-        <item quantity="other">%d playlists</item>
+        <item quantity="one">Playlist %d</item>
+        <item quantity="other">Playlists %d</item>
     </plurals>
     <string name="edit_lyrics">Editar letra</string>
     <string name="hide_from_quick_picks">Ocultar das sugestões rápidas</string>
@@ -177,7 +177,7 @@
     <string name="sleep_timer_ended">O temporizador terminou</string>
     <string name="now_playing">Em reprodução</string>
     <string name="clear_queue">Limpar fila</string>
-    <string name="queue_cleared" tools:ignore="MissingTranslation">Queue cleared</string>
+    <string name="queue_cleared" tools:ignore="MissingTranslation">Fila limpa</string>
     <string name="song_deleted_queue">Música removida da fila</string>
     <string name="undo">Desfazer</string>
     <string name="song_deleted_playlist">Música removida da playlist</string>
@@ -277,7 +277,7 @@
     <string name="swipe_right">Deslizar para a direita</string>
     <string name="swipe_left">Deslizar para a esquerda</string>
     <string name="customise">Personalizar</string>
-    <string name="ok">OK</string>
+    <string name="ok">Certo</string>
     <string name="off">Desativado</string>
     <string name="off_description">Cor pura do tema</string>
     <string name="static_colors">Transição de cores estáticas</string>
@@ -381,7 +381,7 @@
     <string name="follow_artists_description">Siga artistas para receber um mix personalizado e novidades</string>
     <string name="no_remix_songs">Nenhuma música encontrada para o seu mix</string>
     <string name="remix_load_error">Erro ao carregar o mix</string>
-    <string name="loading_message">Loading…</string>
+    <string name="loading_message">Carregando…</string>
     <string name="no_lyrics_found">Nenhuma letra encontrada</string>
     <string name="lyrics">Letra</string>
     <string name="unknown_category">Categoria desconhecida: %s</string>
@@ -399,7 +399,7 @@
     <string name="document_opener_not_found">Não foi encontrado um app para abrir documentos</string>
     <string name="browser_not_found">Não foi encontrado um navegador</string>
     <string name="equalizer_not_found">Não foi encontrado um app para equalizar o áudio</string>
-    <string name="downloading_offline">Downloading for offline playback…</string>
+    <string name="downloading_offline">Baixando para reprodução offline…</string>
     <string name="downloading">Baixando…</string>
     <string name="download_channel_name">Downloads</string>
     <string name="download_channel_description">Notificações para downloads offline</string>
@@ -407,31 +407,31 @@
     <string name="download_quality_low">Baixa (~50 kbps · Economia de dados)</string>
     <string name="download_quality_medium">Média (~70–128 kbps)</string>
     <string name="download_quality_high">Alta (Melhor disponível)</string>
-    <string name="download_to_local_folder">Download to local folder</string>
-    <string name="download_to_local_folder_description">Track Will Be Saved to \nDownloads/SoundPod</string>
+    <string name="download_to_local_folder">Baixar para pasta local</string>
+    <string name="download_to_local_folder_description">A faixa será salva em \nDownloads/SoundPod</string>
     <string name="download_success">Download de %s concluído</string>
     <string name="download_failed">Falha ao baixar %1$s: %2$s</string>
     <string name="update_notification_description">Avisar quando houver uma nova atualização</string>
     <string name="update_channel_name">Atualizações do app</string>
     <string name="update_ready">A versão %s está pronta para baixar.</string>
     <string name="wikipedia_attribution">Da Wikipédia, sob a licença Creative Commons Atribuição CC-BY-SA 3.0</string>
-    <string name="accent_color_discription">Choose your preferred accent color</string>
-    <string name="blacklist">Blacklist</string>
-    <string name="blacklisted_songs_count">%d blacklisted songs</string>
-    <string name="no_blacklisted_songs">No blacklisted songs</string>
-    <string name="no_blacklisted_songs_description">Songs you dislike will be moved to the blacklist and won\'t appear in search results.</string>
-    <string name="retrieve">Retrieve</string>
-    <string name="clear_blacklist">Clear Blacklist</string>
-    <string name="clear_blacklist_confirm">Are you sure you want to retrieve all songs from the blacklist?</string>
+    <string name="accent_color_discription">Escolha sua cor de destaque preferida</string>
+    <string name="blacklist">Lista Negra</string>
+    <string name="blacklisted_songs_count">%d músicas bloqueadas</string>
+    <string name="no_blacklisted_songs">Nenhuma música na lista negra</string>
+    <string name="no_blacklisted_songs_description">Músicas que você não gosta serão movidas para a lista negra e não aparecerão nos resultados da pesquisa.</string>
+    <string name="retrieve">Recuperar</string>
+    <string name="clear_blacklist">Limpar lista negra</string>
+    <string name="clear_blacklist_confirm">Tem certeza que deseja recuperar todas as músicas da lista negra?</string>
     <string name="minimize">Minimize</string>
-    <string name="back">Back</string>
-    <string name="hue">Hue</string>
-    <string name="saturation">Saturation</string>
-    <string name="brightness">Brightness</string>
-    <string name="sound_quality_and_effects">Sound quality and effects</string>
-    <string name="close_playlist">Close Playlist</string>
-    <string name="delete">Delete</string>
-    <string name="clear_search">Clear Search</string>
-    <string name="voice_search">Voice Search</string>
-    <string name="no_search_history_description">Type to search songs, albums, or artists</string>
+    <string name="back">Anterior</string>
+    <string name="hue">Tonalidade</string>
+    <string name="saturation">Saturação</string>
+    <string name="brightness">Brilho</string>
+    <string name="sound_quality_and_effects">Qualidade e efeitos do som</string>
+    <string name="close_playlist">Fechar playlist</string>
+    <string name="delete">excluir</string>
+    <string name="clear_search">Limpar Pesquisa</string>
+    <string name="voice_search">Pesquisa por voz</string>
+    <string name="no_search_history_description">Digite para pesquisar músicas, álbuns ou artistas</string>
 </resources>
