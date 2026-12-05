@@ -22,9 +22,6 @@ import androidx.navigation.toRoute
 import com.github.soundpod.enums.BuiltInPlaylist
 import com.github.soundpod.ui.screens.album.AlbumScreen
 import com.github.soundpod.ui.screens.artist.ArtistScreen
-import com.github.soundpod.ui.screens.favorites.FavoriteTracksScreen
-import com.github.soundpod.ui.screens.home.HomeFavorites
-import com.github.soundpod.ui.screens.home.HistoryScreen
 import com.github.soundpod.ui.screens.home.style.SamsungHome
 import com.github.soundpod.ui.screens.home.style.SoundPodHome
 import com.github.soundpod.ui.screens.offline.OfflineScreen
@@ -44,7 +41,9 @@ fun MainNavigation(
     navController: NavHostController,
     sheetState: SheetState,
     onNavigateToSettings: () -> Unit,
-    onNavigateToSearch: () -> Unit
+    onNavigateToFavoritesTracks: () -> Unit,
+    onNavigateToSearch: () -> Unit,
+    onNavigateToHistory: () -> Unit = { navController.navigate(route = Routes.History) },
 ) {
     val scope = rememberCoroutineScope()
 
@@ -96,12 +95,18 @@ fun MainNavigation(
                 HomeStyle.SamsungHome -> SamsungHome(
                     navController = navController,
                     onSettingsClick = onNavigateToSettings,
-                    onSearchClick = onNavigateToSearch
+                    onFavoritesTracksClick = onNavigateToFavoritesTracks,
+                    onFavoritesClick = onNavigateToFavoritesTracks,
+                    onSearchClick = onNavigateToSearch,
+                    onHistoryClick = onNavigateToHistory
                 )
                 HomeStyle.SoundPodHome -> SoundPodHome(
                     navController = navController,
                     onSettingsClick = onNavigateToSettings,
-                    onSearchClick = onNavigateToSearch
+                    onFavoritesTracksClick = onNavigateToFavoritesTracks,
+                    onFavoritesPlaylistClick = { navController.navigate(route = Routes.Playlist) },
+                    onSearchClick = onNavigateToSearch,
+                    onHistoryClick = onNavigateToHistory
                 )
             }
         }
@@ -168,29 +173,29 @@ fun MainNavigation(
             )
         }
 
-        playerComposable(route = Routes.Favorites::class) {
-            HomeFavorites(
-                onBackClick = { navController.popBackStack() },
-                onFavoriteTracksClick = { navController.navigate(route = Routes.FavoriteTracks) },
-                onGoToAlbum = navigateToAlbum,
-                onGoToArtist = navigateToArtist
-            )
-        }
+//        playerComposable(route = Routes.Favorites::class) {
+//            HomeFavorites(
+//                onBackClick = { navController.popBackStack() },
+//                onFavoriteTracksClick = { navController.navigate(route = Routes.FavoriteTracks) },
+//                onGoToAlbum = navigateToAlbum,
+//                onGoToArtist = navigateToArtist
+//            )
+//        }
 
-        playerComposable(route = Routes.FavoriteTracks::class) {
-            FavoriteTracksScreen(
-                onBackClick = { navController.popBackStack() },
-                onGoToAlbum = navigateToAlbum,
-                onGoToArtist = navigateToArtist
-            )
-        }
+//        playerComposable(route = Routes.FavoriteTracks::class) {
+//            FavoriteTracksScreen(
+//                onBackClick = { navController.popBackStack() },
+//                onGoToAlbum = navigateToAlbum,
+//                onGoToArtist = navigateToArtist
+//            )
+//        }
 
-        playerComposable(route = Routes.History::class) {
-            HistoryScreen(
-                onBackClick = { navController.popBackStack() },
-                onGoToAlbum = navigateToAlbum,
-                onGoToArtist = navigateToArtist
-            )
-        }
+//        playerComposable(route = Routes.History::class) {
+//            HistoryScreen(
+//                onBackClick = { navController.popBackStack() },
+//                onGoToAlbum = navigateToAlbum,
+//                onGoToArtist = navigateToArtist
+//            )
+//        }
     }
 }

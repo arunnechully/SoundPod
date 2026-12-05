@@ -55,7 +55,10 @@ import com.github.soundpod.utils.updateAvailableKey
 fun SoundPodHome(
     navController: NavController,
     onSettingsClick: () -> Unit,
+    onFavoritesTracksClick: () -> Unit,
+    onFavoritesPlaylistClick : () -> Unit,
     onSearchClick: () -> Unit,
+    onHistoryClick: () -> Unit,
 ) {
     val updateAvailable by rememberPreference(updateAvailableKey, false)
     val appearanceUpdated by rememberPreference(appearanceUpdatedKey, false)
@@ -156,18 +159,16 @@ fun SoundPodHome(
                         onPlaylistClick = { browseId ->
                             navController.navigate(route = Routes.Playlist(id = browseId))
                         },
-                        onHistoryViewAllClick = {
-                            navController.navigate(route = Routes.History)
-                        },
+                        onHistoryViewAllClick = onHistoryClick,
                         onOfflinePlaylistClick = {
                             navController.navigate(route = Routes.BuiltInPlaylist(index = 1))
                         }
                     )
 
                     HomeTab.Favorites -> HomeFavorites(
-                        onFavoriteTracksClick = { navController.navigate(route = Routes.FavoriteTracks) },
-                        onGoToAlbum = navigateToAlbum,
-                        onGoToArtist = navigateToArtist,
+                        onFavoriteTracksClick = onFavoritesTracksClick,
+                        onFavoriteAlbumClick = navigateToAlbum,
+                        onFavoriteArtistClick = navigateToArtist,
                         isEmbedded = true
                     )
 
@@ -190,9 +191,10 @@ fun SoundPodHome(
                     )
 
                     HomeTab.Playlists -> HomePlaylists(
-                        onBuiltInPlaylist = { playlistIndex ->
+                        onBuiltInPlaylist = {
+                            playlistIndex ->
                             if (playlistIndex == BuiltInPlaylist.Favorites.ordinal) {
-                                navController.navigate(route = Routes.Favorites)
+                                onFavoritesPlaylistClick()
                             } else {
                                 navController.navigate(route = Routes.BuiltInPlaylist(index = playlistIndex))
                             }

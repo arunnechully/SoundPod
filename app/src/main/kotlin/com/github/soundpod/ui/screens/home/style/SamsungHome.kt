@@ -73,7 +73,10 @@ import com.github.soundpod.viewmodels.home.HomePlaylistsViewModel
 fun SamsungHome(
     navController: NavController,
     onSettingsClick: () -> Unit,
+    onFavoritesTracksClick: () -> Unit,
+    onFavoritesClick: () -> Unit = { navController.navigate(route = Routes.Favorites) },
     onSearchClick: () -> Unit,
+    onHistoryClick: () -> Unit = { navController.navigate(route = Routes.History) },
 ) {
     val binder = LocalPlayerServiceBinder.current
     val activityResultLauncher =
@@ -247,18 +250,16 @@ fun SamsungHome(
                         onPlaylistClick = { browseId ->
                             navController.navigate(route = Routes.Playlist(id = browseId))
                         },
-                        onHistoryViewAllClick = {
-                            navController.navigate(route = Routes.History)
-                        },
+                        onHistoryViewAllClick = onHistoryClick,
                         onOfflinePlaylistClick = {
                             navController.navigate(route = Routes.BuiltInPlaylist(index = 1))
                         }
                     )
 
                     HomeTab.Favorites -> HomeFavorites(
-                        onFavoriteTracksClick = { navController.navigate(route = Routes.FavoriteTracks) },
-                        onGoToAlbum = navigateToAlbum,
-                        onGoToArtist = navigateToArtist,
+                        onFavoriteTracksClick = onFavoritesTracksClick,
+                        onFavoriteAlbumClick = navigateToAlbum,
+                        onFavoriteArtistClick = navigateToArtist,
                         isEmbedded = true
                     )
 
@@ -283,7 +284,7 @@ fun SamsungHome(
                     HomeTab.Playlists -> HomePlaylists(
                         onBuiltInPlaylist = { playlistIndex ->
                             if (playlistIndex == BuiltInPlaylist.Favorites.ordinal) {
-                                navController.navigate(route = Routes.Favorites)
+                                onFavoritesClick()
                             } else {
                                 navController.navigate(route = Routes.BuiltInPlaylist(index = playlistIndex))
                             }

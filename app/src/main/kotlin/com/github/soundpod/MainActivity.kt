@@ -76,6 +76,8 @@ import com.github.soundpod.github.UpdateCheckWorker
 import com.github.soundpod.ui.navigation.MainNavigation
 import com.github.soundpod.ui.navigation.Routes
 import com.github.soundpod.ui.navigation.SettingsDestinations
+import com.github.soundpod.ui.screens.home.FavoritesTracksFragment
+import com.github.soundpod.ui.screens.home.HistoryFragment
 import com.github.soundpod.ui.screens.player.SharedPlayer
 import com.github.soundpod.ui.screens.search.SearchFragment
 import com.github.soundpod.ui.styling.AppTheme
@@ -111,6 +113,9 @@ class MainActivity : FragmentActivity() {
     internal var playerBottomPadding by mutableStateOf(0.dp)
     internal var isPlayerExpanded by mutableStateOf(false)
     internal var collapsePlayerAction: (() -> Unit)? = null
+    internal var navigateToAlbumAction: ((String) -> Unit)? = null
+    internal var navigateToArtistAction: ((String) -> Unit)? = null
+    internal var navigateToFavoriteTracksAction: (() -> Unit)? = null
     internal var isSearchOpen by mutableStateOf(false)
     private var data by mutableStateOf<Uri?>(null)
 
@@ -210,18 +215,39 @@ class MainActivity : FragmentActivity() {
                 onDispose { collapsePlayerAction = null }
             }
             DisposableEffect(navController) {
+                navigateToAlbumAction = { browseId ->
+                    navController.navigate(route = Routes.Album(id = browseId)) {
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+                navigateToArtistAction = { browseId ->
+                    navController.navigate(route = Routes.Artist(id = browseId)) {
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+                navigateToFavoriteTracksAction = {
+                    navController.navigate(route = Routes.FavoriteTracks) {
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
                 val listener = NavController.OnDestinationChangedListener { _, _, _ ->
                     closeSearchFragment()
                 }
                 navController.addOnDestinationChangedListener(listener)
                 onDispose {
+                    navigateToAlbumAction = null
+                    navigateToArtistAction = null
+                    navigateToFavoriteTracksAction = null
                     navController.removeOnDestinationChangedListener(listener)
                 }
             }
 
             DisposableEffect(supportFragmentManager) {
                 val backStackListener = FragmentManager.OnBackStackChangedListener {
-                    if (supportFragmentManager.findFragmentByTag(SearchFragment.TAG) == null) {
+                    if (supportFragmentManager.backStackEntryCount == 0) {
                         isSearchOpen = false
                     }
                 }
@@ -283,8 +309,14 @@ class MainActivity : FragmentActivity() {
                                             val intent = Intent(context, SettingsActivity::class.java)
                                             context.startActivity(intent)
                                         },
+                                        onNavigateToFavoritesTracks = {
+                                            openFavoritesFragment()
+                                        },
                                         onNavigateToSearch = {
                                             openSearchFragment()
+                                        },
+                                        onNavigateToHistory = {
+                                            openHistoryFragment()
                                         }
                                     )
                                 }
@@ -465,11 +497,45 @@ class MainActivity : FragmentActivity() {
             .commit()
     }
 
+    private fun openHistoryFragment() {
+        if (supportFragmentManager.isStateSaved) return
+        if (supportFragmentManager.findFragmentByTag(HistoryFragment.TAG) != null) return
+
+        supportFragmentManager.beginTransaction()
+            .setReorderingAllowed(true)
+            .setCustomAnimations(
+                R.anim.search_enter,
+                0,
+                0,
+                R.anim.search_pop_exit
+            )
+            .replace(R.id.search_fragment_container, HistoryFragment(), HistoryFragment.TAG)
+            .addToBackStack(HistoryFragment.TAG)
+            .commit()
+    }
+
+    private fun openFavoritesFragment() {
+        if (supportFragmentManager.isStateSaved) return
+        if (supportFragmentManager.findFragmentByTag(FavoritesTracksFragment.TAG) != null) return
+
+        supportFragmentManager.beginTransaction()
+            .setReorderingAllowed(true)
+            .setCustomAnimations(
+                R.anim.search_enter,
+                0,
+                0,
+                R.anim.search_pop_exit
+            )
+            .replace(R.id.search_fragment_container, FavoritesTracksFragment(), FavoritesTracksFragment.TAG)
+            .addToBackStack(FavoritesTracksFragment.TAG)
+            .commit()
+    }
+
     private fun closeSearchFragment() {
         if (supportFragmentManager.isStateSaved) return
-        if (supportFragmentManager.findFragmentByTag(SearchFragment.TAG) != null) {
+        if (supportFragmentManager.backStackEntryCount > 0) {
             supportFragmentManager.popBackStack(
-                SearchFragment.TAG,
+                null,
                 FragmentManager.POP_BACK_STACK_INCLUSIVE
             )
         }

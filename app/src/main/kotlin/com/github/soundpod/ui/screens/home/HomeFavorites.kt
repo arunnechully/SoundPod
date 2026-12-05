@@ -38,8 +38,8 @@ import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
 fun HomeFavorites(
     onBackClick: () -> Unit = {},
     onFavoriteTracksClick: () -> Unit,
-    onGoToAlbum: (String) -> Unit,
-    onGoToArtist: (String) -> Unit,
+    onFavoriteAlbumClick: (String) -> Unit,
+    onFavoriteArtistClick: (String) -> Unit,
     isEmbedded: Boolean = false
 ) {
     val binder = LocalPlayerServiceBinder.current
@@ -49,8 +49,8 @@ fun HomeFavorites(
         FavoritesMainContent(
             viewModel = viewModel,
             onFavoriteTracksClick = onFavoriteTracksClick,
-            onGoToAlbum = onGoToAlbum,
-            onGoToArtist = onGoToArtist,
+            onFavoriteAlbumClick = onFavoriteAlbumClick,
+            onFavoriteArtistClick = onFavoriteArtistClick,
             onPlayTracks = {
                 binder?.stopRadio()
                 binder?.player?.forcePlayFromBeginning(viewModel.favoriteSongs.map { it.asMediaItem })
@@ -76,8 +76,8 @@ fun HomeFavorites(
 fun FavoritesMainContent(
     viewModel: FavoritesViewModel,
     onFavoriteTracksClick: () -> Unit,
-    onGoToAlbum: (String) -> Unit,
-    onGoToArtist: (String) -> Unit,
+    onFavoriteAlbumClick: (String) -> Unit,
+    onFavoriteArtistClick: (String) -> Unit,
     onPlayTracks: () -> Unit
 ) {
     val (colorPalette) = LocalAppearance.current
@@ -153,7 +153,7 @@ fun FavoritesMainContent(
                     label = stringResource(R.string.album),
                     icon = IconSource.Vector(imageVector = Icons.Default.MusicNote),
                     thumbnailUrls = listOfNotNull(album.thumbnailUrl),
-                    onClick = { onGoToAlbum(album.id) }
+                    onClick = { onFavoriteAlbumClick(album.id) }
                 )
             }
 
@@ -166,7 +166,7 @@ fun FavoritesMainContent(
                     label = stringResource(R.string.artist),
                     icon = IconSource.Vector(imageVector = Icons.Default.MusicNote),
                     thumbnailUrls = listOfNotNull(artist.thumbnailUrl),
-                    onClick = { onGoToArtist(artist.id) }
+                    onClick = { onFavoriteArtistClick(artist.id) }
                 )
             }
         }
