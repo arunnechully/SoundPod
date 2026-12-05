@@ -43,6 +43,9 @@ fun Player.forcePlay(mediaItem: MediaItem) {
         .firstOrNull { getMediaItemAt(it).mediaId == mediaItem.mediaId }
 
     if (existingIndex != null) {
+        if (playbackState == Player.STATE_IDLE) {
+            prepare()
+        }
         seekTo(existingIndex, C.TIME_UNSET)
         playWhenReady = true
         return

@@ -1,15 +1,22 @@
 package com.github.soundpod.ui.screens.settings.subscreen
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.github.core.ui.LocalAppearance
@@ -29,6 +36,7 @@ import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.resumePlaybackWhenDeviceConnectedKey
 import com.github.soundpod.utils.skipSilenceKey
 import com.github.soundpod.utils.stopAfterCurrentKey
+import com.github.soundpod.utils.toast
 import com.github.soundpod.utils.volumeNormalizationKey
 import kotlinx.coroutines.flow.flowOf
 import java.util.Locale
@@ -37,6 +45,7 @@ import java.util.Locale
 fun PlayerSettingsContent(
     onSleepTimerClick: () -> Unit
 ) {
+    val context = LocalContext.current
     val binder = LocalPlayerServiceBinder.current
     val sleepTimerMillisLeft by (binder?.sleepTimerMillisLeft
         ?: flowOf(null)).collectAsState(initial = null)
@@ -48,10 +57,12 @@ fun PlayerSettingsContent(
         resumePlaybackWhenDeviceConnectedKey,
         false
     )
-    var persistentQueue by rememberPreference(persistentQueueKey, false)
+    var persistentQueue by rememberPreference(persistentQueueKey, true)
     var playSpeed by rememberPreference(playbackSpeedKey, 1f)
     var playPitch by rememberPreference(playbackPitchKey, 1f)
     var pauseOnAppClose by rememberPreference(pauseOnAppCloseKey, false)
+
+    val queueClearedText = stringResource(R.string.queue_cleared)
 
     SettingsGroup(
         title = stringResource(R.string.play_back)
@@ -85,16 +96,20 @@ fun PlayerSettingsContent(
                 persistentQueue = it
             }
         )
-//        AnimatedVisibility(visible = persistentQueue) {
-//            SettingsColumn(
-//                icon = IconSource.Vector(Icons.Default.MusicOff),
-//                title = stringResource(R.string.clear_queue),
-//                onClick = {
-//                    binder?.clearPersistentQueue()
-//                    context.toast(clearQueueString)
-//                }
-//            )
-//        }
+        AnimatedVisibility(
+            visible = persistentQueue,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            SettingsColumn(
+                icon = IconSource.Vector(Icons.Outlined.PlaylistRemove),
+                title = stringResource(R.string.clear_queue),
+                onClick = {
+                    binder?.clearPersistentQueue()
+                    context.toast(queueClearedText)
+                }
+            )
+        }
 
         SwitchSetting(
             icon = IconSource.Vector(Icons.Default.MusicOff),

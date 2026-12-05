@@ -54,6 +54,9 @@ class PlaylistViewModel(private val player: Player) : ViewModel() {
         if (player.currentMediaItemIndex == index) {
             if (player.shouldBePlaying) player.pause() else player.play()
         } else {
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            }
             player.seekToDefaultPosition(index)
             player.playWhenReady = true
         }

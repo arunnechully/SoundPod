@@ -59,7 +59,9 @@ import com.github.soundpod.utils.volumeNormalizationKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.cancellable
@@ -71,10 +73,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 import android.os.Binder as AndroidBinder
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -104,7 +108,9 @@ class PlayerService : InvincibleService(), Player.Listener,
 
     private val coroutineScope = CoroutineScope(Dispatchers.IO) + SupervisorJob()
 
-    private var isPersistentQueueEnabled = false
+    private var positionSaveJob: Job? = null
+
+    private var isPersistentQueueEnabled = true
     private var isShowingThumbnailInLockscreen = true
     override var isInvincibilityEnabled = false
 
@@ -157,7 +163,7 @@ class PlayerService : InvincibleService(), Player.Listener,
         preferences.registerOnSharedPreferenceChangeListener(this)
 
         val preferences = preferences
-        isPersistentQueueEnabled = preferences.getBoolean(persistentQueueKey, false)
+        isPersistentQueueEnabled = preferences.getBoolean(persistentQueueKey, true)
         isInvincibilityEnabled = preferences.getBoolean(isInvincibilityEnabledKey, false)
         isShowingThumbnailInLockscreen = preferences.getBoolean(isShowingThumbnailInLockscreenKey, false)
 
@@ -233,18 +239,7 @@ class PlayerService : InvincibleService(), Player.Listener,
             stopSelf()
         }
 
-        queueManager = QueuePersistenceManager(player, coroutineScope) {
-            isNotificationStarted = true
-            startForegroundService(this@PlayerService, intent<PlayerService>())
-            val notif = notification()
-            if (notif != null) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-                } else {
-                    startForeground(NOTIFICATION_ID, notif)
-                }
-            }
-        }
+        queueManager = QueuePersistenceManager(player, coroutineScope)
 
         queueManager.restoreQueue(isPersistentQueueEnabled)
 
@@ -259,6 +254,7 @@ class PlayerService : InvincibleService(), Player.Listener,
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        queueManager.saveQueue(isPersistentQueueEnabled, immediate = true)
         if (preferences.getBoolean(pauseOnAppCloseKey, false)) {
             stopSelf()
         } else if (!player.shouldBePlaying) {
@@ -268,7 +264,8 @@ class PlayerService : InvincibleService(), Player.Listener,
     }
 
     override fun onDestroy() {
-        queueManager.saveQueue(isPersistentQueueEnabled)
+        positionSaveJob?.cancel()
+        queueManager.saveQueue(isPersistentQueueEnabled, immediate = true)
         preferences.unregisterOnSharedPreferenceChangeListener(this)
 
         player.removeListener(this)
@@ -300,15 +297,18 @@ class PlayerService : InvincibleService(), Player.Listener,
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         mediaItemState.update { mediaItem }
-        queueManager.saveQueue(isPersistentQueueEnabled)
+        val isRestoringQueue = queueManager.isRestoring
+        if (!isRestoringQueue) {
+            queueManager.saveQueue(isPersistentQueueEnabled)
+        }
 
         maybeRecoverPlaybackError()
         audioEffectManager.maybeNormalizeVolume()
-        maybeProcessRadio()
+        if (!isRestoringQueue) {
+            maybeProcessRadio()
+            prefetchNextTrack()
+        }
         maybeFetchLyrics(mediaItem)
-
-        // Trigger prefetch here
-        prefetchNextTrack()
 
         mediaItem?.mediaId?.let { videoId ->
             coroutineScope.launch {
@@ -330,7 +330,29 @@ class PlayerService : InvincibleService(), Player.Listener,
     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
         if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED || reason == Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) {
             mediaSessionManager.updateQueue(timeline)
+            if (!queueManager.isRestoring && reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+                queueManager.saveQueue(isPersistentQueueEnabled)
+            }
+            if (!queueManager.isRestoring && player.shouldBePlaying) {
+                prefetchNextTrack()
+            }
+        }
+    }
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+        positionSaveJob?.cancel()
+        if (isPlaying) {
             prefetchNextTrack()
+            positionSaveJob = coroutineScope.launch {
+                while (isActive) {
+                    delay(15.seconds)
+                    withContext(Dispatchers.Main) {
+                        queueManager.savePositionOnly(isPersistentQueueEnabled)
+                    }
+                }
+            }
+        } else {
+            positionSaveJob = null
         }
     }
 
@@ -474,7 +496,9 @@ class PlayerService : InvincibleService(), Player.Listener,
                 Player.EVENT_POSITION_DISCONTINUITY
             )
         ) {
-            if (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) && !player.playWhenReady) {
+            if (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) && !player.playWhenReady && !queueManager.isRestoring) {
+                queueManager.saveQueue(isPersistentQueueEnabled, immediate = true)
+            } else if (events.contains(Player.EVENT_POSITION_DISCONTINUITY) && !queueManager.isRestoring) {
                 queueManager.saveQueue(isPersistentQueueEnabled)
             }
             val notification = notification()
@@ -522,9 +546,11 @@ class PlayerService : InvincibleService(), Player.Listener,
         when (key) {
             persistentQueueKey -> if (sharedPreferences != null) {
                 isPersistentQueueEnabled =
-                    sharedPreferences.getBoolean(key, isPersistentQueueEnabled)
+                    sharedPreferences.getBoolean(key, true)
                 if (isPersistentQueueEnabled) {
-                    queueManager.saveQueue(true)
+                    queueManager.saveQueue(true, immediate = true)
+                } else {
+                    queueManager.clearQueue(clearPlayer = false)
                 }
             }
 
@@ -617,7 +643,7 @@ class PlayerService : InvincibleService(), Player.Listener,
         val downloadChanges get() = this@PlayerService.downloadManager.downloadChanges
         val activeDownloads get() = this@PlayerService.downloadManager.activeDownloads
 
-        fun clearPersistentQueue() = this@PlayerService.queueManager.clearQueue()
+        fun clearPersistentQueue() = this@PlayerService.queueManager.clearQueue(clearPlayer = true)
 
         fun startSleepTimer(delay: Long) = sleepTimerManager.startTimer(delay)
         fun cancelSleepTimer() = sleepTimerManager.cancelTimer()
@@ -680,9 +706,12 @@ class PlayerService : InvincibleService(), Player.Listener,
                 cacheManager.removeCache(videoId)
             }
             player.prepare()
+        } else if (player.playbackState == Player.STATE_IDLE) {
+            player.prepare()
+        } else if (player.playbackState == Player.STATE_ENDED) {
+            player.seekToDefaultPosition(0)
         }
-        else if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition(0)
-        else player.play()
+        player.play()
     }
 
     private companion object {
