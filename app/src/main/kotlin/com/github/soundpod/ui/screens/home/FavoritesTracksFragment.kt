@@ -2,13 +2,11 @@
 
 package com.github.soundpod.ui.screens.home
 
+import android.animation.Animator
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.Animation
-import android.view.animation.AnimationUtils
-import android.view.animation.PathInterpolator
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +25,7 @@ import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.MainActivity
 import com.github.soundpod.enums.AppThemeColor
 import com.github.soundpod.models.LocalMenuState
+import com.github.soundpod.ui.navigation.createSlideAnimator
 import com.github.soundpod.ui.screens.favorites.FavoriteTracksScreen
 import com.github.soundpod.ui.styling.AppTheme
 import com.github.soundpod.utils.appTheme
@@ -34,30 +33,8 @@ import com.github.soundpod.utils.rememberPreference
 
 class FavoritesTracksFragment : Fragment() {
 
-    override fun onCreateAnimation(transit: Int, enter: Boolean, nextAnim: Int): Animation? {
-        if (nextAnim == 0) {
-            if (enter) {
-                (activity as? MainActivity)?.isSearchOpen = true
-            }
-            return super.onCreateAnimation(transit, enter, nextAnim)
-        }
-
-        val animation = AnimationUtils.loadAnimation(requireContext(), nextAnim).apply {
-            interpolator = PathInterpolator(0.2f, 0.0f, 0.0f, 1.0f)
-        }
-        animation.setAnimationListener(object : Animation.AnimationListener {
-            override fun onAnimationStart(animation: Animation?) {
-                view?.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                (activity as? MainActivity)?.isSearchOpen = enter
-            }
-
-            override fun onAnimationEnd(animation: Animation?) {
-                view?.setLayerType(View.LAYER_TYPE_NONE, null)
-            }
-
-            override fun onAnimationRepeat(animation: Animation?) = Unit
-        })
-        return animation
+    override fun onCreateAnimator(transit: Int, enter: Boolean, nextAnim: Int): Animator? {
+        return createSlideAnimator(enter = enter, nextAnim = nextAnim)
     }
 
     override fun onCreateView(

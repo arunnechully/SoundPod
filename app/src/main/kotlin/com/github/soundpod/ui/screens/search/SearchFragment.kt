@@ -2,14 +2,12 @@
 
 package com.github.soundpod.ui.screens.search
 
+import android.animation.Animator
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.Animation
-import android.view.animation.AnimationUtils
-import android.view.animation.PathInterpolator
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -24,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.core.view.doOnPreDraw
@@ -46,6 +46,7 @@ import com.github.soundpod.enums.AppThemeColor
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.ui.navigation.Routes
 import com.github.soundpod.ui.navigation.Transitions
+import com.github.soundpod.ui.navigation.createSlideAnimator
 import com.github.soundpod.ui.screens.album.AlbumScreen
 import com.github.soundpod.ui.screens.artist.ArtistScreen
 import com.github.soundpod.ui.screens.playlist.OnlinePlaylistScreen
@@ -58,34 +59,12 @@ class SearchFragment : Fragment() {
 
     private var isEnterAnimationFinished by mutableStateOf(false)
 
-    override fun onCreateAnimation(transit: Int, enter: Boolean, nextAnim: Int): Animation? {
-        if (nextAnim == 0) {
-            if (enter) {
-                isEnterAnimationFinished = true
-                (activity as? MainActivity)?.isSearchOpen = true
-            }
-            return super.onCreateAnimation(transit, enter, nextAnim)
-        }
-
-        val animation = AnimationUtils.loadAnimation(requireContext(), nextAnim).apply {
-            interpolator = PathInterpolator(0.2f, 0.0f, 0.0f, 1.0f)
-        }
-        animation.setAnimationListener(object : Animation.AnimationListener {
-            override fun onAnimationStart(animation: Animation?) {
-                view?.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                (activity as? MainActivity)?.isSearchOpen = enter
-            }
-
-            override fun onAnimationEnd(animation: Animation?) {
-                view?.setLayerType(View.LAYER_TYPE_NONE, null)
-                if (enter) {
-                    isEnterAnimationFinished = true
-                }
-            }
-
-            override fun onAnimationRepeat(animation: Animation?) = Unit
-        })
-        return animation
+    override fun onCreateAnimator(transit: Int, enter: Boolean, nextAnim: Int): Animator? {
+        return createSlideAnimator(
+            enter = enter,
+            nextAnim = nextAnim,
+            onEnterFinished = { isEnterAnimationFinished = true }
+        )
     }
 
     @UnstableApi
@@ -124,12 +103,17 @@ class SearchFragment : Fragment() {
                             color = MaterialTheme.colorScheme.background,
                             modifier = Modifier.fillMaxSize()
                         ) {
+                            val keyboardController = LocalSoftwareKeyboardController.current
+                            val focusManager = LocalFocusManager.current
+
                             val navigateToSettings = {
                                 val settingsIntent = Intent(context, SettingsActivity::class.java)
                                 context.startActivity(settingsIntent)
                             }
 
                             val closeSearch = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
                                 if (isAdded && !parentFragmentManager.isStateSaved) {
                                     parentFragmentManager.popBackStack()
                                 }

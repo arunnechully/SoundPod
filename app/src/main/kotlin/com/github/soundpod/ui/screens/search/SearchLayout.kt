@@ -127,12 +127,8 @@ fun NewSearchLayout(
         onSpeechResult = { spokenText -> performSearch(spokenText) }
     )
 
-    BackHandler {
-        if (confirmedSearchQuery != null) {
-            confirmedSearchQuery = null
-        } else {
-            onBack()
-        }
+    BackHandler(enabled = confirmedSearchQuery != null) {
+        confirmedSearchQuery = null
     }
 
     LaunchedEffect(currentQueryText) {

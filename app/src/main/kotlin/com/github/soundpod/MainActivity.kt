@@ -19,10 +19,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -42,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -116,7 +114,7 @@ class MainActivity : FragmentActivity() {
     internal var navigateToAlbumAction: ((String) -> Unit)? = null
     internal var navigateToArtistAction: ((String) -> Unit)? = null
     internal var navigateToFavoriteTracksAction: (() -> Unit)? = null
-    internal var isSearchOpen by mutableStateOf(false)
+    internal var searchTransitionProgress by mutableFloatStateOf(0f)
     private var data by mutableStateOf<Uri?>(null)
 
     override fun onStart() {
@@ -245,26 +243,9 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            DisposableEffect(supportFragmentManager) {
-                val backStackListener = FragmentManager.OnBackStackChangedListener {
-                    if (supportFragmentManager.backStackEntryCount == 0) {
-                        isSearchOpen = false
-                    }
-                }
-                supportFragmentManager.addOnBackStackChangedListener(backStackListener)
-                onDispose {
-                    supportFragmentManager.removeOnBackStackChangedListener(backStackListener)
-                }
+            LaunchedEffect(supportFragmentManager) {
+                searchTransitionProgress = if (supportFragmentManager.backStackEntryCount > 0) 1f else 0f
             }
-
-            val searchTransitionProgress by animateFloatAsState(
-                targetValue = if (isSearchOpen) 1f else 0f,
-                animationSpec = tween(
-                    durationMillis = if (isSearchOpen) 450 else 420,
-                    easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
-                ),
-                label = "searchBackgroundTransition"
-            )
 
             AppTheme(
                 darkTheme = darkTheme,
@@ -321,13 +302,16 @@ class MainActivity : FragmentActivity() {
                                     )
                                 }
 
-                                if (searchTransitionProgress > 0f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(ComposeColor.Black.copy(alpha = 0.25f * searchTransitionProgress))
-                                    )
-                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .drawBehind {
+                                            val progress = searchTransitionProgress
+                                            if (progress > 0f) {
+                                                drawRect(ComposeColor.Black.copy(alpha = 0.25f * progress))
+                                            }
+                                        }
+                                )
 
                                 AndroidView(
                                     factory = { ctx ->
@@ -487,10 +471,10 @@ class MainActivity : FragmentActivity() {
         supportFragmentManager.beginTransaction()
             .setReorderingAllowed(true)
             .setCustomAnimations(
-                R.anim.search_enter,
+                R.animator.search_enter,
                 0,
                 0,
-                R.anim.search_pop_exit
+                R.animator.search_pop_exit
             )
             .replace(R.id.search_fragment_container, SearchFragment(), SearchFragment.TAG)
             .addToBackStack(SearchFragment.TAG)
@@ -504,10 +488,10 @@ class MainActivity : FragmentActivity() {
         supportFragmentManager.beginTransaction()
             .setReorderingAllowed(true)
             .setCustomAnimations(
-                R.anim.search_enter,
+                R.animator.search_enter,
                 0,
                 0,
-                R.anim.search_pop_exit
+                R.animator.search_pop_exit
             )
             .replace(R.id.search_fragment_container, HistoryFragment(), HistoryFragment.TAG)
             .addToBackStack(HistoryFragment.TAG)
@@ -521,10 +505,10 @@ class MainActivity : FragmentActivity() {
         supportFragmentManager.beginTransaction()
             .setReorderingAllowed(true)
             .setCustomAnimations(
-                R.anim.search_enter,
+                R.animator.search_enter,
                 0,
                 0,
-                R.anim.search_pop_exit
+                R.animator.search_pop_exit
             )
             .replace(R.id.search_fragment_container, FavoritesTracksFragment(), FavoritesTracksFragment.TAG)
             .addToBackStack(FavoritesTracksFragment.TAG)
