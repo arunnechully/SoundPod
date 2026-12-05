@@ -7,7 +7,10 @@ import android.content.Intent
 import android.media.audiofx.AudioEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
@@ -20,37 +23,50 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
+import com.github.soundpod.db
 import com.github.soundpod.enums.BuiltInPlaylist
+import com.github.soundpod.enums.PlaylistSortBy
+import com.github.soundpod.enums.SortOrder
+import com.github.soundpod.models.Playlist
+import com.github.soundpod.query
 import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.ui.components.HorizontalTabs
+import com.github.soundpod.ui.components.TextFieldDialog
 import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.common.StaticScreenLayout
 import com.github.soundpod.ui.navigation.Routes
-import com.github.soundpod.ui.screens.home.HomeFavorites
 import com.github.soundpod.ui.screens.home.FollowingScreen
 import com.github.soundpod.ui.screens.home.HomeAlbums
 import com.github.soundpod.ui.screens.home.HomeArtistList
+import com.github.soundpod.ui.screens.home.HomeFavorites
 import com.github.soundpod.ui.screens.home.HomePlaylists
 import com.github.soundpod.ui.screens.home.HomeSongs
 import com.github.soundpod.ui.screens.home.QuickPicks
 import com.github.soundpod.utils.HomeTab
+import com.github.soundpod.utils.playlistSortByKey
+import com.github.soundpod.utils.playlistSortOrderKey
 import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.toast
+import com.github.soundpod.viewmodels.home.HomePlaylistsViewModel
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -81,6 +97,41 @@ fun SamsungHome(
 
     var showDropDown by remember { mutableStateOf(false) }
 
+    var sortBy by rememberPreference(playlistSortByKey, PlaylistSortBy.Name)
+    var sortOrder by rememberPreference(playlistSortOrderKey, SortOrder.Ascending)
+
+    val viewModel: HomePlaylistsViewModel = viewModel()
+
+    LaunchedEffect(sortBy, sortOrder) {
+        viewModel.loadPlaylists(
+            sortBy = sortBy,
+            sortOrder = sortOrder
+        )
+    }
+
+    var isCreatingANewPlaylist by rememberSaveable { mutableStateOf(false) }
+
+    val playlistName = stringResource(R.string.playlist)
+
+    if (isCreatingANewPlaylist) {
+        TextFieldDialog(
+            title = stringResource(id = R.string.new_playlist),
+            hintText = stringResource(id = R.string.playlist_name_hint),
+            initialTextInput = "$playlistName %03d".format(viewModel.items.size + 1),
+            onDismiss = {
+                isCreatingANewPlaylist = false
+            },
+            onDone = { text ->
+                query {
+                    db.insert(Playlist(name = text))
+                }
+                isCreatingANewPlaylist = false
+            }
+        )
+    }
+
+    val currentTab = activeTabs.getOrNull(pagerState.currentPage)
+
     StaticScreenLayout(
         title = {
             Text(
@@ -93,6 +144,21 @@ fun SamsungHome(
         scrollable = false,
         horizontalPadding = 0.dp,
         actions = {
+            AnimatedVisibility(
+                visible = currentTab == HomeTab.Playlists,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                IconButton(
+                    onClick = { isCreatingANewPlaylist = true },
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.add),
+                        contentDescription = stringResource(R.string.add_to_playlist),
+                        tint = colorPalette.text
+                    )
+                }
+            }
             IconButton(
                 onClick = onSearchClick,
             ) {
@@ -125,11 +191,15 @@ fun SamsungHome(
                     },
                     onClick = {
                         binder?.player?.audioSessionId?.let { sessionId ->
-                            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-                                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
-                                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-                                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-                            }
+                            val intent =
+                                Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                                    putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+                                    putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                                    putExtra(
+                                        AudioEffect.EXTRA_CONTENT_TYPE,
+                                        AudioEffect.CONTENT_TYPE_MUSIC
+                                    )
+                                }
 
                             try {
                                 activityResultLauncher.launch(intent)
