@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="home">Inicio</string>
     <string name="songs">Canciones</string>
     <string name="playlists">Listas</string>
@@ -177,6 +177,7 @@
     <string name="sleep_timer_ended">El temporizador de apagado ha terminado</string>
     <string name="now_playing">Reproduciendo</string>
     <string name="clear_queue">Limpiar la cola</string>
+    <string name="queue_cleared" tools:ignore="MissingTranslation">Queue cleared</string>
     <string name="song_deleted_queue">Canción eliminada de la cola</string>
     <string name="undo">Deshacer</string>
     <string name="song_deleted_playlist">Canción eliminada de la lista</string>
