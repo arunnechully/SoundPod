@@ -432,4 +432,5 @@
     <string name="delete">Supprimer</string>
     <string name="clear_search">Effacer la recherche</string>
     <string name="voice_search">Recherche vocale</string>
+    <string name="no_search_history_description">Type to search songs, albums, or artists</string>
 </resources>
