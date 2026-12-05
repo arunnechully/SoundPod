@@ -1,4 +1,4 @@
-package com.github.soundpod.ui.components
+package com.github.soundpod.ui.components.common
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
 import com.github.soundpod.models.SortBy
-import com.github.soundpod.ui.components.common.IconSource
+import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.ui.screens.settings.SettingRow
 
 @Composable
@@ -96,7 +96,7 @@ fun <T : SortBy> SortingHeader(
                     colors = MenuItemColors(
                         textColor = if (isSelected) colorPalette.accent else colorPalette.text,
                         leadingIconColor = if (isSelected) colorPalette.accent else colorPalette.text,
-                        trailingIconColor = if (isSelected) colorPalette.accent else colorPalette.text ,
+                        trailingIconColor = if (isSelected) colorPalette.accent else colorPalette.text,
                         disabledTextColor = colorPalette.text.copy(alpha = 0.38f),
                         disabledLeadingIconColor = colorPalette.text.copy(alpha = 0.38f),
                         disabledTrailingIconColor = colorPalette.text.copy(alpha = 0.38f),

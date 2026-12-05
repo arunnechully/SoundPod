@@ -23,7 +23,7 @@ import com.github.soundpod.enums.SongSortBy
 import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
-import com.github.soundpod.ui.components.SortingHeader
+import com.github.soundpod.ui.components.common.SortingHeader
 import com.github.soundpod.ui.items.ListItemPlaceholder
 import com.github.soundpod.ui.items.SongItem
 import com.github.soundpod.ui.screens.search.ItemsPage

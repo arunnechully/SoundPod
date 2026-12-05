@@ -1,4 +1,4 @@
-package com.github.soundpod.ui.components
+package com.github.soundpod.ui.components.common
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
+import com.github.soundpod.ui.components.CustomDropdownMenu
+import com.github.soundpod.ui.components.CustomDropdownMenuScope
 
 @Composable
 fun StaticScreenLayout(

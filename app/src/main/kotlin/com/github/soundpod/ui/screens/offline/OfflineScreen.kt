@@ -38,7 +38,7 @@ import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.Song
 import com.github.soundpod.query
 import com.github.soundpod.ui.components.common.SettingsCard
-import com.github.soundpod.ui.components.StaticScreenLayout
+import com.github.soundpod.ui.components.common.StaticScreenLayout
 import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.songSortByKey
 import com.github.soundpod.utils.songSortOrderKey

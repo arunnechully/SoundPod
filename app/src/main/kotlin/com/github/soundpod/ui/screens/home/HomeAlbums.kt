@@ -20,7 +20,7 @@ import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.enums.AlbumSortBy
 import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.Album
-import com.github.soundpod.ui.components.SortingHeader
+import com.github.soundpod.ui.components.common.SortingHeader
 import com.github.soundpod.ui.items.LocalAlbumItem
 import com.github.soundpod.utils.albumSortByKey
 import com.github.soundpod.utils.albumSortOrderKey

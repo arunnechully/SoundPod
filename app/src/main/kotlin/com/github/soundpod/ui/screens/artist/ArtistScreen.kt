@@ -41,7 +41,7 @@ import androidx.media3.common.util.UnstableApi
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.R
-import com.github.soundpod.ui.components.ParallaxScreenLayout
+import com.github.soundpod.ui.components.common.ParallaxScreenLayout
 import com.github.soundpod.viewmodels.ArtistViewModel
 import kotlinx.coroutines.launch
 

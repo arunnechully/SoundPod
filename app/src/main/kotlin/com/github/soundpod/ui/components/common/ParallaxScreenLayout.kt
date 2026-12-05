@@ -1,4 +1,4 @@
-package com.github.soundpod.ui.components
+package com.github.soundpod.ui.components.common
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -62,6 +62,9 @@ import androidx.compose.ui.unit.dp
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.R
+import com.github.soundpod.ui.components.AdaptiveThumbnail
+import com.github.soundpod.ui.components.CustomDropdownMenu
+import com.github.soundpod.ui.components.CustomDropdownMenuScope
 import com.github.soundpod.utils.isLandscape
 import kotlinx.coroutines.launch
 import kotlin.math.abs

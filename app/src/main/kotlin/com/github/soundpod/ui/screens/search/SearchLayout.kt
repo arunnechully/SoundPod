@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +45,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -60,9 +60,11 @@ import com.github.soundpod.db
 import com.github.soundpod.models.SearchQuery
 import com.github.soundpod.query
 import com.github.soundpod.ui.animations.LoadingAnimation
-import com.github.soundpod.ui.components.StaticScreenLayout
 import com.github.soundpod.ui.components.common.SettingsCard
+import com.github.soundpod.ui.components.common.StaticScreenLayout
 import com.github.soundpod.ui.navigation.Routes
+import com.github.soundpod.ui.screens.settings.SettingRow
+import com.github.soundpod.ui.screens.settings.SettingsColumn
 import com.github.soundpod.utils.pauseSearchHistoryKey
 import com.github.soundpod.utils.preferences
 import com.github.soundpod.utils.rememberVoiceSearchLauncher
@@ -197,7 +199,7 @@ fun NewSearchLayout(
             )
         },
         scrollable = false,
-        horizontalPadding = 14.dp,
+        horizontalPadding = if (isLoadingSuggestions) 0.dp else 14.dp,
         onBackClick = onBack,
         actions = {
             Crossfade(targetState = textFieldState.text.isEmpty()) { isEmpty ->
@@ -228,87 +230,87 @@ fun NewSearchLayout(
             }
         }
     ) {
-//        Column(
-//            modifier = Modifier
-//                .fillMaxSize(),
-//                .weight(1f),
-//            horizontalAlignment = Alignment.CenterHorizontally
-//        ) {
-//            Spacer(modifier = Modifier.height(6.dp))
+        when {
+            confirmedSearchQuery != null -> {
+                OnlineSearch(
+                    songResults = searchViewModel.songResults,
+                    albumResults = searchViewModel.albumResults,
+                    artistResults = searchViewModel.artistResults,
+                    videoResults = searchViewModel.videoResults,
+                    playlistResults = searchViewModel.playlistResults,
+                    isLoading = searchViewModel.isLoading,
+                    onAlbumClick = onAlbumClick,
+                    onArtistClick = onArtistClick,
+                    onPlaylistClick = onPlaylistClick,
+                    onViewAllClick = { category ->
+                        navController.navigate("${Routes.SearchResult}/${confirmedSearchQuery}/$category")
+                    }
+                )
+            }
 
-            when {
-                confirmedSearchQuery != null -> {
-                    OnlineSearch(
-                        songResults = searchViewModel.songResults,
-                        albumResults = searchViewModel.albumResults,
-                        artistResults = searchViewModel.artistResults,
-                        videoResults = searchViewModel.videoResults,
-                        playlistResults = searchViewModel.playlistResults,
-                        isLoading = searchViewModel.isLoading,
-                        onAlbumClick = onAlbumClick,
-                        onArtistClick = onArtistClick,
-                        onPlaylistClick = onPlaylistClick,
-                        onViewAllClick = { category ->
-                            navController.navigate("${Routes.SearchResult}/${confirmedSearchQuery}/$category")
+            currentQueryText.isNotEmpty() -> {
+
+                if (isLoadingSuggestions) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            LoadingAnimation(modifier = Modifier.size(50.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.loading),
+                                style = typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                    )
-                }
-
-                currentQueryText.isNotEmpty() -> {
+                    }
+                } else {
                     SettingsCard {
-                        if (isLoadingSuggestions) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    LoadingAnimation(modifier = Modifier.size(50.dp))
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.loading),
-                                        style = typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        LazyColumn {
+                            suggestionsResult?.getOrNull()?.let { suggestions ->
+                                items(items = suggestions) { suggestion ->
+                                    SettingRow(
+                                        title = suggestion,
+                                        onClick = { performSearch(suggestion) },
+                                        verticalAlignment = Alignment.CenterVertically
                                     )
-                                }
-                            }
-                        } else {
-                            LazyColumn(
-                                contentPadding = PaddingValues(bottom = playerPadding + 16.dp)
-                            ) {
-                                suggestionsResult?.getOrNull()?.let { suggestions ->
-                                    items(items = suggestions) { suggestion ->
-                                        SuggestionItem(
-                                            text = suggestion,
-                                            onClick = { performSearch(suggestion) },
-                                            color = colorPalette.text
-                                        )
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 18.dp),
-                                            color = colorPalette.text.copy(alpha = 0.1f)
-                                        )
-                                    }
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 18.dp),
+                                        color = colorPalette.text.copy(alpha = 0.1f)
+                                    )
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                history.isNotEmpty() -> {
-                    HistorySection(
-                        history = history,
-                        onHistoryClick = { performSearch(it) },
-                        onDeleteClick = { query { db.delete(it) } },
-                        onClearAllClick = { query { db.clearQueries() } },
-                        colorPalette = colorPalette,
-                        playerPadding = playerPadding
+            history.isNotEmpty() -> {
+                HistorySection(
+                    history = history,
+                    onHistoryClick = { performSearch(it) },
+                    onDeleteClick = { query { db.delete(it) } },
+                    onClearAllClick = { query { db.clearQueries() } },
+                    colorPalette = colorPalette,
+                    playerPadding = playerPadding
+                )
+            }
+
+            else -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    //empty state
+                    SettingsColumn(
+                        title = stringResource(R.string.no_search_history),
+                        description = stringResource(id = R.string.no_search_history_description),
+                        titleAlignment = TextAlign.Center,
+                        titleStyle = typography.titleMedium,
+                        descriptionColor = colorPalette.accent,
+                        descriptionAlignment = TextAlign.Center
                     )
                 }
-
-                else -> {
-                    EmptySearchPlaceholder(color = colorPalette.text)
-                }
             }
-//        }
+        }
     }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()

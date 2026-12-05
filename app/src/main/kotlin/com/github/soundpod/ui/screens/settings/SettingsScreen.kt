@@ -15,7 +15,7 @@ import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
 import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.common.SettingsCard
-import com.github.soundpod.ui.components.StaticScreenLayout
+import com.github.soundpod.ui.components.common.StaticScreenLayout
 import com.github.soundpod.ui.navigation.SettingsDestinations
 import com.github.soundpod.ui.screens.player.AddToListScreen
 import com.github.soundpod.ui.screens.player.TrackDetails

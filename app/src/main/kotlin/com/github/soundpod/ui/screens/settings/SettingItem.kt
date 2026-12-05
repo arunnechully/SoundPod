@@ -33,13 +33,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.github.core.ui.LocalAppearance
+import com.github.soundpod.ui.components.ThemeSelectorDialog
 import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.common.SettingsCard
-import com.github.soundpod.ui.components.ThemeSelectorDialog
 
 @Composable
 inline fun <reified T : Enum<T>> EnumValueSelectorSettingsEntry(
@@ -275,15 +276,20 @@ fun SettingsColumn(
     icon: IconSource? = null,
     leadingContent: @Composable (() -> Unit)? = null,
     title: String,
+    titleStyle: TextStyle = MaterialTheme.typography.bodyLarge,
+    titleColor: Color = LocalAppearance.current.colorPalette.text,
     titleAlignment: TextAlign = TextAlign.Start,
     description: String? = null,
+    descriptionStyle: TextStyle = MaterialTheme.typography.bodySmall,
+    descriptionColor: Color = LocalAppearance.current.colorPalette.accent,
+    descriptionAlignment: TextAlign = TextAlign.Start,
     onClick: (() -> Unit)? = null,
     onClickString: ((String) -> Unit)? = null,
     isEnabled: Boolean = true,
     trailingContent: @Composable (() -> Unit)? = null,
     showDivider: Boolean = false,
-    verticalPadding: androidx.compose.ui.unit.Dp = 0.dp,
-    descriptionColor: Color = LocalAppearance.current.colorPalette.accent
+    verticalPadding: androidx.compose.ui.unit.Dp = 0.dp
+
 ) {
     val (colorPalette) = LocalAppearance.current
 
@@ -342,8 +348,8 @@ fun SettingsColumn(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colorPalette.text,
+                        style = titleStyle,
+                        color = titleColor,
                         textAlign = titleAlignment,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -351,8 +357,10 @@ fun SettingsColumn(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = descriptionColor
+                            style = descriptionStyle,
+                            color = descriptionColor,
+                            textAlign = descriptionAlignment,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }

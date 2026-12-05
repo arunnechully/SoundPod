@@ -22,7 +22,7 @@ import com.github.soundpod.models.HistorySortBy
 import com.github.soundpod.ui.components.ConfirmationDialog
 import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.SongListContent
-import com.github.soundpod.ui.components.StaticScreenLayout
+import com.github.soundpod.ui.components.common.StaticScreenLayout
 import com.github.soundpod.ui.components.TextFieldDialog
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.forcePlayAtIndex

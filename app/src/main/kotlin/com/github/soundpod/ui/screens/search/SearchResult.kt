@@ -25,7 +25,7 @@ import com.github.soundpod.models.ActionInfo
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.components.common.SettingsCard
-import com.github.soundpod.ui.components.StaticScreenLayout
+import com.github.soundpod.ui.components.common.StaticScreenLayout
 import com.github.soundpod.ui.components.SwipeToActionBox
 import com.github.soundpod.ui.items.AlbumItem
 import com.github.soundpod.ui.items.ArtistItem

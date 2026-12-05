@@ -1,6 +1,5 @@
 package com.github.soundpod.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -40,6 +39,7 @@ import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.models.Song
 import com.github.soundpod.models.SortBy
+import com.github.soundpod.ui.components.common.SortingHeader
 import com.github.soundpod.ui.items.LocalSongItem
 import com.github.soundpod.utils.asMediaItem
 import sh.calvin.reorderable.ReorderableItem

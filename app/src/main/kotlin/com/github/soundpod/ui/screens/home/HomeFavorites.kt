@@ -29,7 +29,7 @@ import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.FavoritesCard
-import com.github.soundpod.ui.components.StaticScreenLayout
+import com.github.soundpod.ui.components.common.StaticScreenLayout
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.forcePlayFromBeginning
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
