@@ -257,7 +257,7 @@
     <string name="notifications">Notificações</string>
     <string name="update_now">Atualizar agora</string>
     <string name="latest_version_installed">A versão mais recente já está instalada</string>
-    <string name="installing_update">Instalando atualização…</string>
+    <string name="installing_update">Instalando atualização...</string>
     <string name="update_manually">Atualizar manualmente pela pasta Downloads</string>
     <string name="update_failed">Falha na atualização</string>
     <string name="updates_available">Nova atualização disponível</string>
