@@ -11,12 +11,18 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.FragmentContainerView
+import androidx.fragment.app.FragmentManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -43,13 +49,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -60,12 +70,14 @@ import com.github.innertube.requests.playlistPage
 import com.github.innertube.requests.song
 import com.github.soundpod.enums.AppThemeColor
 import com.github.soundpod.models.LocalMenuState
+import com.github.soundpod.models.MenuState
 import com.github.soundpod.service.PlayerService
 import com.github.soundpod.github.UpdateCheckWorker
 import com.github.soundpod.ui.navigation.MainNavigation
 import com.github.soundpod.ui.navigation.Routes
 import com.github.soundpod.ui.navigation.SettingsDestinations
 import com.github.soundpod.ui.screens.player.SharedPlayer
+import com.github.soundpod.ui.screens.search.SearchFragment
 import com.github.soundpod.ui.styling.AppTheme
 import com.github.soundpod.utils.appTheme
 import com.github.soundpod.utils.asMediaItem
@@ -81,7 +93,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             if (service is PlayerService.Binder) this@MainActivity.binder = service
@@ -94,7 +106,12 @@ class MainActivity : ComponentActivity() {
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ){}
-    private var binder by mutableStateOf<PlayerService.Binder?>(null)
+    internal var binder by mutableStateOf<PlayerService.Binder?>(null)
+    internal val menuState = MenuState()
+    internal var playerBottomPadding by mutableStateOf(0.dp)
+    internal var isPlayerExpanded by mutableStateOf(false)
+    internal var collapsePlayerAction: (() -> Unit)? = null
+    internal var isSearchOpen by mutableStateOf(false)
     private var data by mutableStateOf<Uri?>(null)
 
     override fun onStart() {
@@ -179,6 +196,50 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val navBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            LaunchedEffect(navBarsBottom) {
+                playerBottomPadding = 60.dp + navBarsBottom
+            }
+            LaunchedEffect(playerState.currentValue) {
+                isPlayerExpanded = playerState.currentValue == SheetValue.Expanded
+            }
+            DisposableEffect(scope, playerState) {
+                collapsePlayerAction = {
+                    scope.launch { playerState.partialExpand() }
+                }
+                onDispose { collapsePlayerAction = null }
+            }
+            DisposableEffect(navController) {
+                val listener = NavController.OnDestinationChangedListener { _, _, _ ->
+                    closeSearchFragment()
+                }
+                navController.addOnDestinationChangedListener(listener)
+                onDispose {
+                    navController.removeOnDestinationChangedListener(listener)
+                }
+            }
+
+            DisposableEffect(supportFragmentManager) {
+                val backStackListener = FragmentManager.OnBackStackChangedListener {
+                    if (supportFragmentManager.findFragmentByTag(SearchFragment.TAG) == null) {
+                        isSearchOpen = false
+                    }
+                }
+                supportFragmentManager.addOnBackStackChangedListener(backStackListener)
+                onDispose {
+                    supportFragmentManager.removeOnBackStackChangedListener(backStackListener)
+                }
+            }
+
+            val searchTransitionProgress by animateFloatAsState(
+                targetValue = if (isSearchOpen) 1f else 0f,
+                animationSpec = tween(
+                    durationMillis = if (isSearchOpen) 450 else 420,
+                    easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+                ),
+                label = "searchBackgroundTransition"
+            )
+
             AppTheme(
                 darkTheme = darkTheme,
                 usePureBlack = false,
@@ -187,9 +248,10 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    CompositionLocalProvider(value = LocalPlayerServiceBinder provides binder) {
-                        val menuState = LocalMenuState.current
-
+                    CompositionLocalProvider(
+                        LocalPlayerServiceBinder provides binder,
+                        LocalMenuState provides menuState
+                    ) {
                         SharedPlayer(
                             navController = navController,
                             sheetState = playerState,
@@ -206,18 +268,46 @@ class MainActivity : ComponentActivity() {
                                 context.startActivity(intent)
                             }
                         ) {
-                            MainNavigation(
-                                navController = navController,
-                                sheetState = playerState,
-                                onNavigateToSettings = {
-                                    val intent = Intent(context, SettingsActivity::class.java)
-                                    context.startActivity(intent)
-                                },
-                                onNavigateToSearch = {
-                                    val intent = Intent(context, SearchActivity::class.java)
-                                    context.startActivity(intent)
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            translationX = -size.width * 0.25f * searchTransitionProgress
+                                        }
+                                ) {
+                                    MainNavigation(
+                                        navController = navController,
+                                        sheetState = playerState,
+                                        onNavigateToSettings = {
+                                            val intent = Intent(context, SettingsActivity::class.java)
+                                            context.startActivity(intent)
+                                        },
+                                        onNavigateToSearch = {
+                                            openSearchFragment()
+                                        }
+                                    )
                                 }
-                            )
+
+                                if (searchTransitionProgress > 0f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(ComposeColor.Black.copy(alpha = 0.25f * searchTransitionProgress))
+                                    )
+                                }
+
+                                AndroidView(
+                                    factory = { ctx ->
+                                        FragmentContainerView(ctx).apply {
+                                            id = R.id.search_fragment_container
+                                            isClickable = false
+                                            isFocusable = false
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
 
                         if (menuState.isDisplayed) {
@@ -356,6 +446,33 @@ class MainActivity : ComponentActivity() {
             ExistingPeriodicWorkPolicy.KEEP,
             workRequest
         )
+    }
+
+    private fun openSearchFragment() {
+        if (supportFragmentManager.isStateSaved) return
+        if (supportFragmentManager.findFragmentByTag(SearchFragment.TAG) != null) return
+
+        supportFragmentManager.beginTransaction()
+            .setReorderingAllowed(true)
+            .setCustomAnimations(
+                R.anim.search_enter,
+                0,
+                0,
+                R.anim.search_pop_exit
+            )
+            .replace(R.id.search_fragment_container, SearchFragment(), SearchFragment.TAG)
+            .addToBackStack(SearchFragment.TAG)
+            .commit()
+    }
+
+    private fun closeSearchFragment() {
+        if (supportFragmentManager.isStateSaved) return
+        if (supportFragmentManager.findFragmentByTag(SearchFragment.TAG) != null) {
+            supportFragmentManager.popBackStack(
+                SearchFragment.TAG,
+                FragmentManager.POP_BACK_STACK_INCLUSIVE
+            )
+        }
     }
 }
 

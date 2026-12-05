@@ -106,6 +106,7 @@ ksp {
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.activity)
+    implementation(libs.fragment.ktx)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.compose.foundation)

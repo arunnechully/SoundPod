@@ -79,6 +79,7 @@ import kotlin.time.Duration.Companion.milliseconds
 @Composable
 fun NewSearchLayout(
     initialTextInput: String = "",
+    focusWhenReady: Boolean = true,
     navController: NavController,
     onBack: () -> Unit = { navController.popBackStack() },
     onAlbumClick: (String) -> Unit,
@@ -312,7 +313,9 @@ fun NewSearchLayout(
             }
         }
     }
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
+    LaunchedEffect(focusWhenReady) {
+        if (focusWhenReady) {
+            focusRequester.requestFocus()
+        }
     }
 }
