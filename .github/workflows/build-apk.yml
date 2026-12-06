@@ -46,7 +46,10 @@ jobs:
 
           TAG="nightly-v${VERSION_CODE}"
 
-          if [ "$FORCE" = "true" ]; then
+          if [[ "$VERSION_NAME" != *-nightly* ]]; then
+            echo "versionName '${VERSION_NAME}' is not a nightly version (expected e.g. 2.1.0-nightly), skipping build"
+            SHOULD_BUILD=false
+          elif [ "$FORCE" = "true" ]; then
             echo "Force build requested, ignoring existing release for ${TAG}"
             SHOULD_BUILD=true
           elif gh release view "$TAG" >/dev/null 2>&1; then
