@@ -339,6 +339,10 @@
     <string name="remove_songs_confirmation">Deseja remover as músicas selecionadas?</string>
     <string name="beta_updates">Acesso antecipado (Beta)</string>
     <string name="beta_updates_description">Ative para receber versões de teste.</string>
+    <string name="update_channel" tools:ignore="MissingTranslation">Update channel</string>
+    <string name="update_channel_stable" tools:ignore="MissingTranslation">Stable</string>
+    <string name="update_channel_beta" tools:ignore="MissingTranslation">Beta (Early access)</string>
+    <string name="update_channel_nightly" tools:ignore="MissingTranslation">Nightly</string>
     <string name="player_style">Estilo do reprodutor</string>
     <string name="home_style">Estilo das abas</string>
     <string name="modern">Moderno</string>

@@ -177,7 +177,7 @@
     <string name="sleep_timer_ended">Minuterie de sommeil terminée</string>
     <string name="now_playing">En cours de lecture</string>
     <string name="clear_queue">Effacer la file d\'attente</string>
-    <string name="queue_cleared" tools:ignore="MissingTranslation">Queue cleared</string>
+    <string name="queue_cleared" tools:ignore="MissingTranslation">File d\'attente vidée</string>
     <string name="song_deleted_queue">Titre supprimé de la file d\'attente</string>
     <string name="undo">Annuler</string>
     <string name="song_deleted_playlist">Titre supprimé de la playlist</string>
@@ -339,6 +339,10 @@
     <string name="remove_songs_confirmation">Êtes-vous sûr de vouloir supprimer les titres sélectionnés ?</string>
     <string name="beta_updates">Accès anticipé (Bêta)</string>
     <string name="beta_updates_description">Activer la réception des versions préliminaires.</string>
+    <string name="update_channel" tools:ignore="MissingTranslation">Canal de mise à jour</string>
+    <string name="update_channel_stable" tools:ignore="MissingTranslation">Stable</string>
+    <string name="update_channel_beta" tools:ignore="MissingTranslation">Bêta (Accès anticipé)</string>
+    <string name="update_channel_nightly" tools:ignore="MissingTranslation">Nightly</string>
     <string name="player_style">Style de lecteur</string>
     <string name="home_style">Style de l\'écran d\'accueil</string>
     <string name="modern">Moderne</string>
