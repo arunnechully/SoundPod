@@ -1,0 +1,2 @@
+• Replace Lottie loading animation with a Compose Canvas implementation
+• Rewrite LoadingAnimation as orbiting Compose Canvas dots

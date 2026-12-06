@@ -11,28 +11,47 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import com.github.core.ui.LocalAppearance
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
 private const val DesignSize = 500f
-private const val HalfSide = 57f
-private const val OrbitRadius = 93f
-private const val BaseDurationMs = 1030
+private const val DotRadius = 52f
+private const val MergedRadius = 82f
+private const val OrbitRadius = 98f
+private const val DotCount = 4
+private const val BaseDurationMs = 1800
+private const val SpreadHoldEnd = 0.20f
+private const val MergeEnd = 0.45f
+private const val BlobHoldEnd = 0.58f
+private const val ExpandEnd = 0.83f
 
-private val Slots = arrayOf(
-    Offset(0f, -OrbitRadius),
-    Offset(OrbitRadius, 0f),
-    Offset(0f, OrbitRadius),
-    Offset(-OrbitRadius, 0f)
-)
+private val MoveEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+private val SpinEasing = CubicBezierEasing(0.45f, 0f, 0.25f, 1f)
 
-private val ShapeEasing = CubicBezierEasing(0.333f, 0f, 0.667f, 1f)
+private fun spreadAt(p: Float): Float = when {
+    p < SpreadHoldEnd -> 1f
+    p < MergeEnd -> 1f - MoveEasing.transform((p - SpreadHoldEnd) / (MergeEnd - SpreadHoldEnd))
+    p < BlobHoldEnd -> 0f
+    p < ExpandEnd -> MoveEasing.transform((p - BlobHoldEnd) / (ExpandEnd - BlobHoldEnd))
+    else -> 1f
+}
+
+private fun companionColorOf(accent: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(accent.toArgb(), hsv)
+    hsv[0] = (hsv[0] + 35f) % 360f
+    if (hsv[1] < 0.15f) return lerp(accent, Color.White, 0.5f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
 
 @Composable
 fun LoadingAnimation(
@@ -41,7 +60,7 @@ fun LoadingAnimation(
     isPlaying: Boolean = true
 ) {
     val accent = LocalAppearance.current.colorPalette.accent
-    val darkAccent = lerp(accent, Color.Black, 0.45f)
+    val secondary = remember(accent) { companionColorOf(accent) }
 
     val transition = rememberInfiniteTransition(label = "loading")
     val animated by transition.animateFloat(
@@ -62,34 +81,22 @@ fun LoadingAnimation(
         val scale = size.minDimension / DesignSize
         val center = Offset(size.width / 2f, size.height / 2f)
 
-        for (i in Slots.indices) {
-            // First half: slot i -> i + 1, second half: i + 1 -> i + 2.
-            val segment = if (progress < 0.5f) 0 else 1
-            val t = ShapeEasing.transform(
-                if (segment == 0) progress * 2f else (progress - 0.5f) * 2f
-            )
-            val from = Slots[(i + segment) % 4]
-            val to = Slots[(i + segment + 1) % 4]
-            val position = Offset(
-                x = from.x + (to.x - from.x) * t,
-                y = from.y + (to.y - from.y) * t
-            )
+        val spread = spreadAt(progress)
+        val rotation = SpinEasing.transform(progress) * 2.0 * PI
+        val radius = (DotRadius + (MergedRadius - DotRadius) * (1f - spread)) * scale
+        val orbit = OrbitRadius * spread * scale
+        val blendedSecondary = lerp(accent, secondary, spread)
 
-            // Corner radius: 0 -> HalfSide (circle) -> 0
-            val cornerFraction = if (segment == 0) t else 1f - t
-            val side = HalfSide * 2f * scale
-            val corner = HalfSide * scale * cornerFraction
-
-            val topLeft = center + position * scale - Offset(side / 2f, side / 2f)
-
-            rotate(degrees = 45f, pivot = center + position * scale) {
-                drawRoundRect(
-                    color = if (i % 2 == 0) darkAccent else accent,
-                    topLeft = topLeft,
-                    size = Size(side, side),
-                    cornerRadius = CornerRadius(corner, corner)
+        for (i in 0 until DotCount) {
+            val angle = -PI / 2.0 + i * (PI / 2.0) + rotation
+            drawCircle(
+                color = if (i % 2 == 0) accent else blendedSecondary,
+                radius = radius,
+                center = center + Offset(
+                    x = cos(angle).toFloat() * orbit,
+                    y = sin(angle).toFloat() * orbit
                 )
-            }
+            )
         }
     }
 }
