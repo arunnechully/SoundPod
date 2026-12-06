@@ -118,7 +118,8 @@ jobs:
         run: |
           DATE=$(date -u +%Y%m%d)
           SHORT_SHA="${GITHUB_SHA::7}"
-          VERSION_NAME="${{ needs.check.outputs.version_name }}-${SHORT_SHA}"
+          VERSION_NAME="${{ needs.check.outputs.version_name }}"
+          VERSION_NAME="${VERSION_NAME//-nightly/}-${SHORT_SHA}"
           VERSION_CODE="${{ needs.check.outputs.version_code }}"
           RAW_APK=$(find app/build/outputs/apk/github/nightly -name "*.apk" -type f | head -n 1)
           if [ -z "$RAW_APK" ]; then
@@ -128,7 +129,7 @@ jobs:
 
           mkdir -p release-apks
           ALIGNED_APK="${{ runner.temp }}/aligned.apk"
-          FINAL_APK="release-apks/SoundPod-v${VERSION_NAME}-${VERSION_CODE}-github-nightly-${DATE}.apk"
+          FINAL_APK="release-apks/SoundPod-v${VERSION_NAME}-${VERSION_CODE}-${DATE}.apk"
 
           zipalign -p 4 "$RAW_APK" "$ALIGNED_APK"
           apksigner sign \
@@ -146,7 +147,7 @@ jobs:
       - name: Upload APK to Workflow Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SoundPod-v${{ steps.package_apk.outputs.version_name }}-${{ needs.check.outputs.version_code }}-github-nightly-${{ steps.package_apk.outputs.date }}
+          name: SoundPod-v${{ steps.package_apk.outputs.version_name }}-${{ needs.check.outputs.version_code }}-${{ steps.package_apk.outputs.date }}
           path: release-apks/*.apk
 
       - name: Delete Existing Nightly Release
