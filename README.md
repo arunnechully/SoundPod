@@ -11,11 +11,15 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Android-brightgreen.svg" alt="Platform">
   <a title="GPL-3.0-only" target="_blank" href="https://spdx.org/licenses/GPL-3.0-only.html"><img src="https://img.shields.io/badge/License-GPL--3.0--only-blue.svg" alt="License"></a>
-  <a href="https://f-droid.org/packages/com.github.soundpod/"><img src="https://img.shields.io/badge/F--Droid-Available-brightgreen.svg?logo=f-droid" alt="F-Droid Status"></a>
+  <a href="https://github.com/arunnechully/SoundPod/releases/latest"><img src="https://img.shields.io/github/v/release/arunnechully/SoundPod?label=Latest%20Version&color=brightgreen" alt="Latest Stable Version"></a>
+  <a href="https://github.com/arunnechully/SoundPod/releases"><img src="https://img.shields.io/github/v/release/arunnechully/SoundPod?include_prereleases&sort=date&label=Nightly&color=orange" alt="Latest Nightly Version"></a>
+  <a href="https://f-droid.org/packages/com.github.soundpod/"><img src="https://img.shields.io/f-droid/v/com.github.soundpod?logo=f-droid&label=F-Droid&color=brightgreen" alt="F-Droid Version"></a>
   <a title="Crowdin" target="_blank" href="https://crowdin.com/project/soundpod"><img src="https://badges.crowdin.net/soundpod/localized.svg" alt="Crowdin Status"></a>
   <img src="https://img.shields.io/github/languages/top/arunnechully/SoundPod?logo=kotlin" alt="Top Language">
   <a href="https://github.com/arunnechully/SoundPod/releases/latest"><img src="https://img.shields.io/github/downloads/arunnechully/SoundPod/total.svg?color=brightgreen" alt="GitHub Downloads"></a>
   <img src="https://img.shields.io/github/last-commit/arunnechully/SoundPod.svg?color=brightgreen" alt="Last Commit">
+  <a href="https://github.com/arunnechully/SoundPod/actions/workflows/build-apk.yml"><img src="https://github.com/arunnechully/SoundPod/actions/workflows/build-apk.yml/badge.svg" alt="Nightly Build Status"></a>
+  <a href="https://github.com/arunnechully/SoundPod/actions/workflows/release-apk.yml"><img src="https://github.com/arunnechully/SoundPod/actions/workflows/release-apk.yml/badge.svg" alt="Stable Release Status"></a>
 </p>
 
 ---
@@ -51,12 +55,25 @@
 Get the latest stable version from F-Droid to receive automatic updates, or download the stable APK directly from GitHub.
 
 <p align="left">
+  <a href="https://github.com/arunnechully/SoundPod/releases/latest"><img src="https://img.shields.io/github/v/release/arunnechully/SoundPod?label=GitHub%20Stable&color=brightgreen" alt="GitHub Latest Stable"></a>
+  <a href="https://github.com/arunnechully/SoundPod/releases/latest"><img src="https://img.shields.io/github/release-date/arunnechully/SoundPod?label=Released&color=blue" alt="Latest Stable Release Date"></a>
+  <a href="https://f-droid.org/packages/com.github.soundpod/"><img src="https://img.shields.io/f-droid/v/com.github.soundpod?logo=f-droid&label=F-Droid&color=brightgreen" alt="F-Droid Version"></a>
+  <a href="https://github.com/arunnechully/SoundPod/actions/workflows/release-apk.yml"><img src="https://github.com/arunnechully/SoundPod/actions/workflows/release-apk.yml/badge.svg" alt="Stable Release Workflow Status"></a>
+</p>
+
+<p align="left">
   <a href="https://f-droid.org/packages/com.github.soundpod/" style="text-decoration:none;"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="60"></a>
   <a href="https://github.com/arunnechully/SoundPod/releases/latest" style="text-decoration:none;"><img src="https://github.com/machiav3lli/oandbackupx/blob/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png" alt="Get it on GitHub" height="60"></a>
 </p>
 
 ### Nightly Builds
-Want to test the latest changes before they are officially released? Nightly builds (pre-releases) are available exclusively on GitHub.
+Want to test the latest changes before they are officially released? Nightly builds (pre-releases) are built daily and available exclusively on GitHub.
+
+<p align="left">
+  <a href="https://github.com/arunnechully/SoundPod/actions/workflows/build-apk.yml"><img src="https://github.com/arunnechully/SoundPod/actions/workflows/build-apk.yml/badge.svg" alt="Nightly Build Status"></a>
+  <a href="https://github.com/arunnechully/SoundPod/releases"><img src="https://img.shields.io/github/v/release/arunnechully/SoundPod?include_prereleases&sort=date&label=Latest%20Nightly&color=orange" alt="Latest Nightly Version"></a>
+  <a href="https://github.com/arunnechully/SoundPod/releases"><img src="https://img.shields.io/github/release-date-pre/arunnechully/SoundPod?label=Last%20Built&color=orange" alt="Latest Nightly Date"></a>
+</p>
 
 <p align="left">
   <a href="https://github.com/arunnechully/SoundPod/releases" style="text-decoration:none;">
