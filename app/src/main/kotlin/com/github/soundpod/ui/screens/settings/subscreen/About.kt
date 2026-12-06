@@ -34,6 +34,7 @@ import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.common.UpdateStatus
 import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.SwitchSetting
+import com.github.soundpod.ui.screens.settings.EnumValueSelectorSettingsEntry
 import com.github.soundpod.ui.screens.settings.SettingRow
 import com.github.soundpod.ui.screens.settings.SettingsGroup
 import com.github.soundpod.ui.styling.Dimensions
@@ -57,7 +58,7 @@ fun AboutSettingsContent(
     // Collect States from ViewModel
     val updateStatus by viewModel.updateStatus.collectAsState()
     val seamlessUpdateEnabled by viewModel.seamlessUpdateEnabled.collectAsState()
-    val includePrerelease by viewModel.includePrerelease.collectAsState()
+    val updateChannel by viewModel.updateChannel.collectAsState()
     val showAlertEnabled by viewModel.showAlertEnabled.collectAsState()
     val showPermissionDialog by viewModel.showPermissionDialog.collectAsState()
 
@@ -121,7 +122,7 @@ fun AboutSettingsContent(
         if (BuildConfig.ENABLE_UPDATER) {
             UpdateMessage(
                 status = updateStatus,
-                onUpdateClick = { viewModel.downloadUpdate() },
+                onUpdateClick = { url -> viewModel.downloadUpdate(url) },
                 onInstallClick = { file -> viewModel.installUpdate(file) }
             )
         }
@@ -203,14 +204,14 @@ fun AboutSettingsContent(
         if (BuildConfig.ENABLE_UPDATER) {
             Spacer(modifier = Modifier.height(8.dp))
             SettingsCard {
-                SwitchSetting(
+                EnumValueSelectorSettingsEntry(
                     icon = IconSource.Vector(Icons.Default.NewReleases),
-                    title = stringResource(id = R.string.beta_updates),
-                    description = stringResource(id = R.string.beta_updates_description),
-                    switchState = includePrerelease,
-                    onSwitchChange = { enabled ->
-                        viewModel.toggleIncludePrerelease(enabled)
-                    }
+                    title = stringResource(id = R.string.update_channel),
+                    selectedValue = updateChannel,
+                    onValueSelected = { channel ->
+                        viewModel.selectUpdateChannel(channel)
+                    },
+                    valueText = { stringResource(id = it.resourceId) }
                 )
 
                 SwitchSetting(

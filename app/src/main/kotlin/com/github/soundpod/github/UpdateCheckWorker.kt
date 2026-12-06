@@ -1,3 +1,5 @@
+@file:Suppress("KotlinConstantConditions")
+
 package com.github.soundpod.github
 
 import android.Manifest
@@ -19,6 +21,7 @@ import com.github.soundpod.BuildConfig
 import com.github.soundpod.R
 import com.github.soundpod.SettingsActivity
 import com.github.soundpod.ui.components.common.showUpdateAlert
+import com.github.soundpod.ui.components.common.updateChannel
 import com.github.soundpod.ui.navigation.SettingsDestinations
 import com.github.soundpod.utils.preferences
 import com.github.soundpod.utils.updateAvailableKey
@@ -47,16 +50,26 @@ class UpdateCheckWorker(
         }
 
         return try {
-            val release = GitHub.getLastestRelease() ?: return Result.failure()
+            val channel = updateChannel(context).first()
+            val apiChannel = channel.toApiChannel()
+            val release = GitHub.getLastestRelease(apiChannel) ?: return Result.failure()
 
-            val latestVersionStr = release.tagName
-
-            val latestVersion = VersionUtils.extractVersion(latestVersionStr)
+            val latestVersion = VersionUtils.extractReleaseVersion(release)
 
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             val currentVersion = packageInfo.versionName ?: "0"
+            val isCurrentBuildNightly = BuildConfig.BUILD_TYPE == "nightly" ||
+                currentVersion.contains("nightly", ignoreCase = true)
 
-            if (VersionUtils.isNewerVersion(latestVersion, currentVersion)) {
+            if (
+                VersionUtils.isUpdateAvailable(
+                    release = release,
+                    currentVersion = currentVersion,
+                    currentVersionCode = BuildConfig.VERSION_CODE,
+                    isCurrentBuildNightly = isCurrentBuildNightly,
+                    channel = apiChannel
+                )
+            ) {
                 context.preferences.edit { putBoolean(updateAvailableKey, true) }
                 sendNotification(latestVersion)
             }

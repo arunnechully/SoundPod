@@ -15,16 +15,18 @@ import androidx.lifecycle.viewModelScope
 import com.github.api.GitHub
 import com.github.soundpod.BuildConfig
 import com.github.soundpod.R
+import com.github.soundpod.enums.UpdateChannel
 import com.github.soundpod.github.checkForUpdates
 import com.github.soundpod.github.downloadAndInstall
 import com.github.soundpod.github.installApkInternal
 import com.github.soundpod.ui.components.common.UpdateStatus
-import com.github.soundpod.ui.components.common.includePrerelease
+import com.github.soundpod.ui.components.common.defaultUpdateChannel
 import com.github.soundpod.ui.components.common.seamlessUpdateEnabled
-import com.github.soundpod.ui.components.common.setIncludePrerelease
 import com.github.soundpod.ui.components.common.setSeamlessUpdateEnabled
 import com.github.soundpod.ui.components.common.setShowUpdateAlert
+import com.github.soundpod.ui.components.common.setUpdateChannel
 import com.github.soundpod.ui.components.common.showUpdateAlert
+import com.github.soundpod.ui.components.common.updateChannel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,19 +74,19 @@ class AboutViewModel(application: Application) : AndroidViewModel(application) {
     val showAlertEnabled: StateFlow<Boolean> = showUpdateAlert(getApplication())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
-    val includePrerelease: StateFlow<Boolean> = includePrerelease(getApplication())
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val updateChannel: StateFlow<UpdateChannel> = updateChannel(getApplication())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), defaultUpdateChannel())
 
     init {
         if (BuildConfig.ENABLE_UPDATER) {
             viewModelScope.launch(Dispatchers.IO) {
                 combine(
                     this@AboutViewModel.seamlessUpdateEnabled,
-                    this@AboutViewModel.includePrerelease
-                ) { isSeamless, includePre ->
-                    isSeamless to includePre
-                }.collect { (isSeamless, includePre) ->
-                    checkForUpdates(getApplication(), currentVersion, isSeamless, includePre) {
+                    this@AboutViewModel.updateChannel
+                ) { isSeamless, channel ->
+                    isSeamless to channel
+                }.collect { (isSeamless, channel) ->
+                    checkForUpdates(getApplication(), currentVersion, isSeamless, channel) {
                         _updateStatus.value = it
                     }
                 }
@@ -124,9 +126,14 @@ class AboutViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleIncludePrerelease(enabled: Boolean) {
+    fun selectUpdateChannel(channel: UpdateChannel) {
         viewModelScope.launch(Dispatchers.IO) {
-            setIncludePrerelease(context, enabled)
+            val cachedApk = File(context.externalCacheDir, "update.apk")
+            if (cachedApk.exists()) {
+                cachedApk.delete()
+            }
+            _updateStatus.value = UpdateStatus.Checking
+            setUpdateChannel(context, channel)
         }
     }
 
@@ -134,10 +141,10 @@ class AboutViewModel(application: Application) : AndroidViewModel(application) {
         _showPermissionDialog.value = false
     }
 
-    fun downloadUpdate() {
+    fun downloadUpdate(url: String? = null) {
         viewModelScope.launch(Dispatchers.IO) {
-            val includePre = includePrerelease.value
-            val exactApkUrl = GitHub.getLatestReleaseApkUrl(BuildConfig.FLAVOR, includePre)
+            val channel = updateChannel.value.toApiChannel()
+            val exactApkUrl = url ?: GitHub.getLatestReleaseApkUrl(BuildConfig.FLAVOR, channel)
             val isSeamless = seamlessUpdateEnabled.value
 
             if (exactApkUrl != null) {
@@ -282,7 +289,7 @@ class AboutViewModel(application: Application) : AndroidViewModel(application) {
     }
     private fun checkUpdates() {
         viewModelScope.launch(Dispatchers.IO) {
-            checkForUpdates(context, currentVersion, seamlessUpdateEnabled.value, includePrerelease.value) {
+            checkForUpdates(context, currentVersion, seamlessUpdateEnabled.value, updateChannel.value) {
                 _updateStatus.value = it
             }
         }

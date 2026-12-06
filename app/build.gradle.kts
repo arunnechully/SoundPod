@@ -23,8 +23,8 @@ extensions.configure<ApplicationExtension>("android") {
         applicationId = "com.github.soundpod"
         minSdk = 24
         targetSdk = 37
-        versionCode = 34
-        versionName = "2.1.0"
+        versionCode = 35
+        versionName = "2.1.0-nightly"
     }
 
     flavorDimensions += "store"
@@ -81,6 +81,10 @@ extensions.configure<ApplicationExtension>("android") {
             initWith(getByName("release"))
             applicationIdSuffix = ".nightly"
             matchingFallbacks += listOf("release")
+            providers.gradleProperty("nightlySha").orNull
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { versionNameSuffix = "-$it" }
         }
     }
 

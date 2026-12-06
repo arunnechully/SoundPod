@@ -1,3 +1,5 @@
+@file:Suppress("KotlinConstantConditions")
+
 package com.github.soundpod.github
 
 import android.app.DownloadManager
@@ -10,6 +12,8 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.github.api.GitHub
+import com.github.soundpod.BuildConfig
+import com.github.soundpod.enums.UpdateChannel
 import com.github.soundpod.ui.components.common.UpdateStatus
 import kotlinx.coroutines.delay
 import java.io.File
@@ -33,16 +37,30 @@ suspend fun checkForUpdates(
     context: Context,
     currentVersion: String,
     isSeamless: Boolean,
-    includePrerelease: Boolean = false,
+    channel: UpdateChannel = UpdateChannel.Stable,
     onResult: (UpdateStatus) -> Unit
 ) {
     try {
-        val release = GitHub.getLastestRelease(includePrerelease)
-        val latestVersion = release?.tagName?.let { VersionUtils.extractVersion(it) } ?: release?.name?.let { VersionUtils.extractVersion(it) }
-        val apkAsset = release?.assets?.firstOrNull { it.name.endsWith(".apk") }
+        val apiChannel = channel.toApiChannel()
+        val release = GitHub.getLastestRelease(apiChannel)
+        val latestVersion = release?.let { VersionUtils.extractReleaseVersion(it) }
+        val apkAsset = release?.assets?.firstOrNull { asset ->
+            asset.name.contains(BuildConfig.FLAVOR, ignoreCase = true) &&
+                asset.name.endsWith(".apk", ignoreCase = true)
+        } ?: release?.assets?.firstOrNull { asset ->
+            asset.name.endsWith(".apk", ignoreCase = true)
+        }
 
-        if (latestVersion != null && apkAsset != null) {
-            val isNew = VersionUtils.isNewerVersion(latestVersion, currentVersion)
+        if (release != null && latestVersion != null && apkAsset != null) {
+            val isCurrentBuildNightly = BuildConfig.BUILD_TYPE == "nightly" ||
+                currentVersion.contains("nightly", ignoreCase = true)
+            val isNew = VersionUtils.isUpdateAvailable(
+                release = release,
+                currentVersion = currentVersion,
+                currentVersionCode = BuildConfig.VERSION_CODE,
+                isCurrentBuildNightly = isCurrentBuildNightly,
+                channel = apiChannel
+            )
             if (isNew) {
                 val fileName = "SoundPod_v$latestVersion.apk"
                 val existingFile = if (isSeamless) {

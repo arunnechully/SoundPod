@@ -20,15 +20,41 @@ class ReleaseService(
         }
     }
 
-    suspend fun getLatestReleaseApkUrl(flavorName: String, includePrerelease: Boolean = false): String? {
-        val releases = getReleases()
+    private fun isNightlyRelease(release: Release): Boolean {
+        return release.tagName.startsWith("nightly", ignoreCase = true) ||
+            release.assets.any {
+                it.name.contains("nightly", ignoreCase = true) &&
+                    it.name.endsWith(".apk", ignoreCase = true)
+            }
+    }
 
-        val latestRelease = releases.firstOrNull { !it.draft && (includePrerelease || !it.prerelease) } ?: return null
+    suspend fun getLatestRelease(channel: ReleaseChannel): Release? {
+        val releases = getReleases()
+        return releases.firstOrNull { release ->
+            if (release.draft) return@firstOrNull false
+            when (channel) {
+                ReleaseChannel.STABLE -> !release.prerelease && !isNightlyRelease(release)
+                ReleaseChannel.BETA -> !isNightlyRelease(release)
+                ReleaseChannel.NIGHTLY -> isNightlyRelease(release)
+            }
+        }
+    }
+
+    suspend fun getLatestReleaseApkUrl(flavorName: String, channel: ReleaseChannel): String? {
+        val latestRelease = getLatestRelease(channel) ?: return null
 
         val matchedAsset = latestRelease.assets.find { asset ->
-            asset.name.contains(flavorName, ignoreCase = true) && asset.name.endsWith(".apk")
+            asset.name.contains(flavorName, ignoreCase = true) &&
+                asset.name.endsWith(".apk", ignoreCase = true)
+        } ?: latestRelease.assets.firstOrNull { asset ->
+            asset.name.endsWith(".apk", ignoreCase = true)
         }
 
         return matchedAsset?.browserDownloadUrl
+    }
+
+    suspend fun getLatestReleaseApkUrl(flavorName: String, includePrerelease: Boolean = false): String? {
+        val channel = if (includePrerelease) ReleaseChannel.BETA else ReleaseChannel.STABLE
+        return getLatestReleaseApkUrl(flavorName, channel)
     }
 }

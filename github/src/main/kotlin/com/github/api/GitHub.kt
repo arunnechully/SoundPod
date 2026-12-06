@@ -14,13 +14,21 @@ object GitHub {
         }
     }
 
+    suspend fun getLastestRelease(channel: ReleaseChannel): Release? {
+        return ReleaseService(client = client).getLatestRelease(channel)
+    }
+
     suspend fun getLastestRelease(includePrerelease: Boolean = false): Release? {
-        val response = ReleaseService(client = client).getReleases()
-        val filteredReleases = response.filter { !it.draft && (includePrerelease || !it.prerelease) }
-        return filteredReleases.firstOrNull()
+        val channel = if (includePrerelease) ReleaseChannel.BETA else ReleaseChannel.STABLE
+        return getLastestRelease(channel)
+    }
+
+    suspend fun getLatestReleaseApkUrl(flavorName: String, channel: ReleaseChannel): String? {
+        return ReleaseService(client = client).getLatestReleaseApkUrl(flavorName, channel)
     }
 
     suspend fun getLatestReleaseApkUrl(flavorName: String, includePrerelease: Boolean = false): String? {
-        return ReleaseService(client = client).getLatestReleaseApkUrl(flavorName, includePrerelease)
+        val channel = if (includePrerelease) ReleaseChannel.BETA else ReleaseChannel.STABLE
+        return getLatestReleaseApkUrl(flavorName, channel)
     }
 }

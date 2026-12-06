@@ -105,7 +105,8 @@ jobs:
       - name: Build GitHub Nightly APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleGithubNightly
+          SHORT_SHA="${GITHUB_SHA::7}"
+          ./gradlew assembleGithubNightly -PnightlySha="$SHORT_SHA"
 
       - name: Align, Sign, and Collect APK
         id: package_apk
@@ -116,7 +117,8 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           DATE=$(date -u +%Y%m%d)
-          VERSION_NAME="${{ needs.check.outputs.version_name }}"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          VERSION_NAME="${{ needs.check.outputs.version_name }}-${SHORT_SHA}"
           VERSION_CODE="${{ needs.check.outputs.version_code }}"
           RAW_APK=$(find app/build/outputs/apk/github/nightly -name "*.apk" -type f | head -n 1)
           if [ -z "$RAW_APK" ]; then
@@ -139,11 +141,12 @@ jobs:
 
           apksigner verify --print-certs "$FINAL_APK"
           echo "date=$DATE" >> $GITHUB_OUTPUT
+          echo "version_name=$VERSION_NAME" >> $GITHUB_OUTPUT
 
       - name: Upload APK to Workflow Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SoundPod-v${{ needs.check.outputs.version_name }}-${{ needs.check.outputs.version_code }}-github-nightly-${{ steps.package_apk.outputs.date }}
+          name: SoundPod-v${{ steps.package_apk.outputs.version_name }}-${{ needs.check.outputs.version_code }}-github-nightly-${{ steps.package_apk.outputs.date }}
           path: release-apks/*.apk
 
       - name: Delete Existing Nightly Release
@@ -157,11 +160,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nightly-v${{ needs.check.outputs.version_code }}
-          name: SoundPod Nightly ${{ steps.package_apk.outputs.date }} (v${{ needs.check.outputs.version_name }}, code ${{ needs.check.outputs.version_code }})
+          name: SoundPod Nightly ${{ steps.package_apk.outputs.date }} (v${{ steps.package_apk.outputs.version_name }}, code ${{ needs.check.outputs.version_code }})
           body: |
             Automated nightly build of the `github` flavor.
 
-            - Version: `${{ needs.check.outputs.version_name }}` (code `${{ needs.check.outputs.version_code }}`)
+            - Version: `${{ steps.package_apk.outputs.version_name }}` (code `${{ needs.check.outputs.version_code }}`)
             - Commit: ${{ github.sha }}
             - Built: ${{ github.run_id }}
           files: release-apks/*.apk

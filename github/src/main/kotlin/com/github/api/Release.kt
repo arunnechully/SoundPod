@@ -4,6 +4,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.Locale
 
+enum class ReleaseChannel {
+    STABLE,
+    BETA,
+    NIGHTLY
+}
+
 @Serializable
 data class Release(
     @SerialName("tag_name")
@@ -11,6 +17,9 @@ data class Release(
     val draft: Boolean,
     val name: String? = null,
     val prerelease: Boolean,
+    val body: String? = null,
+    @SerialName("published_at")
+    val publishedAt: String? = null,
     val assets: List<Asset> = emptyList()
 )
 
