@@ -160,7 +160,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nightly-v${{ needs.check.outputs.version_code }}
-          name: SoundPod Nightly ${{ steps.package_apk.outputs.date }} (v${{ steps.package_apk.outputs.version_name }}, code ${{ needs.check.outputs.version_code }})
+          name: Pre-Release v${{ steps.package_apk.outputs.version_name }}
           body: |
             Automated nightly build of the `github` flavor.
 
