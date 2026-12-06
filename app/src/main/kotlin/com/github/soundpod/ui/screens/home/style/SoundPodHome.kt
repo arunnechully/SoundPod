@@ -82,7 +82,7 @@ fun SoundPodHome(
     StaticScreenLayout(
         title = {
             Text(
-                text = stringResource(id = R.string.app_name),
+                text = "SoundPod",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colorPalette.accent
