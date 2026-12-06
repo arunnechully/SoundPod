@@ -50,12 +50,12 @@
     <string name="stop_on_app_close_description">Wiedergabe stoppen, wenn die App von den letzten Aufgaben entfernt wird</string>
     <string name="stop_after_current">Nach aktuellem Stoppen</string>
     <string name="stop_after_current_description">Wiedergabe stoppen, nachdem das aktuelle Lied beendet ist</string>
-    <string name="play_pitch">Spielfeld</string>
+    <string name="play_pitch">Tonhöhenwiedergabe</string>
     <string name="lockscreen">Sperrbildschirm</string>
     <string name="advanced">Erweitert</string>
     <string name="settings">Einstellungen</string>
-    <string name="image">Bild-Cache</string>
-    <string name="audio_cache">Song-Cache</string>
+    <string name="image">Bild</string>
+    <string name="audio_cache">Audio cache</string>
     <string name="max_size">Max. Größe</string>
     <string name="cache_information">Wenn der Platz im Cache erschöpft ist, werden die Ressourcen, auf die am längsten nicht mehr zugegriffen wurde, geleert.</string>
     <string name="backup">Sichern</string>
@@ -64,7 +64,7 @@
     <string name="restore_information">Die APP schließt sich nach der Wiederherstellung der Musik-Datenbank automatisch und die vorhandenen Daten werden überschrieben.</string>
     <string name="backup_description">Exportieren Sie die Musik-Datenbank auf den externen Speicher.</string>
     <string name="restore_description">Importieren Sie die Musik-Datenbank vom externen Speicher.</string>
-    <string name="service_lifetime">Unbezwingbarer Dienst</string>
+    <string name="service_lifetime">Nutzungsdauer</string>
     <string name="pause_search_history">Suchverlauf anhalten</string>
     <string name="pause_search_history_description">Weder neue Suchanfragen speichern noch Verlauf anzeigen</string>
     <string name="clear_search_history">Suchverlauf löschen</string>
