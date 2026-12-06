@@ -1,1 +1,1 @@
-A minimalist music streaming app
+A music streaming app built with Jetpack Compose.
