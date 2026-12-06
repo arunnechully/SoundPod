@@ -178,6 +178,27 @@ jobs:
           make_latest: false
           generate_release_notes: false
 
+      - name: Prune Old Nightly Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Keep the 3 most recent nightly releases, delete the rest
+          OLD_TAGS=$(gh release list --limit 200 --exclude-drafts \
+            --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("nightly-v"))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName')
+
+          if [ -z "$OLD_TAGS" ]; then
+            echo "No old nightly releases to delete"
+            exit 0
+          fi
+
+          while IFS= read -r TAG; do
+            if [ -n "$TAG" ]; then
+              echo "Deleting old nightly release: $TAG"
+              gh release delete "$TAG" --yes --cleanup-tag || true
+            fi
+          done <<< "$OLD_TAGS"
+
       - name: Clean up Keystore
         if: always()
         run: rm -f ${{ github.workspace }}/release.keystore
