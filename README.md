@@ -1,119 +1,107 @@
-<h1 align="center">
-  <img src="fastlane/metadata/android/en-US/images/icon_round.webp" width="80" alt="SoundPod Icon" style="vertical-align:middle"><br>
-  SoundPod
-</h1>
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/icon_round.webp" width="84" alt="SoundPod">
+</p>
+
+<h1 align="center">SoundPod</h1>
 
 <p align="center">
-  <strong>A minimalist YouTube Music client for Android.</strong><br>
-  <i>Built with modern Android development using Jetpack Compose.</i>
+  A clean, ad-free YouTube Music &amp; local audio player for Android, crafted with Jetpack Compose.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Android-brightgreen.svg" alt="Platform">
-  <a title="GPL-3.0-only" target="_blank" href="https://spdx.org/licenses/GPL-3.0-only.html"><img src="https://img.shields.io/badge/License-GPL--3.0--only-blue.svg" alt="License"></a>
-  <a href="https://github.com/arunnechully/SoundPod/releases/latest"><img src="https://img.shields.io/github/v/release/arunnechully/SoundPod?label=Latest%20Version&color=brightgreen" alt="Latest Stable Version"></a>
-  <a href="https://github.com/arunnechully/SoundPod/releases"><img src="https://img.shields.io/github/v/release/arunnechully/SoundPod?include_prereleases&sort=date&label=Nightly&color=orange" alt="Latest Nightly Version"></a>
-  <a href="https://f-droid.org/packages/com.github.soundpod/"><img src="https://img.shields.io/f-droid/v/com.github.soundpod?logo=f-droid&label=F-Droid&color=brightgreen" alt="F-Droid Version"></a>
-  <a title="Crowdin" target="_blank" href="https://crowdin.com/project/soundpod"><img src="https://badges.crowdin.net/soundpod/localized.svg" alt="Crowdin Status"></a>
-  <img src="https://img.shields.io/github/languages/top/arunnechully/SoundPod?logo=kotlin" alt="Top Language">
-  <a href="https://github.com/arunnechully/SoundPod/releases/latest"><img src="https://img.shields.io/github/downloads/arunnechully/SoundPod/total.svg?color=brightgreen" alt="GitHub Downloads"></a>
-  <img src="https://img.shields.io/github/last-commit/arunnechully/SoundPod.svg?color=brightgreen" alt="Last Commit">
-  <a href="https://github.com/arunnechully/SoundPod/actions/workflows/build-apk.yml"><img src="https://github.com/arunnechully/SoundPod/actions/workflows/build-apk.yml/badge.svg" alt="Nightly Build Status"></a>
-  <a href="https://github.com/arunnechully/SoundPod/actions/workflows/release-apk.yml"><img src="https://github.com/arunnechully/SoundPod/actions/workflows/release-apk.yml/badge.svg" alt="Stable Release Status"></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat&logo=android&logoColor=white" alt="Android 7.0+">
+  <a href="https://spdx.org/licenses/GPL-3.0-only.html"><img src="https://img.shields.io/badge/License-GPL--3.0--only-2563EB?style=flat" alt="License"></a>
+  <a href="https://crowdin.com/project/soundpod"><img src="https://badges.crowdin.net/soundpod/localized.svg" alt="Crowdin"></a>
+  <a href="https://github.com/arunnechully/SoundPod/releases"><img src="https://img.shields.io/github/downloads/arunnechully/SoundPod/total?style=flat&color=16A34A" alt="Downloads"></a>
+  <img src="https://img.shields.io/github/last-commit/arunnechully/SoundPod?style=flat&color=4F46E5" alt="Last Commit">
 </p>
-
----
-
-## Screenshots
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Home.png" width="24%" alt="Home Screen">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Search.png" width="24%" alt="Search View">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Player.png" width="24%" alt="Player View">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Queue.png" width="24%" alt="Queue View">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Artist.png" width="24%" alt="Artist View">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Album.png" width="24%" alt="Album View">
+  <a href="#preview">Preview</a> •
+  <a href="#highlights">Highlights</a> •
+  <a href="#releases--builds">Releases &amp; Builds</a> •
+  <a href="#under-the-hood">Under the Hood</a> •
+  <a href="#community--credits">Community &amp; Credits</a>
 </p>
 
 ---
 
-## Features
+## Preview
 
-* **Local Playback:** Mix local music and streaming content without switching apps.
-* **Background Playback:** Keep the music going while using other apps or with the screen off.
-* **Smart Cache:** Automatically cache songs for seamless offline playback.
-* **Powerful Search:** Find songs, albums, artists, videos, and playlists directly from YouTube Music.
-* **Lyrics Support:** Fetch, display, and edit synchronized lyrics in real-time.
-* **Android Auto:** Support for a safe and integrated driving experience.
-* **Audio Control:** Fine-tune your experience with skip silence, audio normalization, and a built-in sleep timer.
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Home.png" width="30%" alt="Home">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Player.png" width="30%" alt="Player">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Search.png" width="30%" alt="Search">
+</p>
+
+<details>
+<summary>More screenshots (Queue, Artist, Album)</summary>
+<br>
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Queue.png" width="30%" alt="Queue">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Artist.png" width="30%" alt="Artist">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/Album.png" width="30%" alt="Album">
+</p>
+</details>
 
 ---
 
-## Installation
+## Highlights
 
-### Stable Releases
-Get the latest stable version from F-Droid to receive automatic updates, or download the stable APK directly from GitHub.
+### Playback & Audio
+- **Stream + Local Together** — Play YouTube Music tracks and device audio files from one library.
+- **Audio Tuning** — Playback speed & pitch sliders, skip silence, and volume normalization.
+- **Queue & Sleep Timer** — Persistent queue across restarts, countdown or "stop after current track" timer, and Bluetooth/headset resume.
+- **Everywhere You Listen** — Background playback, Android Auto support, Glance home screen widget, and deep-link opening for YouTube links.
 
-<p align="left">
-  <a href="https://github.com/arunnechully/SoundPod/releases/latest"><img src="https://img.shields.io/github/v/release/arunnechully/SoundPod?label=GitHub%20Stable&color=brightgreen" alt="GitHub Latest Stable"></a>
-  <a href="https://github.com/arunnechully/SoundPod/releases/latest"><img src="https://img.shields.io/github/release-date/arunnechully/SoundPod?label=Released&color=blue" alt="Latest Stable Release Date"></a>
-  <a href="https://f-droid.org/packages/com.github.soundpod/"><img src="https://img.shields.io/f-droid/v/com.github.soundpod?logo=f-droid&label=F-Droid&color=brightgreen" alt="F-Droid Version"></a>
-  <a href="https://github.com/arunnechully/SoundPod/actions/workflows/release-apk.yml"><img src="https://github.com/arunnechully/SoundPod/actions/workflows/release-apk.yml/badge.svg" alt="Stable Release Workflow Status"></a>
-</p>
+### Library, Lyrics & Offline
+- **Synced Lyrics** — Fetch, follow, and edit time-synced lyrics directly in the player.
+- **Offline & Smart Cache** — Save tracks for offline listening or auto-cache playback with configurable audio and artwork limits.
+- **Smart Discovery** — Search tracks, albums, artists, and playlists via Innertube & NewPipeExtractor; customize Quick Picks by history or genre; hide unwanted tracks with a blacklist.
 
-<p align="left">
-  <a href="https://f-droid.org/packages/com.github.soundpod/" style="text-decoration:none;"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="60"></a>
-  <a href="https://github.com/arunnechully/SoundPod/releases/latest" style="text-decoration:none;"><img src="https://github.com/machiav3lli/oandbackupx/blob/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png" alt="Get it on GitHub" height="60"></a>
-</p>
-
-### Nightly Builds
-Want to test the latest changes before they are officially released? Nightly builds (pre-releases) are built daily and available exclusively on GitHub.
-
-<p align="left">
-  <a href="https://github.com/arunnechully/SoundPod/actions/workflows/build-apk.yml"><img src="https://github.com/arunnechully/SoundPod/actions/workflows/build-apk.yml/badge.svg" alt="Nightly Build Status"></a>
-  <a href="https://github.com/arunnechully/SoundPod/releases"><img src="https://img.shields.io/github/v/release/arunnechully/SoundPod?include_prereleases&sort=date&label=Latest%20Nightly&color=orange" alt="Latest Nightly Version"></a>
-  <a href="https://github.com/arunnechully/SoundPod/releases"><img src="https://img.shields.io/github/release-date-pre/arunnechully/SoundPod?label=Last%20Built&color=orange" alt="Latest Nightly Date"></a>
-</p>
-
-<p align="left">
-  <a href="https://github.com/arunnechully/SoundPod/releases" style="text-decoration:none;">
-    <img src="https://img.shields.io/badge/Download_Nightly-GitHub-orange?style=for-the-badge&logo=github&logoColor=white" alt="Get Nightly on GitHub" height="60">
-  </a>
-</p>
-
-## Translation
-
-Localization is managed using [Crowdin](https://crowdin.com/project/soundpod). If you wish to contribute and help translate SoundPod into your language, your help is greatly appreciated!
-
-**Don't see your language?** 
-If you would like to translate SoundPod into a language that isn't listed yet, you can request the new language directly on the Crowdin page or [open an issue](https://github.com/arunnechully/SoundPod/issues) here on GitHub.
-
-A massive thank you to **all our volunteer translators** over on Crowdin for helping make SoundPod accessible to more people around the world!
+### Appearance & Control
+- **Your Style** — Material 3 light/dark/system themes, custom accent colors, adaptive themed app icons, and selectable player/home/progress bar styles.
+- **Animated Backgrounds** — Cross-fading album art colors or Lottie animations behind the player.
+- **Data Ownership** — Scheduled automatic database backups (daily, weekly, or monthly) to any folder, one-tap restore, and on-demand session log export for bug reports.
 
 ---
 
-## Credits & Inspiration
+## Releases & Builds
 
-SoundPod is built upon the foundation of incredible open-source projects and creative resources. A special thanks to the developers and communities behind:
+| Track | Package ID | Updates | Version &amp; Date | CI Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **F-Droid** | `com.github.soundpod` | Managed by F-Droid | [![F-Droid](https://img.shields.io/f-droid/v/com.github.soundpod?style=flat&logo=f-droid&label=F-Droid&color=1976d2)](https://f-droid.org/packages/com.github.soundpod/) | Reproducible build |
+| **GitHub Stable** | `com.github.soundpod` | In-app (`Stable` / `Beta`) | [![Stable](https://img.shields.io/github/v/release/arunnechully/SoundPod?style=flat&label=version&color=2ea44f)](https://github.com/arunnechully/SoundPod/releases/latest) [![Date](https://img.shields.io/github/release-date/arunnechully/SoundPod?style=flat&label=released&color=3b82f6)](https://github.com/arunnechully/SoundPod/releases/latest) | [![Stable CI](https://img.shields.io/github/actions/workflow/status/arunnechully/SoundPod/release-apk.yml?style=flat&label=build)](https://github.com/arunnechully/SoundPod/actions/workflows/release-apk.yml) |
+| **GitHub Nightly** | `com.github.soundpod.nightly` | Daily builds from `main` | [![Nightly](https://img.shields.io/github/v/release/arunnechully/SoundPod?include_prereleases&sort=date&style=flat&label=version&color=fb8500)](https://github.com/arunnechully/SoundPod/releases) [![Built](https://img.shields.io/github/release-date-pre/arunnechully/SoundPod?style=flat&label=built&color=fb8500)](https://github.com/arunnechully/SoundPod/releases) | [![Nightly CI](https://img.shields.io/github/actions/workflow/status/arunnechully/SoundPod/build-apk.yml?style=flat&label=build)](https://github.com/arunnechully/SoundPod/actions/workflows/build-apk.yml) |
 
-**Open-Source Projects:**
-* [**NewPipe**](https://github.com/TeamNewPipe/NewPipe)
-* [**NewPipe Extractor**](https://github.com/TeamNewPipe/NewPipeExtractor)
-* [**music-you**](https://github.com/DanielSevillano/music-you)
-* [**ViMusic**](https://github.com/vfsfitvnm/ViMusic)
-* [**RiMusic**](https://github.com/fast4x/RiMusic)
-* [**InnerTune**](https://github.com/z-huang/InnerTune)
-* [**ViTune**](https://github.com/25huizengek1/ViTune)
-* [**OuterTune**](https://github.com/OuterTune/OuterTune)
-* [**Symphony**](https://github.com/zyrouge/symphony)
+<p>
+  <a href="https://f-droid.org/packages/com.github.soundpod/"><img src="https://img.shields.io/badge/Get_it_on-F--Droid-1976D2?style=for-the-badge&logo=f-droid&logoColor=white" alt="Get it on F-Droid"></a>
+  <a href="https://github.com/arunnechully/SoundPod/releases/latest"><img src="https://img.shields.io/badge/Download_Stable-GitHub-2EA44F?style=for-the-badge&logo=github&logoColor=white" alt="Download Stable on GitHub"></a>
+  <a href="https://github.com/arunnechully/SoundPod/releases"><img src="https://img.shields.io/badge/Download_Nightly-GitHub-FB8500?style=for-the-badge&logo=github&logoColor=white" alt="Download Nightly on GitHub"></a>
+</p>
 
-**UI, Design & Assets:**
-* **Samsung Music:** For the core UI inspiration and design language.
-* [**SVG Repo**](https://www.svgrepo.com/): For the app icon and various vector graphics used throughout the app.
-* **Lottie:** For the background animations (a huge thank you to the original creators of these files).
+> [!NOTE]
+> Nightly builds use a `.nightly` package suffix so they install side-by-side with Stable without touching your existing library. On `github` builds, you can switch between `Stable`, `Beta`, and `Nightly` channels in **Settings → About → Update channel**.
 
 ---
 
-## Disclaimer
+## Under the Hood
 
-> This project is not affiliated with, authorized, or endorsed by Google LLC or YouTube. It is an independent open-source project designed for streaming media using publicly accessible APIs.
+| Layer | Technologies |
+| :--- | :--- |
+| **UI** | Kotlin, Jetpack Compose, Material 3, Jetpack Glance, Lottie |
+| **Media & Network** | AndroidX Media3 (ExoPlayer &amp; MediaSession), Innertube, NewPipeExtractor, Ktor, Coil 3 |
+| **Persistence & Jobs** | Room, Preferences DataStore, WorkManager |
+
+---
+
+## Community & Credits
+
+* **Current Translations:** English, German, Spanish, French, Italian, Portuguese, and Turkish — contribute or request new languages on [Crowdin](https://crowdin.com/project/soundpod).
+* **Issues & Ideas:** Report bugs or request features on [GitHub Issues](https://github.com/arunnechully/SoundPod/issues).
+* **Open-Source Inspiration:** Built with ideas and foundations from [NewPipe](https://github.com/TeamNewPipe/NewPipe), [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), [ViMusic](https://github.com/vfsfitvnm/ViMusic), [ViTune](https://github.com/25huizengek1/ViTune), [RiMusic](https://github.com/fast4x/RiMusic), [InnerTune](https://github.com/z-huang/InnerTune), [OuterTune](https://github.com/OuterTune/OuterTune), [music-you](https://github.com/DanielSevillano/music-you), and [Symphony](https://github.com/zyrouge/symphony).
+* **Design & Assets:** UI inspired by Samsung Music; icons from [SVG Repo](https://www.svgrepo.com/); animations from the Lottie community.
+
+---
+
+<sub>SoundPod is licensed under <a href="https://spdx.org/licenses/GPL-3.0-only.html">GPL-3.0-only</a>. This is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Google LLC or YouTube. YouTube, YouTube Music, and Android are registered trademarks of Google LLC; all trademarks, service marks, and copyrights belong to their respective owners.</sub>
