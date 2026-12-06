@@ -46,26 +46,6 @@
 
 ---
 
-## Highlights
-
-### Playback & Audio
-- **Stream + Local Together** — Play YouTube Music tracks and device audio files from one library.
-- **Audio Tuning** — Playback speed & pitch sliders, skip silence, and volume normalization.
-- **Queue & Sleep Timer** — Persistent queue across restarts, countdown or "stop after current track" timer, and Bluetooth/headset resume.
-- **Everywhere You Listen** — Background playback, Android Auto support, Glance home screen widget, and deep-link opening for YouTube links.
-
-### Library, Lyrics & Offline
-- **Synced Lyrics** — Fetch, follow, and edit time-synced lyrics directly in the player.
-- **Offline & Smart Cache** — Save tracks for offline listening or auto-cache playback with configurable audio and artwork limits.
-- **Smart Discovery** — Search tracks, albums, artists, and playlists via Innertube & NewPipeExtractor; customize Quick Picks by history or genre; hide unwanted tracks with a blacklist.
-
-### Appearance & Control
-- **Your Style** — Material 3 light/dark/system themes, custom accent colors, adaptive themed app icons, and selectable player/home/progress bar styles.
-- **Animated Backgrounds** — Cross-fading album art colors or Lottie animations behind the player.
-- **Data Ownership** — Scheduled automatic database backups (daily, weekly, or monthly) to any folder, one-tap restore, and on-demand session log export for bug reports.
-
----
-
 ## Releases & Builds
 
 | Track | Package ID | Updates | Version &amp; Date | CI Status |
@@ -97,7 +77,8 @@
 
 ## Community & Credits
 
-* **Current Translations:** English, German, Spanish, French, Italian, Portuguese, and Turkish — contribute or request new languages on [Crowdin](https://crowdin.com/project/soundpod).
+* **Current Translations:** English, German, Spanish, French, Italian, Portuguese, and Turkish.  
+  Contribute or request new languages on [Crowdin](https://crowdin.com/project/soundpod).
 * **Issues & Ideas:** Report bugs or request features on [GitHub Issues](https://github.com/arunnechully/SoundPod/issues).
 * **Open-Source Inspiration:** Built with ideas and foundations from [NewPipe](https://github.com/TeamNewPipe/NewPipe), [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), [ViMusic](https://github.com/vfsfitvnm/ViMusic), [ViTune](https://github.com/25huizengek1/ViTune), [RiMusic](https://github.com/fast4x/RiMusic), [InnerTune](https://github.com/z-huang/InnerTune), [OuterTune](https://github.com/OuterTune/OuterTune), [music-you](https://github.com/DanielSevillano/music-you), and [Symphony](https://github.com/zyrouge/symphony).
 * **Design & Assets:** UI inspired by Samsung Music; icons from [SVG Repo](https://www.svgrepo.com/); animations from the Lottie community.
