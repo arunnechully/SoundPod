@@ -241,7 +241,7 @@
     <string name="update_alert_desription">Get a notification new version is available</string>
     <string name="default_source">Default</string>
     <string name="dynamic">Dynamic</string>
-    <string name="material_you">MaterialYou</string>
+    <string name="material_you" translatable="false">MaterialYou</string>
     <string name="progress_bar_style">Progress Bar Style</string>
     <string name="background_style">Background Style</string>
     <string name="morphing_glow">Morphing Glow</string>
@@ -345,10 +345,10 @@
     <string name="remove_songs_confirmation">Are you sure you want to remove the selected songs?</string>
     <string name="beta_updates">Early access (Beta)</string>
     <string name="beta_updates_description">Enable to receive preview builds.</string>
-    <string name="update_channel" tools:ignore="MissingTranslation">Update channel</string>
-    <string name="update_channel_stable" tools:ignore="MissingTranslation">Stable</string>
-    <string name="update_channel_beta" tools:ignore="MissingTranslation">Beta (Early access)</string>
-    <string name="update_channel_nightly" tools:ignore="MissingTranslation">Nightly</string>
+    <string name="update_channel">Update channel</string>
+    <string name="update_channel_stable">Stable</string>
+    <string name="update_channel_beta">Beta (Early access)</string>
+    <string name="update_channel_nightly">Nightly</string>
     <string name="player_style">Player Style</string>
     <string name="home_style">Home Screen Style</string>
     <string name="modern">Modern</string>
