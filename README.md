@@ -55,16 +55,14 @@ Get the latest stable version from F-Droid to receive automatic updates, or down
   <a href="https://github.com/arunnechully/SoundPod/releases/latest" style="text-decoration:none;"><img src="https://github.com/machiav3lli/oandbackupx/blob/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png" alt="Get it on GitHub" height="60"></a>
 </p>
 
-### Beta Releases
-Want to test new features before they are officially released? Beta builds (pre-releases) are available exclusively on GitHub.
+### Nightly Builds
+Want to test the latest changes before they are officially released? Nightly builds (pre-releases) are available exclusively on GitHub.
 
 <p align="left">
   <a href="https://github.com/arunnechully/SoundPod/releases" style="text-decoration:none;">
-    <img src="https://img.shields.io/badge/Download_Beta-GitHub-orange?style=for-the-badge&logo=github&logoColor=white" alt="Get Beta on GitHub" height="60">
+    <img src="https://img.shields.io/badge/Download_Nightly-GitHub-orange?style=for-the-badge&logo=github&logoColor=white" alt="Get Nightly on GitHub" height="60">
   </a>
 </p>
-
----
 
 ## Translation
 
