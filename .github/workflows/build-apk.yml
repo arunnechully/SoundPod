@@ -1,19 +1,78 @@
-name: Build & Release SoundPod APK
+name: Nightly Release (GitHub Flavor)
 
 on:
+  schedule:
+    # Every day at 02:00 UTC
+    - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
-      publish_release:
-        description: 'Publish to GitHub Releases after building?'
-        required: true
-        default: false
+      force:
+        description: 'Build even if this versionCode was already released'
+        required: false
         type: boolean
+        default: false
 
 permissions:
   contents: write
 
+concurrency:
+  group: nightly-release
+  cancel-in-progress: false
+
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+      version_code: ${{ steps.check.outputs.version_code }}
+      version_name: ${{ steps.check.outputs.version_name }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Check Version Code Against Released Nightlies
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          VERSION_CODE=$(grep -m 1 -oE 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+')
+          VERSION_NAME=$(grep -m 1 'versionName[[:space:]]*=' app/build.gradle.kts | cut -d '"' -f 2)
+          if [ -z "$VERSION_CODE" ]; then
+            echo "Could not read versionCode from app/build.gradle.kts"
+            exit 1
+          fi
+
+          TAG="nightly-v${VERSION_CODE}"
+
+          if [ "$FORCE" = "true" ]; then
+            echo "Force build requested, ignoring existing release for ${TAG}"
+            SHOULD_BUILD=true
+          elif gh release view "$TAG" >/dev/null 2>&1; then
+            echo "versionCode ${VERSION_CODE} was already released as ${TAG}, skipping build"
+            SHOULD_BUILD=false
+          else
+            echo "versionCode ${VERSION_CODE} has not been released yet, building"
+            SHOULD_BUILD=true
+          fi
+
+          echo "should_build=$SHOULD_BUILD" >> $GITHUB_OUTPUT
+          echo "version_code=$VERSION_CODE" >> $GITHUB_OUTPUT
+          echo "version_name=$VERSION_NAME" >> $GITHUB_OUTPUT
+
+          {
+            echo "### Nightly check"
+            echo ""
+            echo "- Version: \`$VERSION_NAME\`"
+            echo "- Version code: \`$VERSION_CODE\`"
+            echo "- Release tag: \`$TAG\`"
+            echo "- Build: \`$SHOULD_BUILD\`"
+          } >> $GITHUB_STEP_SUMMARY
+
   build:
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -29,45 +88,83 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Add Android Build Tools to PATH
+        run: |
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+          echo "$BUILD_TOOLS" >> "$GITHUB_PATH"
+
       - name: Decode Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > ${{ github.workspace }}/release.keystore
 
-      - name: Build Signed Release APKs
+      - name: Build GitHub Nightly APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleGithubNightly
+
+      - name: Align, Sign, and Collect APK
+        id: package_apk
         env:
           KEYSTORE_FILE: ${{ github.workspace }}/release.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          chmod +x gradlew
-          ./gradlew assembleGithubRelease assembleFdroidRelease
+          DATE=$(date -u +%Y%m%d)
+          VERSION_NAME="${{ needs.check.outputs.version_name }}"
+          VERSION_CODE="${{ needs.check.outputs.version_code }}"
+          RAW_APK=$(find app/build/outputs/apk/github/nightly -name "*.apk" -type f | head -n 1)
+          if [ -z "$RAW_APK" ]; then
+            echo "No APK found in app/build/outputs/apk/github/nightly"
+            exit 1
+          fi
 
-      - name: Collect and Rename APKs
-        id: get_version
-        run: |
-          VERSION=$(grep -m 1 'versionName[[:space:]]*=' app/build.gradle.kts | cut -d '"' -f 2)
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
           mkdir -p release-apks
-          cp app/build/outputs/apk/github/release/*.apk "release-apks/SoundPod-v${VERSION}-github-release.apk"
-          cp app/build/outputs/apk/fdroid/release/*.apk "release-apks/SoundPod-v${VERSION}-fdroid-release.apk"
+          ALIGNED_APK="${{ runner.temp }}/aligned.apk"
+          FINAL_APK="release-apks/SoundPod-v${VERSION_NAME}-${VERSION_CODE}-github-nightly-${DATE}.apk"
 
-      - name: Upload APKs to Workflow Artifacts
+          zipalign -p 4 "$RAW_APK" "$ALIGNED_APK"
+          apksigner sign \
+            --ks "$KEYSTORE_FILE" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "env:KEYSTORE_PASSWORD" \
+            --key-pass "env:KEY_PASSWORD" \
+            --out "$FINAL_APK" \
+            "$ALIGNED_APK"
+
+          apksigner verify --print-certs "$FINAL_APK"
+          echo "date=$DATE" >> $GITHUB_OUTPUT
+
+      - name: Upload APK to Workflow Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SoundPod-v${{ steps.get_version.outputs.version }}-Signed-APKs
+          name: SoundPod-v${{ needs.check.outputs.version_name }}-${{ needs.check.outputs.version_code }}-github-nightly-${{ steps.package_apk.outputs.date }}
           path: release-apks/*.apk
 
-      - name: Publish GitHub Release
-        if: ${{ inputs.publish_release == true }}
+      - name: Delete Existing Nightly Release
+        if: github.event.inputs.force == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: nightly-v${{ needs.check.outputs.version_code }}
+        run: gh release delete "$TAG" --yes --cleanup-tag || true
+
+      - name: Publish GitHub Nightly Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.get_version.outputs.version }}
-          name: SoundPod v${{ steps.get_version.outputs.version }}
+          tag_name: nightly-v${{ needs.check.outputs.version_code }}
+          name: SoundPod Nightly ${{ steps.package_apk.outputs.date }} (v${{ needs.check.outputs.version_name }}, code ${{ needs.check.outputs.version_code }})
+          body: |
+            Automated nightly build of the `github` flavor.
+
+            - Version: `${{ needs.check.outputs.version_name }}` (code `${{ needs.check.outputs.version_code }}`)
+            - Commit: ${{ github.sha }}
+            - Built: ${{ github.run_id }}
           files: release-apks/*.apk
-          generate_release_notes: true
+          prerelease: true
+          make_latest: false
+          generate_release_notes: false
 
       - name: Clean up Keystore
         if: always()

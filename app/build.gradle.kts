@@ -24,7 +24,7 @@ extensions.configure<ApplicationExtension>("android") {
         minSdk = 24
         targetSdk = 37
         versionCode = 34
-        versionName = "2.0.0"
+        versionName = "2.1.0"
     }
 
     flavorDimensions += "store"
@@ -75,6 +75,12 @@ extensions.configure<ApplicationExtension>("android") {
                 "proguard-rules.pro"
             )
             isCrunchPngs = false
+        }
+
+        create("nightly") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".nightly"
+            matchingFallbacks += listOf("release")
         }
     }
 
@@ -161,7 +167,7 @@ tasks.configureEach {
     if (name.contains("fdroid", ignoreCase = true) && name.contains("ArtProfile", ignoreCase = true)) {
         enabled = false
     }
-    if (name == "shrinkFdroidReleaseRes") {
+    if (name == "shrinkFdroidReleaseRes" || name == "shrinkFdroidNightlyRes") {
         enabled = false
     }
 }
