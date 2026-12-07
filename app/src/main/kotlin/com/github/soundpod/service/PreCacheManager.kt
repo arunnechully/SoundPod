@@ -1,17 +1,20 @@
 package com.github.soundpod.service
 
+import android.content.Context
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.github.soundpod.db
 import com.github.soundpod.models.PrecachedSong
-import com.github.soundpod.models.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,13 +34,26 @@ import java.util.concurrent.TimeUnit
 
 @UnstableApi
 class PreCacheManager(
+    context: Context,
     private val cacheManager: PlayerCacheManager,
     private val mediaSourceProvider: PlayerMediaSourceProvider,
     private val downloadManager: DownloadManager
 ) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val semaphore = Semaphore(1)
+    private val prioritySemaphore = Semaphore(1)
     private val activeTasks = ConcurrentHashMap<String, Job>()
+
+    private val preCache: SimpleCache = SimpleCache(
+        context.cacheDir.resolve("precache").apply {
+            if (!exists()) mkdirs()
+        },
+        LeastRecentlyUsedCacheEvictor(MAX_PRECACHE_SIZE_BYTES),
+        cacheManager.databaseProvider
+    )
+
+    internal val cache: Cache
+        get() = preCache
 
     private val okHttpClient = okhttp3.OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -47,7 +63,8 @@ class PreCacheManager(
         .followSslRedirects(true)
         .build()
 
-    fun preCache(mediaItems: List<MediaItem>) {
+    fun preCache(mediaItems: List<MediaItem>, prioritize: Boolean = false) {
+        val activeSemaphore = if (prioritize) prioritySemaphore else semaphore
         mediaItems.take(5).forEach { mediaItem ->
             val videoId = mediaItem.mediaId
             if (videoId.isBlank() ||
@@ -62,8 +79,8 @@ class PreCacheManager(
 
             val job = scope.launch {
                 try {
-                    semaphore.withPermit {
-                        preCacheSong(videoId, 128 * 1024L, mediaItem)
+                    activeSemaphore.withPermit {
+                        preCacheSong(videoId, PRECACHE_BYTES)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -77,31 +94,13 @@ class PreCacheManager(
         }
     }
 
-    private suspend fun ensureSongExists(videoId: String, mediaItem: MediaItem?) {
-        mediaItem?.let { item ->
-            if (db.getSong(videoId) == null) {
-                db.insert(
-                    Song(
-                        id = videoId,
-                        title = item.mediaMetadata.title?.toString() ?: videoId,
-                        artistsText = item.mediaMetadata.artist?.toString(),
-                        durationText = item.mediaMetadata.extras?.getString("durationText"),
-                        thumbnailUrl = item.mediaMetadata.artworkUri?.toString()
-                    )
-                )
-            }
-        }
-    }
-
-    private suspend fun preCacheSong(videoId: String, length: Long, mediaItem: MediaItem? = null) {
+    private suspend fun preCacheSong(videoId: String, length: Long) {
         if (downloadManager.isDownloaded(videoId)) return
 
-        if (cacheManager.isCached(videoId, 0, length)) {
+        if (cacheManager.isCached(videoId, 0, length) || preCache.isCached(videoId, 0, length)) {
             Log.i("SoundPod-PreCache", "$videoId is already partially cached, skipping.")
             return
         }
-
-        ensureSongExists(videoId, mediaItem)
 
         Log.d("SoundPod-PreCache", "Pre-caching $videoId with NewPipe (requested length: $length)...")
 
@@ -165,9 +164,9 @@ class PreCacheManager(
             .setDefaultRequestProperties(headers)
 
         val cacheDataSource = CacheDataSource.Factory()
-            .setCache(cacheManager.cache)
+            .setCache(preCache)
             .setUpstreamDataSourceFactory(upstreamDataSourceFactory)
-            .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cacheManager.cache))
+            .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(preCache))
             .createDataSource()
 
         try {
@@ -186,6 +185,10 @@ class PreCacheManager(
         }
     }
 
+    internal fun removeCache(videoId: String) {
+        preCache.removeResource(videoId)
+    }
+
     fun cleanUp() {
         scope.launch {
             val threshold = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(24)
@@ -193,9 +196,7 @@ class PreCacheManager(
 
             oldSongs.forEach { song ->
                 currentCoroutineContext().ensureActive()
-                if (!downloadManager.isDownloaded(song.id)) {
-                    cacheManager.removeCache(song.id)
-                }
+                preCache.removeResource(song.id)
                 db.deletePrecachedSong(song.id)
                 Log.d("SoundPod-PreCache", "Cleaned up expired pre-cache for ${song.id}")
             }
@@ -205,5 +206,11 @@ class PreCacheManager(
     fun release() {
         scope.cancel()
         activeTasks.clear()
+        runCatching { preCache.release() }
+    }
+
+    private companion object {
+        const val PRECACHE_BYTES = 128 * 1024L
+        const val MAX_PRECACHE_SIZE_BYTES = 64L * 1024 * 1024
     }
 }

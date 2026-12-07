@@ -5,11 +5,18 @@ package com.github.soundpod.ui.screens.player.layout.main
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,12 +28,14 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -40,7 +49,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.github.core.ui.LocalAppearance
@@ -49,16 +62,20 @@ import com.github.innertube.requests.likeData
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.db
+import com.github.soundpod.github.DownloadProgressBar
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.models.SongLikeData
 import com.github.soundpod.query
+import com.github.soundpod.ui.animations.LoadingAnimation
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.screens.player.ActionChipItem
 import com.github.soundpod.ui.screens.player.PlayerMediaItem
 import com.github.soundpod.ui.screens.player.PlayerMetrics
 import com.github.soundpod.ui.screens.player.PlayerSeekBarDefault
 import com.github.soundpod.ui.screens.player.PlayerTabs
+import com.github.soundpod.ui.screens.player.lyrics.SyncedLyricsList
 import com.github.soundpod.ui.styling.Dimensions
+import com.github.soundpod.utils.LyricsData
 import com.github.soundpod.utils.forceSeekToNext
 import com.github.soundpod.utils.forceSeekToPrevious
 import com.github.soundpod.utils.queueLoopEnabledKey
@@ -66,6 +83,8 @@ import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.shuffleQueue
 import com.github.soundpod.utils.toast
 import com.github.soundpod.utils.trackLoopEnabledKey
+import com.github.soundpod.utils.verticalFadingEdge
+import com.github.soundpod.viewmodels.LyricsViewModel
 import com.github.soundpod.viewmodels.PlayerViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -85,7 +104,8 @@ fun YoutubeMusicPlayer(
     showPlaylist: Boolean,
     onAddToPlaylist: () -> Unit = {},
     onTogglePlaylist: (Boolean) -> Unit,
-    onLyricsClick: () -> Unit = {}
+    onLyricsClick: () -> Unit = {},
+    showLyrics: Boolean = false
 ) {
     val binder = LocalPlayerServiceBinder.current
     val player = binder?.player ?: return
@@ -97,6 +117,19 @@ fun YoutubeMusicPlayer(
     val uiState by playerViewModel.uiState.collectAsState()
 
     val mediaItem = uiState.mediaItem
+    val lyricsViewModel: LyricsViewModel = viewModel()
+    val lyricsData by lyricsViewModel.lyricsData.collectAsStateWithLifecycle()
+    val isLyricsLoading by lyricsViewModel.isLoading.collectAsStateWithLifecycle()
+
+    val knownDurationMs = uiState.durationMs.takeIf { it > 0L }
+    val knownDurationSeconds = knownDurationMs?.let { ((it + 500L) / 1000L).toInt() }
+    LaunchedEffect(mediaItem?.mediaId, knownDurationSeconds) {
+        lyricsViewModel.loadLyrics(
+            mediaId = mediaItem?.mediaId,
+            mediaMetadata = mediaItem?.mediaMetadata,
+            durationMs = knownDurationMs
+        )
+    }
     val artistId = uiState.artistId
     val isSingleArtist = uiState.isSingleArtist
     val albumId = uiState.albumId
@@ -199,7 +232,86 @@ fun YoutubeMusicPlayer(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxSize()
             ) {
-                Spacer(modifier = Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showLyrics && mediaItem != null,
+                        enter = fadeIn(animationSpec = tween(durationMillis = 350, delayMillis = 60)) +
+                            scaleIn(
+                                initialScale = 0.96f,
+                                animationSpec = tween(durationMillis = 350, delayMillis = 60)
+                            ),
+                        exit = fadeOut(animationSpec = tween(durationMillis = 250)) +
+                            scaleOut(
+                                targetScale = 0.96f,
+                                animationSpec = tween(durationMillis = 250)
+                            ),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        val lyricsState = when {
+                            isLyricsLoading -> null
+                            else -> lyricsData
+                        }
+                        Crossfade(
+                            targetState = Pair(mediaItem?.mediaId, lyricsState),
+                            animationSpec = tween(durationMillis = 250),
+                            label = "YoutubeLyricsCrossfade",
+                            modifier = Modifier.fillMaxSize()
+                        ) { (_, state) ->
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                when (state) {
+                                    null -> LoadingAnimation(modifier = Modifier.size(50.dp))
+                                    is LyricsData.Synced -> {
+                                        SyncedLyricsList(
+                                            lines = state.lines,
+                                            isWordSynced = state.isWordSynced,
+                                            player = player,
+                                            onLineClick = { startMs -> player.seekTo(startMs) }
+                                        )
+                                    }
+
+                                    is LyricsData.Unsynced -> {
+                                        LazyColumn(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalFadingEdge(),
+                                            contentPadding = PaddingValues(
+                                                horizontal = 24.dp,
+                                                vertical = 16.dp
+                                            )
+                                        ) {
+                                            item {
+                                                Text(
+                                                    text = state.text,
+                                                    color = colorPalette.text,
+                                                    fontSize = 18.sp,
+                                                    lineHeight = 32.sp,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    LyricsData.None -> {
+                                        Text(
+                                            text = stringResource(R.string.no_lyrics_found),
+                                            color = colorPalette.textDisabled,
+                                            fontSize = 16.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 PlayerMediaItem(
                     onGoToArtist = if (isSingleArtist && artistId != null) {
@@ -291,15 +403,9 @@ fun YoutubeMusicPlayer(
 
                 val downloadingOfflineMessage = stringResource(id = R.string.downloading_offline)
                 val currentDownload = mediaItem?.mediaId?.let { activeDownloads[it] }
-                val downloadLabel = when {
-                    isFullyCached -> stringResource(id = R.string.downloaded)
-                    currentDownload != null -> if (currentDownload.progress >= 0f) {
-                        "${stringResource(id = R.string.downloading)} ${(currentDownload.progress * 100).toInt()}%"
-                    } else {
-                        stringResource(id = R.string.downloading)
-                    }
-                    else -> stringResource(id = R.string.download)
-                }
+                val downloadLabel = stringResource(
+                    id = if (isFullyCached) R.string.downloaded else R.string.download
+                )
 
                 PlayerTabs(
                     isLiked = isLiked,
@@ -374,25 +480,33 @@ fun YoutubeMusicPlayer(
                             isSelected = isFullyCached,
                             onClick = {
                                 mediaItem?.let { item ->
-                                    if (isFullyCached) {
-                                        binder.downloadManager.removeDownloads(listOf(item.mediaId))
-                                        query {
-                                            db.removeOffline(listOf(item.mediaId))
-                                        }
-                                    } else {
+                                    if (!isFullyCached) {
                                         if (currentDownload == null) {
                                             binder.downloadManager.download(item)
                                         }
                                         context.toast(downloadingOfflineMessage)
                                     }
                                 }
-                            }
+                            },
+                            customContent = if (!isFullyCached && currentDownload != null) {
+                                {
+                                    DownloadProgressBar(
+                                        progress = currentDownload.progress,
+                                        height = 38.dp,
+                                        width = 120.dp,
+                                        onClick = {
+                                            context.toast(downloadingOfflineMessage)
+                                        }
+                                    )
+                                }
+                            } else null
                         ),
 
                         ActionChipItem(
                             id = stringResource(id = R.string.lyrics),
                             icon = R.drawable.quote,
                             label = stringResource(id = R.string.lyrics),
+                            isSelected = showLyrics,
                             onClick = { onLyricsClick() }
                         )
                     )

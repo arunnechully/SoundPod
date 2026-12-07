@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerCacheManager(private val context: Context) {
 
+    val databaseProvider = StandaloneDatabaseProvider(context)
     val cache: SimpleCache
     private val _cacheChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
     val cacheChanges = _cacheChanges.asSharedFlow()
@@ -75,7 +76,7 @@ class PlayerCacheManager(private val context: Context) {
             }
         }
         
-        cache = SimpleCache(directory, globalEvictor, StandaloneDatabaseProvider(context))
+        cache = SimpleCache(directory, globalEvictor, databaseProvider)
     }
 
     fun release() {

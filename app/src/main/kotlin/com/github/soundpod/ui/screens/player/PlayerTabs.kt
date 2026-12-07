@@ -44,6 +44,7 @@ data class ActionChipItem(
     val label: String? = null,
     val isSelected: Boolean = false,
     val onClick: () -> Unit,
+    val customContent: (@Composable () -> Unit)? = null,
 )
 
 @Composable
@@ -88,11 +89,15 @@ fun PlayerTabs(
         }
 
         items(extraActions, key = { it.id }) { action ->
-            SingleActionPill(
-                item = action,
-                backgroundColor = if (action.isSelected) selectedPillBackgroundColor else pillBackgroundColor,
-                contentColor = contentColor
-            )
+            if (action.customContent != null) {
+                action.customContent.invoke()
+            } else {
+                SingleActionPill(
+                    item = action,
+                    backgroundColor = if (action.isSelected) selectedPillBackgroundColor else pillBackgroundColor,
+                    contentColor = contentColor
+                )
+            }
         }
     }
 }

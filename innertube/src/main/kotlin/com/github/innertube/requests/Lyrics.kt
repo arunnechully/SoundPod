@@ -16,17 +16,27 @@ suspend fun Innertube.lyrics(videoId: String): Result<String?>? = runCatchingNon
         mask("contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer.watchNextTabbedResultsRenderer.tabs.tabRenderer(endpoint,title)")
     }.body<NextResponse>()
 
-    val browseId = nextResponse
+    val tabs = nextResponse
         .contents
         ?.singleColumnMusicWatchNextResultsRenderer
         ?.tabbedRenderer
         ?.watchNextTabbedResultsRenderer
         ?.tabs
-        ?.getOrNull(1)
+
+    val browseId = tabs
+        ?.firstOrNull {
+            it.tabRenderer?.endpoint?.browseEndpoint?.browseId?.startsWith("MPLYt") == true
+        }
         ?.tabRenderer
         ?.endpoint
         ?.browseEndpoint
         ?.browseId
+        ?: tabs
+            ?.getOrNull(1)
+            ?.tabRenderer
+            ?.endpoint
+            ?.browseEndpoint
+            ?.browseId
         ?: return@runCatchingNonCancellable null
 
     val response = client.post(BROWSE) {
@@ -37,8 +47,5 @@ suspend fun Innertube.lyrics(videoId: String): Result<String?>? = runCatchingNon
     response.contents
         ?.sectionListRenderer
         ?.contents
-        ?.firstOrNull()
-        ?.musicDescriptionShelfRenderer
-        ?.description
-        ?.text
+        ?.firstNotNullOfOrNull { it.musicDescriptionShelfRenderer?.description?.text }
 }

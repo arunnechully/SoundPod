@@ -51,7 +51,8 @@ fun PlayerLayout(
                 onBack = onBack,
                 showPlaylist = showPlaylist,
                 onTogglePlaylist = onTogglePlaylist,
-                onLyricsClick = onLyricsClick
+                onLyricsClick = onLyricsClick,
+                showLyrics = showLyrics
             )
         }
 

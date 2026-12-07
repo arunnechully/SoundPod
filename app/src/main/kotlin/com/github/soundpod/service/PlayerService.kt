@@ -171,7 +171,8 @@ class PlayerService : InvincibleService(), Player.Listener,
         downloadManager = DownloadManager.getInstance(this)
 
         mediaSourceProvider = PlayerMediaSourceProvider(this, cacheManager, downloadManager)
-        preCacheManager = PreCacheManager(cacheManager, mediaSourceProvider, downloadManager)
+        preCacheManager = PreCacheManager(this, cacheManager, mediaSourceProvider, downloadManager)
+        mediaSourceProvider.setPreCacheManager(preCacheManager)
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
@@ -376,12 +377,16 @@ class PlayerService : InvincibleService(), Player.Listener,
 
         if (mediaItemsToPrefetch.isNotEmpty()) {
             Log.d("SoundPod-Prefetch", "Triggering prefetch for: ${mediaItemsToPrefetch.map { it.mediaId }}")
-            preCacheManager.preCache(mediaItemsToPrefetch)
+            preCacheManager.preCache(mediaItemsToPrefetch, prioritize = true)
 
             // Also pre-fetch lyrics and artwork for the very next track
             coroutineScope.launch {
-                val nextTrack = mediaItemsToPrefetch.first().mediaId
-                LyricsFetcher.fetchLyrics(nextTrack)
+                val nextTrack = mediaItemsToPrefetch.first()
+                LyricsFetcher.fetchLyrics(
+                    mediaId = nextTrack.mediaId,
+                    mediaItem = nextTrack,
+                    mediaMetadata = nextTrack.mediaMetadata
+                )
             }
         }
     }
@@ -401,15 +406,15 @@ class PlayerService : InvincibleService(), Player.Listener,
 
     private fun maybeFetchLyrics(mediaItem: MediaItem?) {
         val mediaId = mediaItem?.mediaId ?: return
-        mediaItem.mediaMetadata
+        val durationMs = player.duration.takeIf { it > 0L }
 
         coroutineScope.launch(Dispatchers.IO) {
-
-            withContext(Dispatchers.Main) {
-                if (player.duration == C.TIME_UNSET) 0L else player.duration
-            }
-
-            LyricsFetcher.fetchLyrics(mediaId)
+            LyricsFetcher.fetchLyrics(
+                mediaId = mediaId,
+                mediaItem = mediaItem,
+                durationMs = durationMs,
+                persistIfMissingSong = true
+            )
         }
     }
 
@@ -467,6 +472,13 @@ class PlayerService : InvincibleService(), Player.Listener,
                 Player.EVENT_PLAYBACK_STATE_CHANGED
             )) {
             mediaSessionManager.updateMetadata(bitmapProvider, isAtLeastAndroid13, isShowingThumbnailInLockscreen)
+        }
+
+        if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) &&
+            player.playbackState == Player.STATE_READY &&
+            player.duration > 0L
+        ) {
+            maybeFetchLyrics(player.currentMediaItem)
         }
 
         //Playback state updates

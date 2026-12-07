@@ -1,0 +1,6 @@
+• Added synced and word-by-word lyrics with smooth animations, interlude indicators, and tap-to-seek
+• Added inline lyrics view in the YouTube Music player with smooth transitions and offline caching
+• Improved lyrics fetching and sync accuracy across Better Lyrics, Kugou, Unison, LRCLib, and YouTube Music
+• Added a download progress bar to the YouTube Music player and prevented accidental deletion of downloaded songs
+• Isolated internal track pre-caching into a dedicated cache for seamless next-track playback
+• Various minor improvements and bug fixes

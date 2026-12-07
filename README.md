@@ -79,7 +79,7 @@
 * **Current Translations:** English, German, Spanish, French, Italian, Portuguese, and Turkish.  
   Contribute or request new languages on [Crowdin](https://crowdin.com/project/soundpod).
 * **Issues & Ideas:** Report bugs or request features on [GitHub Issues](https://github.com/arunnechully/SoundPod/issues).
-* **Open-Source Inspiration:** Built with ideas and foundations from [NewPipe](https://github.com/TeamNewPipe/NewPipe), [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), [ViMusic](https://github.com/vfsfitvnm/ViMusic), [ViTune](https://github.com/25huizengek1/ViTune), [RiMusic](https://github.com/fast4x/RiMusic), [InnerTune](https://github.com/z-huang/InnerTune), [OuterTune](https://github.com/OuterTune/OuterTune), [music-you](https://github.com/DanielSevillano/music-you), and [Symphony](https://github.com/zyrouge/symphony).
+* **Open-Source Inspiration:** Built with ideas and foundations from [NewPipe](https://github.com/TeamNewPipe/NewPipe), [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), [ViMusic](https://github.com/vfsfitvnm/ViMusic), [ViTune](https://github.com/25huizengek1/ViTune), [RiMusic](https://github.com/fast4x/RiMusic), [InnerTune](https://github.com/z-huang/InnerTune), [OuterTune](https://github.com/OuterTune/OuterTune), [music-you](https://github.com/DanielSevillano/music-you), [Symphony](https://github.com/zyrouge/symphony), and [Better Lyrics](https://github.com/better-lyrics/better-lyrics) (synced &amp; word-by-word lyrics).
 * **Design & Assets:** UI inspired by Samsung Music; icons from [SVG Repo](https://www.svgrepo.com/); animations from the Lottie community.
 
 ---

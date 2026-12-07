@@ -299,8 +299,8 @@ fun SharedPlayer(
                                     },
                                     showPlaylist = showPlaylist,
                                     onLyricsClick = {
-                                        showLyrics = true
-                                        showPlaylist = false
+                                        showLyrics = !showLyrics
+                                        if (showLyrics) showPlaylist = false
                                     },
                                     showLyrics = showLyrics,
                                     onSettingsClick = onNavigateToSettings,

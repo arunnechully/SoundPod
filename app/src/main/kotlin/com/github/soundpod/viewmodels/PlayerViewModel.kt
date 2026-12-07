@@ -41,7 +41,13 @@ class PlayerViewModel(
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            _uiState.update { it.copy(mediaItem = mediaItem) }
+            _uiState.update {
+                it.copy(
+                    mediaItem = mediaItem,
+                    currentPositionMs = player.currentPosition.coerceAtLeast(0L),
+                    durationMs = player.duration.coerceAtLeast(0L)
+                )
+            }
             fetchMetadataInfo(mediaItem)
         }
 

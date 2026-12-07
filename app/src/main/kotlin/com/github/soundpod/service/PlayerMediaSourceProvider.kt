@@ -45,6 +45,11 @@ class PlayerMediaSourceProvider(
     private val urlCache = ConcurrentHashMap<String, Pair<Uri, Long>>()
     private val resolutionLocks = ConcurrentHashMap<String, ReentrantLock>()
     private val sourceTracker = ConcurrentHashMap<String, Int>()
+    private var preCacheManager: PreCacheManager? = null
+
+    fun setPreCacheManager(manager: PreCacheManager) {
+        preCacheManager = manager
+    }
 
     fun getPlaybackSource(videoId: String): Int? = sourceTracker[videoId]
 
@@ -63,7 +68,7 @@ class PlayerMediaSourceProvider(
 
     fun createMediaSourceFactory(): MediaSource.Factory {
         return DefaultMediaSourceFactory(createDataSourceFactory(), DefaultExtractorsFactory())
-            .setLoadErrorHandlingPolicy(YouTubeLoadErrorPolicy(urlCache, cacheManager))
+            .setLoadErrorHandlingPolicy(YouTubeLoadErrorPolicy(urlCache, cacheManager, preCacheManager))
     }
 
     private fun createDataSourceFactory(): DataSource.Factory {
@@ -107,9 +112,17 @@ class PlayerMediaSourceProvider(
         return DataSource.Factory {
             val pauseSongCache = context.preferences.getBoolean(pauseSongCacheKey, false)
 
+            val preCacheReadOnlyFactory = preCacheManager?.let { manager ->
+                CacheDataSource.Factory()
+                    .setCache(manager.cache)
+                    .setUpstreamDataSourceFactory(resolvingUpstreamFactory)
+                    .setCacheWriteDataSinkFactory(null)
+                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            } ?: resolvingUpstreamFactory
+
             val cacheDataSource = CacheDataSource.Factory()
                 .setCache(cacheManager.cache)
-                .setUpstreamDataSourceFactory(resolvingUpstreamFactory)
+                .setUpstreamDataSourceFactory(preCacheReadOnlyFactory)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
                 .apply {
                     if (pauseSongCache) {
@@ -260,7 +273,8 @@ class PlayerMediaSourceProvider(
 @UnstableApi
 private class YouTubeLoadErrorPolicy(
     private val urlCache: ConcurrentHashMap<String, Pair<Uri, Long>>,
-    private val cacheManager: PlayerCacheManager
+    private val cacheManager: PlayerCacheManager,
+    private val preCacheManager: PreCacheManager?
 ) : DefaultLoadErrorHandlingPolicy() {
 
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
@@ -277,6 +291,7 @@ private class YouTubeLoadErrorPolicy(
                 if (videoId != null) {
                     urlCache.remove(videoId)
                     runCatching { cacheManager.removeCache(videoId) }
+                    runCatching { preCacheManager?.removeCache(videoId) }
                 } else {
                     urlCache.clear()
                 }

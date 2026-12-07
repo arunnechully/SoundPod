@@ -23,7 +23,7 @@ extensions.configure<ApplicationExtension>("android") {
         applicationId = "com.github.soundpod"
         minSdk = 24
         targetSdk = 37
-        versionCode = 36
+        versionCode = 37
         versionName = "2.1.0-nightly"
     }
 
@@ -158,6 +158,7 @@ dependencies {
     implementation(project(":core:visuals"))
     implementation(project(":github"))
     implementation(project(":innertube"))
+    implementation(project(":better-lyrics"))
 
     implementation(libs.documentfile)
     implementation(libs.newpipe.extractor)
