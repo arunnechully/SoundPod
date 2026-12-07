@@ -18,7 +18,6 @@
 
 <p align="center">
   <a href="#preview">Preview</a> •
-  <a href="#highlights">Highlights</a> •
   <a href="#releases--builds">Releases &amp; Builds</a> •
   <a href="#under-the-hood">Under the Hood</a> •
   <a href="#community--credits">Community &amp; Credits</a>
