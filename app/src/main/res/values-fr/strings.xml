@@ -61,9 +61,14 @@
     <string name="backup">Sauvegarde</string>
     <string name="restore">Restauration</string>
     <string name="reset_quick_picks">Réinitialiser la sélection rapide</string>
-    <string name="restore_information">L\'application se fermera automatiquement après la restauration de la base de données et les données existantes seront écrasées.</string>
-    <string name="backup_description">Exporter la base de données vers le stockage externe</string>
-    <string name="restore_description">Importer la base de données à partir du stockage externe</string>
+    <string name="restore_information">La restauration d\'une sauvegarde écrasera votre bibliothèque et les données de votre profil existantes.</string>
+    <string name="backup_description">Exporter votre bibliothèque et votre profil vers un espace de stockage</string>
+    <string name="restore_description">Importez votre bibliothèque et votre profil depuis l\'espace de stockage</string>
+    <string name="backup_success">Sauvegarde enregistrée</string>
+    <string name="backup_failed">Échec de l\'enregistrement de la sauvegarde</string>
+    <string name="restore_success">Bibliothèque et profil restaurés</string>
+    <string name="restore_piper_success">Profil de recommandations Piper restauré</string>
+    <string name="restore_failed">Échec de la restauration du fichier de sauvegarde</string>
     <string name="service_lifetime">Durée de Vie du Service</string>
     <string name="pause_search_history">Suspendre l\'historique de recherche</string>
     <string name="pause_search_history_description">Ne pas enregistrer les nouvelles recherches, ni afficher l\'historique</string>
@@ -235,7 +240,6 @@
     <string name="update_alert_desription">Recevez une notification lorsqu\'une nouvelle version est disponible</string>
     <string name="default_source">Par défaut</string>
     <string name="dynamic">Dynamique</string>
-    <string name="material_you">Material You</string>
     <string name="progress_bar_style">Style de la barre de progression</string>
     <string name="background_style">Style d\'arrière-plan</string>
     <string name="morphing_glow">Morphing Glow</string>
@@ -322,7 +326,7 @@
     <string name="audio">Audio</string>
     <string name="playlist">Playlist</string>
     <string name="auto_backup">Sauvegarde automatique</string>
-    <string name="auto_backup_description">Sauvegardez automatiquement votre base de données.</string>
+    <string name="auto_backup_description">Sauvegardez automatiquement votre bibliothèque et votre profil.</string>
     <string name="daily">Quotidien</string>
     <string name="weekly">Hebdomadaire</string>
     <string name="monthly">Mensuel</string>
@@ -339,10 +343,10 @@
     <string name="remove_songs_confirmation">Êtes-vous sûr de vouloir supprimer les titres sélectionnés ?</string>
     <string name="beta_updates">Accès anticipé (Bêta)</string>
     <string name="beta_updates_description">Activer la réception des versions préliminaires.</string>
-    <string name="update_channel" tools:ignore="MissingTranslation">Canal de mise à jour</string>
-    <string name="update_channel_stable" tools:ignore="MissingTranslation">Stable</string>
-    <string name="update_channel_beta" tools:ignore="MissingTranslation">Bêta (Accès anticipé)</string>
-    <string name="update_channel_nightly" tools:ignore="MissingTranslation">Nightly</string>
+    <string name="update_channel">Canal de mise à jour</string>
+    <string name="update_channel_stable">Stable</string>
+    <string name="update_channel_beta">Bêta (Accès anticipé)</string>
+    <string name="update_channel_nightly">Nightly</string>
     <string name="player_style">Style de lecteur</string>
     <string name="home_style">Style de l\'écran d\'accueil</string>
     <string name="modern">Moderne</string>

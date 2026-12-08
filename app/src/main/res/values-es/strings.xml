@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="home">Inicio</string>
     <string name="songs">Canciones</string>
     <string name="playlists">Listas</string>
@@ -41,7 +41,7 @@
     <string name="skip_silence">Saltar los silencios</string>
     <string name="skip_silence_description">Omite las partes silenciosas durante la reproducción</string>
     <string name="loudness_normalization">Normalización del volumen</string>
-    <string name="loudness_normalization_description">Mantiene un volumen uniforme entre canciones</string>
+    <string name="loudness_normalization_description">Ajusta el volumen a un nivel fijo</string>
     <string name="equalizer">Ecualizador</string>
     <string name="equalizer_description">Interactúa con el ecualizador del sistema</string>
     <string name="show_song_cover">Mostrar la carátura de la canción</string>
@@ -79,7 +79,7 @@
     <string name="service_lifetime_description">Cuando desactivar la optimización de la batería no es suficiente</string>
     <string name="service_lifetime_information">Si se aplican las optimizaciones de la batería, la notificación de reproducción puede desaparecer repentinamente cuando se detiene la aplicación.</string>
     <string name="service_lifetime_information_plus">A partir de Android 12, debes deshabilitar las optimizaciones de la batería para que el servicio invencible funcione.</string>
-    <string name="about">Acerca de SoundPod</string>
+    <string name="about">Acerca de</string>
     <string name="search">Buscar</string>
     <string name="featured">Destacado</string>
     <string name="confirm">Confirmar</string>
@@ -150,7 +150,7 @@
     <string name="lyrics_not_available">La letra no está disponible para esta canción</string>
     <string name="error_fetching_lyrics">Ha ocurrido un error al cargar la letra</string>
     <string name="delete_playback_events">Eliminar %d eventos de reproducción</string>
-    <string name="quick_picks_cleared">Se han borrado las selecciones rápidas</string>
+    <string name="quick_picks_cleared">Las selecciones rápidas están eliminadas</string>
     <string name="delete_search_queries">Eliminar %d entradas de búsqueda</string>
     <string name="history_is_empty">El historial está vacío</string>
     <string name="already_unrestricted">Ya sin restricciones</string>
@@ -170,7 +170,7 @@
     <string name="create_playlist">Crear una lista</string>
     <string name="quick_picks_source">Fuente de las selecciones rápidas</string>
     <string name="quick_picks_custom_genre">Género personalizado</string>
-    <string name="quick_picks_custom_genre_description">Introduce tu género preferido para las selecciones rápidas</string>
+    <string name="quick_picks_custom_genre_description">Introduce tu género preferido para Quick Picks</string>
     <string name="stop">Detener</string>
     <string name="share">Compartir</string>
     <string name="add_bookmark">Añadir marcador</string>
@@ -182,7 +182,7 @@
     <string name="sleep_timer_ended">El temporizador de apagado ha terminado</string>
     <string name="now_playing">Reproduciendo</string>
     <string name="clear_queue">Limpiar la cola</string>
-    <string name="queue_cleared">Cola borrada</string>
+    <string name="queue_cleared" tools:ignore="MissingTranslation">Cola borrada</string>
     <string name="song_deleted_queue">Canción eliminada de la cola</string>
     <string name="undo">Deshacer</string>
     <string name="song_deleted_playlist">Canción eliminada de la lista</string>
@@ -250,13 +250,13 @@
     <string name="pause_image_cache_description">Pausar el proceso de almacenamiento en caché de imágenes</string>
     <string name="suggest_an_idea">Sugiere una idea</string>
     <string name="report_a_bug">Generar informe de errores</string>
-    <string name="stop_and_share_report">Detener y compartir informe</string>
+    <string name="stop_and_share_report">Informe de Stop and Share</string>
     <string name="bug_report_started">Se ha iniciado la grabación del informe de errores. Realice las acciones necesarias y luego regrese aquí para compartirlo.</string>
     <string name="bug_report_failed">No se pudo generar el informe de errores.</string>
     <string name="seamless_update">Actualización sin interrupciones</string>
     <string name="seamless_update_description">Instalar actualizaciones directamente desde la app</string>
-    <string name="enable_seamless_update">¿Activar actualizaciones sin interrupciones?</string>
-    <string name="enable_seamless_update_description">Para instalar actualizaciones internamente, SoundPod necesita permiso para instalar aplicaciones desconocidas.\nDe lo contrario, las actualizaciones se guardarán en la carpeta Descargas.</string>
+    <string name="enable_seamless_update">​¿Activar actualizaciones sin interrupciones?</string>
+    <string name="enable_seamless_update_description">Para instalar actualizaciones internamente, SoundPod necesita permiso para instalar aplicaciones desconocidas. De lo contrario, las actualizaciones se guardarán en la carpeta Descargas.</string>
     <string name="permissions">Permisos</string>
     <string name="notifications">Notificaciones</string>
     <string name="update_now">Actualizar ahora</string>
@@ -284,16 +284,16 @@
     <string name="ok">OK</string>
     <string name="off">Apagado</string>
     <string name="off_description">Color temático puro</string>
-    <string name="static_colors">Fundido cruzado estático</string>
+    <string name="static_colors">Static Colors</string>
     <string name="static_colors_description">Fondo minimalista</string>
     <string name="add_to_favorites">Agregar a favoritos</string>
     <string name="add_to_blocklist">Agregar a la lista de bloqueo</string>
     <string name="reset_quick_picks_alert">¿Estás seguro de que quieres borrar todo el historial de selecciones rápidas? Esta acción no se puede deshacer.</string>
-    <string name="paperboat">Barco de papel</string>
+    <string name="paperboat">​Barco de papel</string>
     <string name="player_layout">Diseño del reproductor</string>
     <string name="new_layout">Nuevo diseño</string>
     <string name="loading">Cargando</string>
-    <string name="clear">Limpiar</string>
+    <string name="clear">Despejar</string>
     <string name="updates_handled_by_fdroid">Las actualizaciones para esta versión se gestionan a través de F-Droid.</string>
     <string name="distribution_info">Distribución</string>
     <string name="view_on_f_droid">Ver en F-Droid</string>
@@ -304,14 +304,14 @@
     <string name="dynamic_colors">Colores dinámicos</string>
     <string name="blurred_cover_description">Muestra una versión desenfocada de la carátula del álbum</string>
     <string name="blurred_cover">Portada desenfocada</string>
-    <string name="on">Encendido</string>
+    <string name="on">En</string>
     <string name="primary_color">Color primario</string>
     <string name="secondary_color">Color secundario</string>
     <string name="preset_and_custom"><![CDATA[Preestablecido y personalizado]]></string>
     <string name="add">Agregar</string>
     <string name="add_custom">Agregar personalizado</string>
     <string name="custom_image">Imagen personalizada</string>
-    <string name="preset">Preestablecido</string>
+    <string name="preset">Programar</string>
     <string name="presets">Ajustes predefinidos</string>
     <string name="allowed">Permitido</string>
     <string name="denied">Denegado</string>
@@ -348,10 +348,10 @@
     <string name="update_channel_beta">Beta (Acceso anticipado)</string>
     <string name="update_channel_nightly">Nightly</string>
     <string name="player_style">Estilo del reproductor</string>
-    <string name="home_style">Estilo de la pantalla de inicio</string>
-    <string name="modern">Moderno</string>
+    <string name="home_style">Tab Style</string>
+    <string name="modern">Moderna</string>
     <string name="classic">Clásico</string>
-    <string name="home_screen">Pantalla de inicio</string>
+    <string name="home_screen">Home Screen Tabs</string>
     <string name="track_details">Detalles de la pista</string>
     <string name="album">Álbum</string>
     <string name="clear_image_cache">¿Está seguro de que desea borrar la caché de imágenes? Esta acción no se puede deshacer.</string>
@@ -372,7 +372,7 @@
     <string name="no_favorites">Sin favoritos</string>
     <string name="download">Descargar</string>
     <string name="remove_download">Eliminar descarga</string>
-    <string name="make_offline">Guardar sin conexión</string>
+    <string name="make_offline">Guardar desconectado</string>
     <string name="downloaded">Descargado</string>
     <string name="no_favorites_description">Toca el icono del corazón en canciones, álbumes o artistas para añadirlos a tus favoritos.</string>
     <string name="defualt">Por defecto</string>
@@ -380,11 +380,11 @@
     <string name="added_to_playlist">Añadido a la lista</string>
     <string name="playlist_place_holder">Aún no tienes ninguna lista de reproducción \nCrea una para empezar</string>
     <string name="no_song_playing">No se reproduce canción</string>
-    <string name="not_playing">Sin reproducción</string>
+    <string name="not_playing">No reproduciendo</string>
     <string name="results">Resultados</string>
     <string name="track_title">Título de la pista</string>
-    <string name="play">Reproducir</string>
-    <string name="following_remix">Mix de seguidos</string>
+    <string name="play">Jugar</string>
+    <string name="following_remix">Siguiendo Remix</string>
     <string name="no_artists_followed">No hay artistas seguidos</string>
     <string name="follow_artists_description">Sigue a los artistas para obtener un Remix personalizado y actualizaciones</string>
     <string name="no_remix_songs">No se encontraron canciones para tu remix</string>
@@ -406,7 +406,7 @@
     <string name="document_creator_not_found">No se pudo encontrar una aplicación para crear documentos</string>
     <string name="document_opener_not_found">No se pudo encontrar una aplicación para abrir documentos</string>
     <string name="browser_not_found">No se pudo encontrar un navegador web</string>
-    <string name="equalizer_not_found">No se encontró ninguna aplicación de ecualizador</string>
+    <string name="equalizer_not_found">No se pudo encontrar una aplicación para igualar el audio</string>
     <string name="downloading_offline">Descargando para la reproducción sin conexión…</string>
     <string name="downloading">Descargando…</string>
     <string name="download_channel_name">Descargas</string>
@@ -427,11 +427,11 @@
     <string name="blacklist">Lista negra</string>
     <string name="blacklisted_songs_count">%d canciones en la lista negra</string>
     <string name="no_blacklisted_songs">No hay canciones en la lista negra</string>
-    <string name="no_blacklisted_songs_description">Las canciones que no te gusten se moverán a la lista negra y no aparecerán en los resultados de búsqueda.</string>
+    <string name="no_blacklisted_songs_description">No te gusta se moverá a la lista negra y no aparecerá en los resultados de búsqueda.</string>
     <string name="retrieve">Recuperar</string>
     <string name="clear_blacklist">Limpiar lista negra</string>
     <string name="clear_blacklist_confirm">¿Estás seguro de que quieres recuperar todas las canciones de la lista negra?</string>
-    <string name="minimize">Minimizar</string>
+    <string name="minimize">Minimize</string>
     <string name="back">Atrás</string>
     <string name="hue">Tono</string>
     <string name="saturation">Saturación</string>

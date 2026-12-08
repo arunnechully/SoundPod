@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="home">Início</string>
     <string name="songs">Músicas</string>
     <string name="playlists">Playlists</string>
@@ -21,7 +21,7 @@
     <string name="cancel">Cancelar</string>
     <string name="done">Concluído</string>
     <string name="library">Biblioteca</string>
-    <string name="singles">Singles</string>
+    <string name="singles">Solteiros</string>
     <string name="start_radio">Iniciar rádio</string>
     <string name="play_next">Reproduzir a seguir</string>
     <string name="enqueue">Adicionar à fila</string>
@@ -31,7 +31,7 @@
     <string name="other_versions">Outras versões</string>
     <string name="videos">Vídeos</string>
     <string name="player">Reprodutor</string>
-    <string name="cache">Cache</string>
+    <string name="cache">Cachear</string>
     <string name="database">Banco de dados</string>
     <string name="other">Outros</string>
     <string name="persistent_queue">Fila persistente</string>
@@ -79,7 +79,7 @@
     <string name="service_lifetime_description">Quando desativar as otimizações de bateria não for suficiente</string>
     <string name="service_lifetime_information">Com as otimizações de bateria ativas, a notificação de reprodução pode desaparecer quando a música estiver pausada.</string>
     <string name="service_lifetime_information_plus">Desde o Android 12, é necessário desativar as otimizações de bateria para que a opção \"Serviço invencível\" funcione.</string>
-    <string name="about">Sobre o SoundPod</string>
+    <string name="about">Sobre</string>
     <string name="search">Buscar</string>
     <string name="featured">Destaques</string>
     <string name="confirm">Confirmar</string>
@@ -118,8 +118,8 @@
         <item quantity="other">%d álbuns</item>
     </plurals>
     <plurals name="number_of_playlists">
-        <item quantity="one">%d playlist</item>
-        <item quantity="other">%d playlists</item>
+        <item quantity="one">Playlist %d</item>
+        <item quantity="other">Playlists %d</item>
     </plurals>
     <string name="edit_lyrics">Editar letra</string>
     <string name="hide_from_quick_picks">Ocultar das sugestões rápidas</string>
@@ -182,7 +182,7 @@
     <string name="sleep_timer_ended">O temporizador terminou</string>
     <string name="now_playing">Em reprodução</string>
     <string name="clear_queue">Limpar fila</string>
-    <string name="queue_cleared">Fila limpa</string>
+    <string name="queue_cleared" tools:ignore="MissingTranslation">Fila limpa</string>
     <string name="song_deleted_queue">Música removida da fila</string>
     <string name="undo">Desfazer</string>
     <string name="song_deleted_playlist">Música removida da playlist</string>
@@ -431,14 +431,14 @@
     <string name="retrieve">Recuperar</string>
     <string name="clear_blacklist">Limpar lista negra</string>
     <string name="clear_blacklist_confirm">Tem certeza que deseja recuperar todas as músicas da lista negra?</string>
-    <string name="minimize">Minimizar</string>
-    <string name="back">Voltar</string>
+    <string name="minimize">Minimize</string>
+    <string name="back">Anterior</string>
     <string name="hue">Tonalidade</string>
     <string name="saturation">Saturação</string>
     <string name="brightness">Brilho</string>
     <string name="sound_quality_and_effects">Qualidade e efeitos do som</string>
     <string name="close_playlist">Fechar playlist</string>
-    <string name="delete">Excluir</string>
+    <string name="delete">excluir</string>
     <string name="clear_search">Limpar Pesquisa</string>
     <string name="voice_search">Pesquisa por voz</string>
     <string name="no_search_history_description">Digite para pesquisar músicas, álbuns ou artistas</string>

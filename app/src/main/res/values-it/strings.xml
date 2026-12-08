@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="home">Home</string>
     <string name="songs">Canzoni</string>
     <string name="playlists">Playlist</string>
@@ -41,11 +41,11 @@
     <string name="skip_silence">Salta il silenzio</string>
     <string name="skip_silence_description">Salta le parti silenziose durante la riproduzione</string>
     <string name="loudness_normalization">Normalizzazione del volume</string>
-    <string name="loudness_normalization_description">Mantieni un volume uniforme tra i brani</string>
+    <string name="loudness_normalization_description">Regola il volume a un livello fisso</string>
     <string name="equalizer">Equalizzatore</string>
     <string name="equalizer_description">Interagisci con l\'equalizzatore del sistema</string>
-    <string name="show_song_cover">Mostra la copertina della canzone</string>
-    <string name="show_song_cover_description">Usa la copertina della canzone in riproduzione come sfondo della schermata di blocco</string>
+    <string name="show_song_cover">Mostra la copertura della canzone</string>
+    <string name="show_song_cover_description">Usa la copertura della canzone in riproduzione come sfondo della schermata di blocco</string>
     <string name="stop_on_app_close">Ferma alla chiusura dell\'app</string>
     <string name="stop_on_app_close_description">Interrompi la riproduzione quando l\'applicazione viene eliminata dalle attività recenti</string>
     <string name="stop_after_current">Ferma dopo il brano corrente</string>
@@ -79,7 +79,7 @@
     <string name="service_lifetime_description">Quando disattivare le ottimizzazioni della batteria non è sufficiente</string>
     <string name="service_lifetime_information">Se le ottimizzazioni della batteria sono attive, la notifica di riproduzione potrebbe scomparire improvvisamente quando la riproduzione è in pausa.</string>
     <string name="service_lifetime_information_plus">Dal sistema Android 12, disabilitare le ottimizzazioni della batteria è necessario affinché l\'opzione \"Servizio invincibile\" abbia effetto.</string>
-    <string name="about">Informazioni su SoundPod</string>
+    <string name="about">Informazioni</string>
     <string name="search">Cerca</string>
     <string name="featured">In evidenza</string>
     <string name="confirm">Conferma</string>
@@ -170,7 +170,7 @@
     <string name="create_playlist">Crea una playlist</string>
     <string name="quick_picks_source">Fonte delle scelte rapide</string>
     <string name="quick_picks_custom_genre">Genere personalizzato</string>
-    <string name="quick_picks_custom_genre_description">Inserisci il tuo genere preferito per le scelte rapide</string>
+    <string name="quick_picks_custom_genre_description">Inserisci il tuo genere preferito per Quick Picks</string>
     <string name="stop">Ferma</string>
     <string name="share">Condividi</string>
     <string name="add_bookmark">Aggiungi ai preferiti</string>
@@ -182,7 +182,7 @@
     <string name="sleep_timer_ended">Il timer di spegnimento è terminato</string>
     <string name="now_playing">Ora in riproduzione</string>
     <string name="clear_queue">Svuota la coda</string>
-    <string name="queue_cleared">Coda svuotata</string>
+    <string name="queue_cleared" tools:ignore="MissingTranslation">Coda cancellata</string>
     <string name="song_deleted_queue">Canzone eliminata dalla coda</string>
     <string name="undo">Annulla</string>
     <string name="song_deleted_playlist">Canzone eliminata dalla playlist</string>
@@ -214,9 +214,9 @@
     <string name="list_gestures_description">Abilita i gesti per accodare o eliminare i brani</string>
     <string name="copy">Copia</string>
     <string name="error_log">Registro degli errori</string>
-    <string name="featured_on">Presente in</string>
+    <string name="featured_on">In evidenza il</string>
     <string name="you_might_also_like">Potrebbe piacerti anche questo</string>
-    <string name="top_releases">Uscite principali</string>
+    <string name="top_releases">Top Releases</string>
     <string name="no_related_albums">Non sono stati trovati album correlati</string>
     <string name="appearance">Aspetto</string>
     <string name="privacy">Privacy</string>
@@ -237,7 +237,7 @@
     <string name="autocheck">Controllo automatico aggiornamenti</string>
     <string name="autocheck_description">Controlla automaticamente le nuove versioni in background</string>
     <string name="update_alert">Mostra avviso di aggiornamento</string>
-    <string name="update_alert_desription">Ricevi una notifica quando è disponibile una nuova versione</string>
+    <string name="update_alert_desription">Ricevi una nuova versione di notifica è disponibile</string>
     <string name="default_source">Predefinito</string>
     <string name="dynamic">Dinamico</string>
     <string name="progress_bar_style">Stile Barra Di Avanzamento</string>
@@ -253,10 +253,10 @@
     <string name="stop_and_share_report">Ferma e condividi il report</string>
     <string name="bug_report_started">Registrazione del report di bug avviata. Esegui le azioni, quindi torna qui per condividere.</string>
     <string name="bug_report_failed">Impossibile generare la segnalazione di bug</string>
-    <string name="seamless_update">Aggiornamento diretto</string>
+    <string name="seamless_update">Aggiornamento Senza Seamless</string>
     <string name="seamless_update_description">Installa gli aggiornamenti direttamente dall\'app</string>
-    <string name="enable_seamless_update">Abilitare aggiornamenti diretti?</string>
-    <string name="enable_seamless_update_description">Per installare gli aggiornamenti internamente, SoundPod necessita dell\'autorizzazione per installare app sconosciute.\nIn caso contrario, gli aggiornamenti verranno salvati nella cartella Download.</string>
+    <string name="enable_seamless_update">Abilitare Aggiornamenti Senza Seamless?</string>
+    <string name="enable_seamless_update_description">To install updates internally, SoundPod needs permission to install unknown apps.\nOtherwise, updates will be saved to your Downloads folder.</string>
     <string name="permissions">Permessi</string>
     <string name="notifications">Notifiche</string>
     <string name="update_now">Aggiorna Ora</string>
@@ -282,15 +282,15 @@
     <string name="swipe_left">Scorri a sinistra</string>
     <string name="customise">Personalizza</string>
     <string name="ok">OK</string>
-    <string name="off">Disattivato</string>
+    <string name="off">Off</string>
     <string name="off_description">Colore tema puro</string>
-    <string name="static_colors">Dissolvenza statica</string>
+    <string name="static_colors">Static Colors</string>
     <string name="static_colors_description">Sfondo minimalista</string>
     <string name="add_to_favorites">Aggiungi ai preferiti</string>
     <string name="add_to_blocklist">Aggiungi a Blocklist</string>
-    <string name="reset_quick_picks_alert">Sei sicuro di voler cancellare tutta la cronologia delle scelte rapide? Questa azione non può essere annullata.</string>
+    <string name="reset_quick_picks_alert">Sei sicuro di voler cancellare tutte le selezioni rapide della cronologia? Questa azione non può essere annullata.</string>
     <string name="paperboat">Barca di carta</string>
-    <string name="player_layout">Layout del lettore</string>
+    <string name="player_layout">Layout Giocatore</string>
     <string name="new_layout">Nuovo Layout</string>
     <string name="loading">Caricamento</string>
     <string name="clear">Pulisci</string>
@@ -299,7 +299,7 @@
     <string name="view_on_f_droid">Visualizza su F-Droid</string>
     <string name="widget_description">Lettore Musicale SoundPod</string>
     <string name="background_style_discription">Scegli il tuo stile di sfondo preferito</string>
-    <string name="player_background">Sfondo del lettore</string>
+    <string name="player_background">Sfondo Del Giocatore</string>
     <string name="style">Stile</string>
     <string name="dynamic_colors">Colori Dinamici</string>
     <string name="blurred_cover_description">Mostra una versione sfocata della copertina dell\'album</string>
@@ -307,11 +307,11 @@
     <string name="on">Acceso</string>
     <string name="primary_color">Colore Principale</string>
     <string name="secondary_color">Colore secondario</string>
-    <string name="preset_and_custom"><![CDATA[Predefiniti e personalizzati]]></string>
+    <string name="preset_and_custom"><![CDATA[Preset & Custom]]></string>
     <string name="add">Aggiungi</string>
     <string name="add_custom">Aggiungi Personalizzato</string>
     <string name="custom_image">Immagine Personalizzata</string>
-    <string name="preset">Predefinito</string>
+    <string name="preset">Preset</string>
     <string name="presets">Predefiniti</string>
     <string name="allowed">Consentito</string>
     <string name="denied">Negato</string>
@@ -347,11 +347,11 @@
     <string name="update_channel_stable">Stabile</string>
     <string name="update_channel_beta">Beta (Accesso anticipato)</string>
     <string name="update_channel_nightly">Nightly</string>
-    <string name="player_style">Stile del lettore</string>
-    <string name="home_style">Stile schermata Home</string>
+    <string name="player_style">Stile Del Giocatore</string>
+    <string name="home_style">Tab Style</string>
     <string name="modern">Moderno</string>
     <string name="classic">Classico</string>
-    <string name="home_screen">Schermata Home</string>
+    <string name="home_screen">Home Screen Tabs</string>
     <string name="track_details">Dettagli traccia</string>
     <string name="album">Album</string>
     <string name="clear_image_cache">Sei sicuro di voler cancellare la cache dell\'immagine? Questa azione non può essere annullata.</string>
@@ -383,8 +383,8 @@
     <string name="not_playing">Non in riproduzione</string>
     <string name="results">Risultati</string>
     <string name="track_title">Titolo della traccia</string>
-    <string name="play">Riproduci</string>
-    <string name="following_remix">Remix dei seguiti</string>
+    <string name="play">Gioca</string>
+    <string name="following_remix">Remix Seguente</string>
     <string name="no_artists_followed">Nessun artista seguito</string>
     <string name="follow_artists_description">Segui gli artisti per ottenere un Remix personalizzato e aggiornamenti</string>
     <string name="no_remix_songs">Nessuna canzone trovata per il tuo remix</string>
@@ -397,7 +397,7 @@
     <string name="background_color">Colore di sfondo</string>
     <string name="white">Bianco</string>
     <string name="black">Nero</string>
-    <string name="match_dark_mode">Adatta alla modalità scura</string>
+    <string name="match_dark_mode">Corrispondenza con la modalità scura</string>
     <string name="save">Salva</string>
     <string name="file_size_label">Dimensione: %s</string>
     <string name="supported_links_settings_not_found">Impossibile trovare le impostazioni dei link supportati. Si prega di configurarle manualmente.</string>
@@ -431,7 +431,7 @@
     <string name="retrieve">Recupera</string>
     <string name="clear_blacklist">Cancella Blacklist</string>
     <string name="clear_blacklist_confirm">Sei sicuro di voler recuperare tutte le canzoni dalla blacklist?</string>
-    <string name="minimize">Riduci a icona</string>
+    <string name="minimize">Minimize</string>
     <string name="back">Indietro</string>
     <string name="hue">Tonalità</string>
     <string name="saturation">Saturazione</string>
