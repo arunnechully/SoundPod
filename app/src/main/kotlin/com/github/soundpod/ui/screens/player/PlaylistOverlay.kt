@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +48,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Timeline
 import com.github.core.ui.LocalAppearance
+import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.ui.components.CircleDragHandle
 import com.github.soundpod.ui.components.MusicBars
@@ -60,6 +63,11 @@ import com.github.soundpod.viewmodels.PlaylistViewModel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
+private data class QueueDisplayItem(
+    val playerIndex: Int,
+    val window: Timeline.Window
+)
+
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
 fun PlaylistOverlay(
@@ -70,21 +78,54 @@ fun PlaylistOverlay(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val menuState = LocalMenuState.current
+    val binder = LocalPlayerServiceBinder.current
     val (colorPalette) = LocalAppearance.current
 
-    val lazyListState = rememberLazyListState(
-        initialFirstVisibleItemIndex = if (state.currentIndex > 0) state.currentIndex else 0
-    )
-
-    val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        viewModel.moveItem(from.index, to.index)
+    val displayedWindows = remember(state.windows, state.currentIndex) {
+        if (state.windows.isEmpty()) {
+            emptyList()
+        } else {
+            val start = state.currentIndex.coerceIn(0, state.windows.lastIndex)
+            state.windows.drop(start).mapIndexed { offset, window ->
+                QueueDisplayItem(
+                    playerIndex = start + offset,
+                    window = window
+                )
+            }
+        }
     }
+
+    val lazyListState = rememberLazyListState()
 
     var isEditMode by remember { mutableStateOf(false) }
     var selectedUids by remember { mutableStateOf(emptySet<String>()) }
 
-    val isAllSelected = remember(selectedUids, state.windows) {
-        state.windows.isNotEmpty() && selectedUids.size == state.windows.size
+    LaunchedEffect(state.currentIndex, displayedWindows.firstOrNull()?.window?.uid) {
+        if (displayedWindows.isNotEmpty() && !isEditMode) {
+            lazyListState.scrollToItem(0)
+        }
+    }
+
+    LaunchedEffect(displayedWindows) {
+        val validUids = displayedWindows.mapTo(HashSet()) { it.window.uid.toString() }
+        selectedUids = selectedUids.intersect(validUids)
+        if (isEditMode && displayedWindows.isEmpty()) {
+            isEditMode = false
+        }
+    }
+
+    val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
+        if (from.index > 0 && to.index > 0) {
+            val fromPlayerIndex = displayedWindows.getOrNull(from.index)?.playerIndex
+            val toPlayerIndex = displayedWindows.getOrNull(to.index)?.playerIndex
+            if (fromPlayerIndex != null && toPlayerIndex != null) {
+                viewModel.moveItem(fromPlayerIndex, toPlayerIndex)
+            }
+        }
+    }
+
+    val isAllSelected = remember(selectedUids, displayedWindows) {
+        displayedWindows.isNotEmpty() && selectedUids.size == displayedWindows.size
     }
 
     BackHandler(enabled = isEditMode) {
@@ -103,10 +144,11 @@ fun PlaylistOverlay(
                     selectedUids = if (isAllSelected) {
                         emptySet()
                     } else {
-                        state.windows.map { it.uid.toString() }.toSet()
+                        displayedWindows.map { it.window.uid.toString() }.toSet()
                     }
                 },
                 onClearQueue = {
+                    binder?.stopRadio()
                     viewModel.clearQueue()
 
                     isEditMode = false
@@ -124,15 +166,18 @@ fun PlaylistOverlay(
             contentPadding = PaddingValues(end = 8.dp)
         ) {
             itemsIndexed(
-                items = state.windows,
-                key = { _, window -> window.uid.toString() }
-            ) { index, window ->
-                val isSelectedInPlayer = state.currentIndex == index
+                items = displayedWindows,
+                key = { _, item -> item.window.uid.toString() }
+            ) { _, item ->
+                val window = item.window
+                val playerIndex = item.playerIndex
+                val isSelectedInPlayer = state.currentIndex == playerIndex
                 val isChecked = selectedUids.contains(window.uid.toString())
 
                 ReorderableItem(
                     state = reorderableState,
-                    key = window.uid.toString()
+                    key = window.uid.toString(),
+                    enabled = !isSelectedInPlayer
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -189,7 +234,7 @@ fun PlaylistOverlay(
                                             selectedUids + window.uid.toString()
                                         }
                                     } else {
-                                        viewModel.handleItemClick(index)
+                                        viewModel.handleItemClick(playerIndex)
                                     }
                                 },
                                 onLongClick = {
@@ -231,13 +276,15 @@ fun PlaylistOverlay(
                                 },
                                 trailingContent = {
                                     if (isEditMode) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .draggableHandle(),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            CircleDragHandle()
+                                        if (!isSelectedInPlayer) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .draggableHandle(),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                CircleDragHandle()
+                                            }
                                         }
                                     } else {
                                         IconButton(
@@ -245,7 +292,7 @@ fun PlaylistOverlay(
                                                 menuState.display {
                                                     QueuedMediaItemMenu(
                                                         mediaItem = window.mediaItem,
-                                                        indexInQueue = if (isSelectedInPlayer) null else index,
+                                                        indexInQueue = if (isSelectedInPlayer) null else playerIndex,
                                                         onDismiss = menuState::hide,
                                                         onGoToAlbum = onGoToAlbum,
                                                         onGoToArtist = onGoToArtist

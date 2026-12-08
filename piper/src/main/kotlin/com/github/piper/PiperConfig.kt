@@ -95,6 +95,27 @@ data class PiperConfig(
     val followArtistBonus: Double = 1.80,
     val blockArtistPenalty: Double = -4.00,
 
+    // Language awareness & multi-language balance
+    val completionLanguageDelta: Double = 0.45,
+    val partialInterruptLanguageDelta: Double = 0.16,
+    val midSkipLanguageDelta: Double = 0.10,
+    val earlySkipLanguageDelta: Double = -0.18,
+    val likeLanguageDelta: Double = 0.60,
+    val dislikeLanguageDelta: Double = -0.30,
+    val playlistAddLanguageDelta: Double = 0.35,
+    val searchLanguageDelta: Double = 0.40,
+    val contextLanguageDelta: Double = 0.30,
+    val contextLanguageScoreWeight: Double = 0.40,
+    val languageScoreWeight: Double = 0.70,
+    val seedLanguageMatchBonus: Double = 0.85,
+    val multiLanguageBalanceEnabled: Boolean = true,
+    val secondaryLanguageMinShare: Double = 0.10,
+    val maxPrimaryLanguageShare: Double = 0.80,
+    /** In UP_NEXT_RADIO, exclude candidates whose detected language differs from the active seed's language. */
+    val strictRadioLanguageMatch: Boolean = true,
+    /** In UP_NEXT_RADIO, prevent unrelated global listening/search history from boosting candidates unconnected to the seed. */
+    val radioIsolateUnrelatedHistory: Boolean = true,
+
     // Session co-occurrence (artist-to-artist flow without requiring tags)
     val sessionWindowMs: Long = 30.minutes.inWholeMilliseconds,
     val coOccurrencePositiveDelta: Double = 0.75,
@@ -151,6 +172,7 @@ data class PiperConfig(
     val maxTrackedArtists: Int = 500,
     val maxTrackedAlbums: Int = 500,
     val maxTrackedTags: Int = 200,
+    val maxTrackedLanguages: Int = 50,
     val maxRecentSearches: Int = 50,
     val maxRecentHistory: Int = 200
 ) {
@@ -177,10 +199,13 @@ data class PiperConfig(
         require(explorationRatio in 0.0..1.0) { "explorationRatio must be within 0..1" }
         require(explorationPoolMultiplier >= 1) { "explorationPoolMultiplier must be >= 1" }
         require(primaryArtistBlend in 0.0..1.0) { "primaryArtistBlend must be within 0..1" }
+        require(secondaryLanguageMinShare in 0.0..1.0 && maxPrimaryLanguageShare in 0.1..1.0) {
+            "Language share thresholds must be within bounds"
+        }
         require(maxRecommendationsPerArtist >= 1) { "maxRecommendationsPerArtist must be >= 1" }
         require(artistRepeatRankDecay in 0.0..1.0) { "artistRepeatRankDecay must be within 0..1" }
         require(maxTrackedTracks > 0 && maxTrackedArtists > 0 && maxTrackedAlbums > 0 &&
-            maxTrackedTags > 0 && maxRecentSearches >= 0 && maxRecentHistory >= 0) {
+            maxTrackedTags > 0 && maxTrackedLanguages > 0 && maxRecentSearches >= 0 && maxRecentHistory >= 0) {
             "Capacity limits must be positive"
         }
     }

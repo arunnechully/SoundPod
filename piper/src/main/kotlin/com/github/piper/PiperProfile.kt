@@ -12,6 +12,7 @@ data class TrackAffinityState(
     val albumKey: String? = null,
     val tags: Set<String> = emptySet(),
     val releaseYear: Int? = null,
+    val language: String? = null,
     val affinityScore: Double = 0.0,
     val shortTermScore: Double = 0.0,
     val playCount: Int = 0,
@@ -92,15 +93,18 @@ data class PiperProfile(
     val albums: Map<String, EntityAffinityState> = emptyMap(),
     val albumsById: Map<String, String> = emptyMap(),
     val tags: Map<String, EntityAffinityState> = emptyMap(),
+    val languages: Map<String, EntityAffinityState> = emptyMap(),
+    val artistLanguages: Map<String, String> = emptyMap(),
     val eraAffinity: Map<Int, Double> = emptyMap(),
     val contextArtistAffinity: Map<TimeBucket, Map<String, Double>> = emptyMap(),
     val contextTagAffinity: Map<TimeBucket, Map<String, Double>> = emptyMap(),
+    val contextLanguageAffinity: Map<TimeBucket, Map<String, Double>> = emptyMap(),
     val artistCoOccurrence: Map<String, Map<String, Double>> = emptyMap(),
     val recentSearches: List<SearchIntentRecord> = emptyList(),
     val recentHistory: List<PlaybackHistoryEntry> = emptyList()
 ) {
     companion object {
-        const val CURRENT_VERSION: Int = 3
+        const val CURRENT_VERSION: Int = 4
     }
 }
 
@@ -124,7 +128,44 @@ object PiperProfileSerializer {
      */
     internal fun migrate(profile: PiperProfile): PiperProfile {
         var p = profile
-        // if (p.version < 4) p = p.copy(/* transform */ version = 4)
+        if (p.version < 4) {
+            val languagesMap = p.languages.toMutableMap()
+            val artistLangs = p.artistLanguages.toMutableMap()
+            val updatedTracks = p.tracks.mapValues { (_, track) ->
+                val inferred = PiperLanguage.canonicalizeExplicit(track.language)
+                    ?: track.tags.firstNotNullOfOrNull { PiperLanguage.canonicalizeExplicit(it) ?: PiperLanguage.inferFromText(it) }
+                    ?: PiperLanguage.inferFromText(track.title)
+                    ?: track.artistKeys.firstNotNullOfOrNull { artistLangs[it] }
+                if (inferred != null) {
+                    val langKey = PiperLanguage.languageKey(inferred)
+                    val cur = languagesMap[langKey]
+                    languagesMap[langKey] = (cur ?: EntityAffinityState(
+                        key = langKey,
+                        displayName = PiperLanguage.displayName(inferred),
+                        lastInteractedAtMs = track.lastInteractedAtMs,
+                        lastInteractionSeq = track.lastInteractionSeq
+                    )).copy(
+                        affinityScore = (cur?.affinityScore ?: 0.0) + track.affinityScore * 0.35,
+                        playCount = (cur?.playCount ?: 0) + track.playCount,
+                        likeCount = (cur?.likeCount ?: 0) + if (track.isLiked) 1 else 0,
+                        lastInteractedAtMs = maxOf(cur?.lastInteractedAtMs ?: 0L, track.lastInteractedAtMs),
+                        lastInteractionSeq = maxOf(cur?.lastInteractionSeq ?: 0L, track.lastInteractionSeq)
+                    )
+                    for (artistKey in track.artistKeys) {
+                        artistLangs.putIfAbsent(artistKey, inferred)
+                    }
+                    track.copy(language = inferred)
+                } else {
+                    track
+                }
+            }
+            p = p.copy(
+                version = 4,
+                tracks = updatedTracks,
+                languages = languagesMap,
+                artistLanguages = artistLangs
+            )
+        }
         if (p.version < PiperProfile.CURRENT_VERSION) {
             p = p.copy(version = PiperProfile.CURRENT_VERSION)
         }

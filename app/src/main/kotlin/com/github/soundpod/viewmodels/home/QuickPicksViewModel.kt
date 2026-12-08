@@ -159,8 +159,9 @@ class QuickPicksViewModel : ViewModel() {
                     // 2.5 Add smart seeds from Piper's continuously learned profile
                     val piperSummary = PiperManager.profileSummary(limit = 4)
                     val existingIds = seeds.mapTo(mutableSetOf()) { it.id }
+                    val trackSeedLimit = if (piperSummary.secondaryLanguageDiscoveryQuery != null) 3 else 4
                     piperSummary.topTracks.forEach { track ->
-                        if (seeds.size < 4 && track.key !in existingIds) {
+                        if (seeds.size < trackSeedLimit && track.key !in existingIds) {
                             val dbSong = db.getSong(track.key)
                             seeds.add(
                                 dbSong ?: Song(
@@ -175,10 +176,18 @@ class QuickPicksViewModel : ViewModel() {
                         }
                     }
 
-                    // 2.6 Add discovery/search-history seeds so Quick Picks reflects recent search intent too
-                    val discoveryCandidates = (piperSummary.recentSearchQueries.take(1) + piperSummary.suggestedDiscoveryQueries)
-                        .distinct()
-                    val queryLimit = if (seeds.size < 2) 2 else if (piperSummary.recentSearchQueries.isNotEmpty() && seeds.size < 4) 1 else 0
+                    // 2.6 Add discovery/search-history and secondary-language seeds so Quick Picks reflects both recent intent and multi-language balance
+                    val discoveryCandidates = buildList {
+                        piperSummary.secondaryLanguageDiscoveryQuery?.let(::add)
+                        addAll(piperSummary.recentSearchQueries.take(1))
+                        addAll(piperSummary.suggestedDiscoveryQueries)
+                    }.distinct()
+                    val hasMultiLanguageNeed = piperSummary.secondaryLanguageDiscoveryQuery != null
+                    val queryLimit = when {
+                        seeds.size < 2 -> 2
+                        (piperSummary.recentSearchQueries.isNotEmpty() || hasMultiLanguageNeed) && seeds.size < 4 -> 1
+                        else -> 0
+                    }
                     if (queryLimit > 0) {
                         for (query in discoveryCandidates.take(queryLimit)) {
                             val item = Innertube.searchPage(

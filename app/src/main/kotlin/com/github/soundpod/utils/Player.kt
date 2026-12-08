@@ -1,5 +1,6 @@
 package com.github.soundpod.utils
 
+import android.os.Bundle
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -94,19 +95,50 @@ fun Player.forceSeekToPrevious() {
 fun Player.forceSeekToNext() =
     if (hasNextMediaItem()) seekToNext() else seekTo(0, C.TIME_UNSET)
 
+private const val EXTRA_RADIO_QUEUED = "isRadioQueued"
+private const val EXTRA_USER_QUEUED = "isUserQueued"
+
+fun MediaItem.isRadioQueued(): Boolean =
+    mediaMetadata.extras?.getBoolean(EXTRA_RADIO_QUEUED, false) == true
+
+fun MediaItem.isUserQueued(): Boolean =
+    mediaMetadata.extras?.getBoolean(EXTRA_USER_QUEUED, false) == true
+
+fun MediaItem.markRadioQueued(): MediaItem {
+    val extras = Bundle(mediaMetadata.extras ?: Bundle.EMPTY).apply {
+        putBoolean(EXTRA_RADIO_QUEUED, true)
+        remove(EXTRA_USER_QUEUED)
+    }
+    return buildUpon()
+        .setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build())
+        .build()
+}
+
+fun MediaItem.markUserQueued(): MediaItem {
+    val extras = Bundle(mediaMetadata.extras ?: Bundle.EMPTY).apply {
+        putBoolean(EXTRA_USER_QUEUED, true)
+        remove(EXTRA_RADIO_QUEUED)
+    }
+    return buildUpon()
+        .setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build())
+        .build()
+}
+
 fun Player.addNext(mediaItem: MediaItem) {
+    val queuedItem = mediaItem.markUserQueued()
     if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
-        forcePlay(mediaItem)
+        forcePlay(queuedItem)
     } else {
-        addMediaItem(currentMediaItemIndex + 1, mediaItem)
+        addMediaItem(currentMediaItemIndex + 1, queuedItem)
     }
 }
 
 fun Player.enqueue(mediaItem: MediaItem) {
+    val queuedItem = mediaItem.markUserQueued()
     if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
-        forcePlay(mediaItem)
+        forcePlay(queuedItem)
     } else {
-        addMediaItem(mediaItemCount, mediaItem)
+        addMediaItem(mediaItemCount, queuedItem)
     }
 }
 
@@ -114,7 +146,7 @@ fun Player.enqueue(mediaItems: List<MediaItem>) {
     if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
         forcePlayFromBeginning(mediaItems)
     } else {
-        addMediaItems(mediaItemCount, mediaItems)
+        addMediaItems(mediaItemCount, mediaItems.map { it.markUserQueued() })
     }
 }
 

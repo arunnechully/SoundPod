@@ -28,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -42,7 +43,8 @@ object PiperManager {
 
     // Single-threaded so events reach the engine in the order they were issued; the profile
     // is order-sensitive (skip streaks, co-occurrence, session windows).
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val piperDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val scope = CoroutineScope(SupervisorJob() + piperDispatcher)
     private val initialized = AtomicBoolean(false)
     private val pendingContext = AtomicReference(InteractionContext.UNKNOWN)
     private var saveJob: Job? = null
@@ -274,6 +276,19 @@ object PiperManager {
         return ranked.mapNotNull { byId[it.track.id] }
     }
 
+    /**
+     * Ranks [items] on Piper's sequential dispatcher so any queued playback/completion events
+     * (e.g., from PlaybackAnalyticsTracker) are applied before scoring.
+     */
+    suspend fun rankMediaItemsAfterPending(
+        items: List<MediaItem>,
+        seed: MediaItem? = null,
+        mode: RecommendationMode = RecommendationMode.UP_NEXT_RADIO,
+        limit: Int = items.size
+    ): List<MediaItem> = withContext(piperDispatcher) {
+        rankMediaItems(items = items, seed = seed, mode = mode, limit = limit)
+    }
+
     fun recommendLocalSongs(
         songs: List<Song>,
         limit: Int = 20,
@@ -427,6 +442,8 @@ object PiperManager {
 
         val albumTitle = mediaMetadata.albumTitle?.toString()?.trim()?.takeIf { it.isNotEmpty() }
         val albumId = extras?.getString("albumId")?.trim()?.takeIf { it.isNotEmpty() }
+        val genreTag = mediaMetadata.genre?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val explicitLanguage = extras?.getString("language")?.trim()?.takeIf { it.isNotEmpty() }
         val durationMs = explicitDurationMs?.takeIf { it > 0L }
             ?: parseDurationTextMs(extras?.getString("durationText"))
 
@@ -435,6 +452,8 @@ object PiperManager {
             title = mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: mediaId,
             artists = resolvedArtists,
             album = albumTitle?.let { PiperAlbum(id = albumId, title = it) },
+            genres = setOfNotNull(genreTag),
+            language = explicitLanguage,
             durationMs = durationMs
         )
     }

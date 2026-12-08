@@ -877,4 +877,294 @@ class PiperEngineTest {
         assertEquals("rh_1", recs.first().track.id)
         assertTrue(recs.first().reasons.contains(RecommendationReason.SEARCHED_INTENT))
     }
+
+    @Test
+    fun `multi language inference learns artist languages from script tags and searches`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val sushin = PiperArtist(name = "Sushin Shyam")
+        val edSheeran = PiperArtist(name = "Ed Sheeran")
+        val imagineDragons = PiperArtist(name = "Imagine Dragons")
+        val unknownArtist = PiperArtist(name = "Indie Unknown")
+
+        // 1. Malayalam Unicode script in title teaches Sushin Shyam -> malayalam
+        val mlScriptTrack = track("ml1", "ഉയിരിൻ നാഥനേ", sushin)
+        engine.recordPlayback(mlScriptTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+
+        // 2. Explicit tag/genre teaches Ed Sheeran -> english
+        now += 210_000L
+        val edTagged = track("en1", "Shape of You", edSheeran, genres = setOf("English", "Pop"))
+        engine.recordPlayback(edTagged, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+
+        // 3. Search query with language keyword propagates to selected artist Imagine Dragons -> english
+        now += 60_000L
+        val idTrack = track("en2", "Believer", imagineDragons)
+        engine.recordSearchSelection(
+            query = "english songs imagine dragons",
+            targetType = SearchTargetType.TRACK,
+            track = idTrack,
+            artist = imagineDragons,
+            timestampMs = now
+        )
+
+        val profile = engine.snapshot()
+        assertEquals("malayalam", profile.artistLanguages["artist:sushin shyam"])
+        assertEquals("english", profile.artistLanguages["artist:ed sheeran"])
+        assertEquals("english", profile.artistLanguages["artist:imagine dragons"])
+
+        // 4. Subsequent untagged track by Ed Sheeran inherits english; unknown Latin-script track stays neutral
+        val edUntagged = track("en3", "Perfect", edSheeran)
+        val neutralLatin = track("u1", "Romanized Title", unknownArtist)
+        val recEd = engine.scoreTrack(edUntagged, RecommendationRequest(nowMs = now + 5_000L))
+        val recNeutral = engine.scoreTrack(neutralLatin, RecommendationRequest(nowMs = now + 5_000L))
+
+        assertTrue(recEd.reasons.contains(RecommendationReason.LANGUAGE_MATCH))
+        assertFalse(recNeutral.reasons.contains(RecommendationReason.LANGUAGE_MATCH))
+        assertEquals(0.0, recNeutral.breakdown[ScoreComponent.LANGUAGE] ?: 0.0, 1e-9)
+    }
+
+    @Test
+    fun `home mix balances primary malayalam and secondary english listening without starving english`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val sushin = PiperArtist(name = "Sushin Shyam")
+        val thaikkudam = PiperArtist(name = "Thaikkudam Bridge")
+        val vidyasagar = PiperArtist(name = "Vidyasagar")
+        val edSheeran = PiperArtist(name = "Ed Sheeran")
+        val imagineDragons = PiperArtist(name = "Imagine Dragons")
+
+        // ~75-80% Malayalam listening
+        val mlArtists = listOf(sushin, thaikkudam, vidyasagar)
+        repeat(12) { idx ->
+            now += 200_000L
+            engine.recordPlayback(
+                track("ml_play_$idx", "Malayalam Song $idx", mlArtists[idx % mlArtists.size], genres = setOf("Malayalam")),
+                200_000L,
+                endReason = PlaybackEndReason.COMPLETED,
+                timestampMs = now
+            )
+        }
+
+        // ~20-25% English listening (Ed Sheeran & Imagine Dragons)
+        repeat(2) { idx ->
+            now += 200_000L
+            engine.recordPlayback(
+                track("ed_play_$idx", "Ed Hit $idx", edSheeran, genres = setOf("English")),
+                200_000L,
+                endReason = PlaybackEndReason.COMPLETED,
+                timestampMs = now
+            )
+        }
+        repeat(2) { idx ->
+            now += 200_000L
+            engine.recordPlayback(
+                track("id_play_$idx", "Dragons Hit $idx", imagineDragons, genres = setOf("English")),
+                200_000L,
+                endReason = PlaybackEndReason.COMPLETED,
+                timestampMs = now
+            )
+        }
+
+        val summary = engine.summarizeProfile(nowMs = now + 1_000L)
+        assertEquals("Malayalam", summary.topLanguages.first().name)
+        assertEquals("English", summary.topLanguages[1].name)
+        assertTrue(summary.secondaryLanguageDiscoveryQuery != null)
+
+        val candidates = buildList {
+            repeat(10) { idx ->
+                add(track("ml_cand_$idx", "Fresh Malayalam $idx", mlArtists[idx % mlArtists.size], genres = setOf("Malayalam")))
+            }
+            add(track("ed_cand_1", "Bad Habits", edSheeran, genres = setOf("English")))
+            add(track("ed_cand_2", "Photograph", edSheeran, genres = setOf("English")))
+            add(track("id_cand_1", "Thunder", imagineDragons, genres = setOf("English")))
+            add(track("id_cand_2", "Demons", imagineDragons, genres = setOf("English")))
+        }
+
+        val homeMix = engine.recommend(
+            candidates = candidates,
+            request = RecommendationRequest(
+                limit = 10,
+                mode = RecommendationMode.HOME_MIX,
+                nowMs = now + 10_000L
+            )
+        )
+
+        assertEquals(10, homeMix.size)
+        val mlCount = homeMix.count { it.track.genres.contains("Malayalam") }
+        val enCount = homeMix.count { it.track.genres.contains("English") }
+        assertTrue("Expected Malayalam to remain primary ($mlCount)", mlCount in 6..8)
+        assertTrue("Expected secondary English tracks to be preserved ($enCount)", enCount >= 2)
+    }
+
+    @Test
+    fun `up next radio stays in the playing seed language even when secondary`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val sushin = PiperArtist(name = "Sushin Shyam")
+        val edSheeran = PiperArtist(name = "Ed Sheeran")
+        val imagineDragons = PiperArtist(name = "Imagine Dragons")
+
+        // Mostly Malayalam history, occasional English listening
+        repeat(10) { idx ->
+            now += 200_000L
+            engine.recordPlayback(
+                track("ml_$idx", "Malayalam $idx", sushin, genres = setOf("Malayalam")),
+                200_000L,
+                endReason = PlaybackEndReason.COMPLETED,
+                timestampMs = now
+            )
+        }
+        repeat(3) { idx ->
+            now += 200_000L
+            engine.recordPlayback(
+                track("en_$idx", "English $idx", edSheeran, genres = setOf("English")),
+                200_000L,
+                endReason = PlaybackEndReason.COMPLETED,
+                timestampMs = now
+            )
+        }
+
+        val englishSeed = track("seed_en", "Shape of You", edSheeran, genres = setOf("English"))
+        val malayalamSeed = track("seed_ml", "Illuminati", sushin, genres = setOf("Malayalam"))
+
+        val radioPool = listOf(
+            track("cand_ml", "Kuthanthram", sushin, genres = setOf("Malayalam")),
+            track("cand_en_id", "Believer", imagineDragons, genres = setOf("English")),
+            track("cand_en_ed", "Shivers", edSheeran, genres = setOf("English"))
+        )
+
+        val enRadio = engine.recommend(
+            candidates = radioPool,
+            request = RecommendationRequest(
+                limit = 3,
+                mode = RecommendationMode.UP_NEXT_RADIO,
+                seedTrack = englishSeed,
+                nowMs = now + 5_000L
+            )
+        )
+        assertEquals(2, enRadio.size)
+        assertTrue(enRadio.all { it.track.genres.contains("English") })
+        assertFalse(enRadio.any { it.track.id == "cand_ml" })
+        assertTrue(enRadio.first().reasons.contains(RecommendationReason.LANGUAGE_MATCH))
+
+        val mlRadio = engine.recommend(
+            candidates = radioPool,
+            request = RecommendationRequest(
+                limit = 3,
+                mode = RecommendationMode.UP_NEXT_RADIO,
+                seedTrack = malayalamSeed,
+                nowMs = now + 5_000L
+            )
+        )
+        assertEquals(listOf("cand_ml"), mlRadio.map { it.track.id })
+        assertTrue(mlRadio.first().reasons.contains(RecommendationReason.LANGUAGE_MATCH))
+    }
+
+    @Test
+    fun `up next radio isolates unrelated global history and infers seed language from radio pool`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val sushin = PiperArtist(name = "Sushin Shyam")
+        val jakes = PiperArtist(name = "Jakes Bejoy")
+        val hesham = PiperArtist(name = "Hesham Abdul Wahab")
+        val edSheeran = PiperArtist(name = "Ed Sheeran")
+        val coldplay = PiperArtist(name = "Coldplay")
+
+        // Heavy English listening + likes + searches
+        repeat(6) { idx ->
+            now += 200_000L
+            val edTrack = track("ed_hist_$idx", "Ed Song $idx", edSheeran, genres = setOf("English"))
+            engine.recordPlayback(edTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        val likedEd = track("ed_liked", "Perfect", edSheeran, genres = setOf("English"))
+        engine.likeTrack(likedEd, now + 1_000L)
+        engine.recordSearchQuery("Ed Sheeran", timestampMs = now + 2_000L)
+
+        // Play an untagged Coldplay track so Coldplay has strong history without explicit language metadata
+        val coldplayHit = track("cp_hit", "Yellow", coldplay)
+        repeat(4) {
+            now += 200_000L
+            engine.recordPlayback(coldplayHit, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        engine.likeTrack(coldplayHit, now + 1_000L)
+        engine.recordSearchQuery("Coldplay Yellow", timestampMs = now + 2_000L)
+
+        // Malayalam listening + immediate session transition from English should NOT create cross-language co-occurrence
+        now += 60_000L
+        val mlIntro = track("ml_intro", "ഉയിരിൻ", sushin)
+        engine.recordPlayback(mlIntro, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        now += 210_000L
+        engine.recordPlayback(track("ml_jakes", "Malayalam Vibe", jakes, genres = setOf("Malayalam")), 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+
+        assertFalse(engine.snapshot().artistCoOccurrence["artist:ed sheeran"]?.containsKey("artist:sushin shyam") == true)
+
+        // Now play an untagged Romanized Malayalam seed ("Darshana" by Hesham, unseen artist)
+        val untaggedMalayalamSeed = track("seed_darshana", "Darshana", hesham)
+        val radioPool = listOf(
+            track("cand_cp", "Fix You", coldplay),
+            track("cand_ed", "Bad Habits", edSheeran),
+            track("cand_ml_1", "Kuthanthram", sushin),
+            track("cand_ml_2", "Kalapakkaara", jakes),
+            track("cand_ml_new", "Aaradhike", PiperArtist(name = "Sooraj Santhosh"))
+        )
+
+        val radioRecs = engine.recommend(
+            candidates = radioPool,
+            request = RecommendationRequest(
+                limit = radioPool.size,
+                mode = RecommendationMode.UP_NEXT_RADIO,
+                seedTrack = untaggedMalayalamSeed,
+                nowMs = now + 10_000L
+            )
+        )
+
+        // Ed Sheeran is known English -> strictly excluded via pool consensus ("malayalam")
+        assertFalse(radioRecs.any { it.track.id == "cand_ed" })
+        // Coldplay (no language tag, but unrelated to Malayalam seed) must NOT hijack the queue ahead of Malayalam tracks
+        val mlIds = radioRecs.map { it.track.id }
+        assertTrue(mlIds.indexOf("cand_ml_1") < mlIds.indexOf("cand_cp"))
+        assertTrue(mlIds.indexOf("cand_ml_2") < mlIds.indexOf("cand_cp"))
+        assertTrue(radioRecs.first { it.track.id == "cand_cp" }.score <= 0.0)
+    }
+
+    @Test
+    fun `profile v3 migration backfills languages and artist languages`() {
+        val v3 = PiperProfile(
+            version = 3,
+            tracks = mapOf(
+                "ml_old" to TrackAffinityState(
+                    trackId = "ml_old",
+                    title = "ഉയിരിൻ",
+                    artistKeys = listOf("artist:sushin shyam"),
+                    affinityScore = 4.0,
+                    playCount = 3,
+                    lastInteractedAtMs = 1_000_000L
+                ),
+                "en_old" to TrackAffinityState(
+                    trackId = "en_old",
+                    title = "Shape of You",
+                    artistKeys = listOf("artist:ed sheeran"),
+                    tags = setOf("English"),
+                    affinityScore = 2.0,
+                    playCount = 2,
+                    isLiked = true,
+                    lastInteractedAtMs = 1_000_500L
+                )
+            )
+        )
+        val raw = PiperProfileSerializer.encodeToJson(v3)
+        val migrated = PiperProfileSerializer.decodeFromJson(raw)
+
+        assertEquals(PiperProfile.CURRENT_VERSION, migrated.version)
+        assertEquals("malayalam", migrated.tracks.getValue("ml_old").language)
+        assertEquals("english", migrated.tracks.getValue("en_old").language)
+        assertEquals("malayalam", migrated.artistLanguages["artist:sushin shyam"])
+        assertEquals("english", migrated.artistLanguages["artist:ed sheeran"])
+        assertTrue(migrated.languages.containsKey("lang:malayalam"))
+        assertTrue(migrated.languages.containsKey("lang:english"))
+    }
 }

@@ -313,8 +313,10 @@ class PlayerService : InvincibleService(), Player.Listener,
         maybeRecoverPlaybackError()
         audioEffectManager.maybeNormalizeVolume()
         if (!isRestoringQueue) {
-            maybeProcessRadio()
+            maybeProcessRadio(mediaItem, reason)
             prefetchNextTrack()
+        } else {
+            radioManager.syncCurrentIndex()
         }
         maybeFetchLyrics(mediaItem)
 
@@ -407,8 +409,8 @@ class PlayerService : InvincibleService(), Player.Listener,
             player.prepare()
         }
     }
-    private fun maybeProcessRadio() {
-        radioManager.processNextBatch()
+    private fun maybeProcessRadio(mediaItem: MediaItem?, reason: Int) {
+        radioManager.onMediaItemTransition(mediaItem, reason)
     }
 
     private fun maybeFetchLyrics(mediaItem: MediaItem?) {
@@ -662,7 +664,10 @@ class PlayerService : InvincibleService(), Player.Listener,
         val downloadChanges get() = this@PlayerService.downloadManager.downloadChanges
         val activeDownloads get() = this@PlayerService.downloadManager.activeDownloads
 
-        fun clearPersistentQueue() = this@PlayerService.queueManager.clearQueue(clearPlayer = true)
+        fun clearPersistentQueue() {
+            this@PlayerService.radioManager.stop()
+            this@PlayerService.queueManager.clearQueue(clearPlayer = true)
+        }
 
         fun startSleepTimer(delay: Long) = sleepTimerManager.startTimer(delay)
         fun cancelSleepTimer() = sleepTimerManager.cancelTimer()
