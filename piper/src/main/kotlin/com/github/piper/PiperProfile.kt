@@ -95,6 +95,7 @@ data class PiperProfile(
     val tags: Map<String, EntityAffinityState> = emptyMap(),
     val languages: Map<String, EntityAffinityState> = emptyMap(),
     val artistLanguages: Map<String, String> = emptyMap(),
+    val artistLanguageCounts: Map<String, Map<String, Double>> = emptyMap(),
     val eraAffinity: Map<Int, Double> = emptyMap(),
     val contextArtistAffinity: Map<TimeBucket, Map<String, Double>> = emptyMap(),
     val contextTagAffinity: Map<TimeBucket, Map<String, Double>> = emptyMap(),
@@ -104,7 +105,7 @@ data class PiperProfile(
     val recentHistory: List<PlaybackHistoryEntry> = emptyList()
 ) {
     companion object {
-        const val CURRENT_VERSION: Int = 4
+        const val CURRENT_VERSION: Int = 5
     }
 }
 
@@ -164,6 +165,34 @@ object PiperProfileSerializer {
                 tracks = updatedTracks,
                 languages = languagesMap,
                 artistLanguages = artistLangs
+            )
+        }
+        if (p.version < 5) {
+            val counts = p.artistLanguageCounts.mapValues { (_, dist) -> dist.toMutableMap() }.toMutableMap()
+            for (track in p.tracks.values) {
+                val lang = PiperLanguage.canonicalizeExplicit(track.language) ?: continue
+                val weight = (track.playCount.coerceAtLeast(1) + if (track.isLiked) 1 else 0).toDouble()
+                for (artistKey in track.artistKeys) {
+                    val dist = counts.getOrPut(artistKey) { mutableMapOf() }
+                    dist[lang] = (dist[lang] ?: 0.0) + weight
+                }
+            }
+            for ((artistKey, legacyLang) in p.artistLanguages) {
+                val canonical = PiperLanguage.canonicalizeExplicit(legacyLang) ?: continue
+                val dist = counts.getOrPut(artistKey) { mutableMapOf() }
+                if (dist.isEmpty()) {
+                    dist[canonical] = 1.0
+                }
+            }
+            val derivedDominant = buildMap {
+                for ((artistKey, dist) in counts) {
+                    PiperLanguage.dominantArtistLanguage(dist)?.let { put(artistKey, it) }
+                }
+            }
+            p = p.copy(
+                version = 5,
+                artistLanguages = derivedDominant,
+                artistLanguageCounts = counts.mapValues { (_, dist) -> dist.toMap() }
             )
         }
         if (p.version < PiperProfile.CURRENT_VERSION) {

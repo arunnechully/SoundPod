@@ -125,6 +125,13 @@ class PiperEngine(
     fun recordImpressions(tracks: List<PiperTrack>, timestampMs: Long = clock()): PiperProfile =
         record(PiperEvent.RecommendationsShown(tracks = tracks, timestampMs = timestampMs))
 
+    fun dismissTrack(
+        track: PiperTrack,
+        fromRadio: Boolean = false,
+        timestampMs: Long = clock()
+    ): PiperProfile =
+        record(PiperEvent.TrackDismissed(track = track, fromRadio = fromRadio, timestampMs = timestampMs))
+
     fun warmStart(
         seeds: List<WarmStartSeed>,
         followedArtists: List<PiperArtist> = emptyList(),
@@ -146,6 +153,33 @@ class PiperEngine(
     ): List<Recommendation> {
         val current = snapshot()
         return PiperRecommender.recommend(current, candidates, request, config)
+    }
+
+    fun recommendAlbums(
+        candidates: List<PiperAlbumCandidate>,
+        limit: Int = candidates.size,
+        nowMs: Long = clock()
+    ): List<PiperAlbumCandidate> {
+        val current = snapshot()
+        return PiperRecommender.recommendAlbums(current, candidates, limit, nowMs, config)
+    }
+
+    fun recommendArtists(
+        candidates: List<PiperArtistCandidate>,
+        limit: Int = candidates.size,
+        nowMs: Long = clock()
+    ): List<PiperArtistCandidate> {
+        val current = snapshot()
+        return PiperRecommender.recommendArtists(current, candidates, limit, nowMs, config)
+    }
+
+    fun recommendPlaylists(
+        candidates: List<PiperPlaylistCandidate>,
+        limit: Int = candidates.size,
+        nowMs: Long = clock()
+    ): List<PiperPlaylistCandidate> {
+        val current = snapshot()
+        return PiperRecommender.recommendPlaylists(current, candidates, limit, nowMs, config)
     }
 
     fun scoreTrack(

@@ -20,6 +20,9 @@ class PlaybackAnalyticsTracker : PlaybackStatsListener.Callback {
     @Volatile
     var lastTransitionReason: Int = Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
 
+    @Volatile
+    var lastSeekWasBackward: Boolean = false
+
     override fun onPlaybackStatsReady(
         eventTime: AnalyticsListener.EventTime,
         playbackStats: PlaybackStats
@@ -35,7 +38,9 @@ class PlaybackAnalyticsTracker : PlaybackStatsListener.Callback {
             val endReason = when (transitionReason) {
                 Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
                 Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> PlaybackEndReason.COMPLETED
-                Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> PlaybackEndReason.SKIPPED
+                Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> {
+                    if (lastSeekWasBackward) PlaybackEndReason.INTERRUPTED else PlaybackEndReason.SKIPPED
+                }
                 Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED -> {
                     if (durationMs != null && totalPlayTimeMs < durationMs * 0.75) {
                         PlaybackEndReason.SKIPPED

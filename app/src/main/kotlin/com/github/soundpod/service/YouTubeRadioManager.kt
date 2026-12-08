@@ -7,11 +7,14 @@ import androidx.core.content.edit
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.github.innertube.Innertube
 import com.github.innertube.models.NavigationEndpoint
+import com.github.innertube.requests.relatedPage
 import com.github.piper.RecommendationMode
 import com.github.soundpod.appContext
 import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.utils.YouTubeRadio
+import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.forcePlayFromBeginning
 import com.github.soundpod.utils.isRadioQueued
 import com.github.soundpod.utils.isUserQueued
@@ -23,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class YouTubeRadioManager(
     private val player: ExoPlayer,
@@ -111,9 +115,14 @@ class YouTubeRadioManager(
                     val preservedManual = upcoming.filter { it.isUserQueued() }
                     val excludedIds = playedIds + preservedManual.map { it.mediaId } + listOfNotNull(seedItem?.mediaId)
 
-                    val candidateItems = items
+                    val rawCandidates = items
                         .filter { it.mediaId.isNotBlank() && it.mediaId !in excludedIds }
                         .distinctBy { it.mediaId }
+                    val candidateItems = supplementCandidatesIfNeeded(
+                        seedId = seedItem?.mediaId ?: endpoint?.videoId,
+                        primary = rawCandidates,
+                        excludedIds = excludedIds
+                    )
                     val newItems = PiperManager.rankMediaItemsAfterPending(
                         items = candidateItems,
                         seed = seedItem,
@@ -215,9 +224,15 @@ class YouTubeRadioManager(
             if (!isRadioActive || player.currentMediaItem?.mediaId != seedId) return@launch
 
             val initialExcluded = sessionExcluded + initialManualIds
-            val candidateItems = freshItems
+            val filteredFresh = freshItems
                 .filter { it.mediaId.isNotBlank() && it.mediaId !in initialExcluded }
                 .distinctBy { it.mediaId }
+            val supplemented = supplementCandidatesIfNeeded(
+                seedId = seedId,
+                primary = filteredFresh,
+                excludedIds = initialExcluded
+            )
+            val candidateItems = supplemented
                 .ifEmpty {
                     if (freshItems.isEmpty()) {
                         existingRadioFallback
@@ -299,8 +314,28 @@ class YouTubeRadioManager(
         setRadioActive(false)
     }
 
+    private suspend fun supplementCandidatesIfNeeded(
+        seedId: String?,
+        primary: List<MediaItem>,
+        excludedIds: Set<String>
+    ): List<MediaItem> {
+        if (primary.size >= MIN_HYBRID_CANDIDATES) return primary
+        val cleanId = seedId?.takeIf { it.length == 11 && !it.startsWith("http") && !it.startsWith("content://") }
+            ?: return primary
+        val relatedSongs = withContext(Dispatchers.IO) {
+            runCatching { Innertube.relatedPage(videoId = cleanId)?.getOrNull()?.songs }.getOrNull()
+        }.orEmpty()
+        if (relatedSongs.isEmpty()) return primary
+
+        val extraItems = relatedSongs
+            .map { it.asMediaItem }
+            .filter { it.mediaId.isNotBlank() && it.mediaId !in excludedIds }
+        return (primary + extraItems).distinctBy { it.mediaId }
+    }
+
     private companion object {
         const val MAX_SESSION_HISTORY = 60
         const val PIPER_SETTLE_DELAY_MS = 60L
+        const val MIN_HYBRID_CANDIDATES = 8
     }
 }

@@ -59,6 +59,7 @@ internal object PiperProfileUpdater {
             is PiperEvent.ArtistUnfollowed -> handleArtistFollow(profile, event.artist, followed = false, event.timestampMs, nextSeq, config)
             is PiperEvent.ArtistDisliked -> handleArtistBlock(profile, event.artist, blocked = true, event.timestampMs, nextSeq, config)
             is PiperEvent.ArtistUndisliked -> handleArtistBlock(profile, event.artist, blocked = false, event.timestampMs, nextSeq, config)
+            is PiperEvent.TrackDismissed -> handleTrackDismissed(profile, event, nextSeq, config)
             is PiperEvent.RecommendationsShown,
             is PiperEvent.SearchHistoryRemoved,
             is PiperEvent.SearchHistoryCleared,
@@ -287,7 +288,8 @@ internal object PiperProfileUpdater {
             track = track,
             artistKeys = artistKeys,
             artistLanguages = profile.artistLanguages,
-            existingTrackLanguage = existingTrack?.language
+            existingTrackLanguage = existingTrack?.language,
+            artistLanguageCounts = profile.artistLanguageCounts
         ) ?: recentSearchLanguage
 
         val isRepeat = outcome != PlaybackOutcome.EARLY_SKIP && (
@@ -299,8 +301,14 @@ internal object PiperProfileUpdater {
             InteractionContext.SEARCH_ALBUM,
             InteractionContext.SEARCH_ARTIST,
             InteractionContext.USER_QUEUE -> config.intentionalSearchMultiplier
+            InteractionContext.RECOMMENDATION -> config.recommendationPickMultiplier
             else -> 1.0
         }
+
+        val isSkipOutcome = outcome == PlaybackOutcome.EARLY_SKIP || outcome == PlaybackOutcome.MID_SKIP
+        val radioSkipMultiplier = if (isSkipOutcome && event.sourceContext == InteractionContext.RADIO_AUTOPLAY) {
+            config.radioAutoplaySkipMultiplier
+        } else 1.0
 
         val trackStreakMult = when (outcome) {
             PlaybackOutcome.EARLY_SKIP, PlaybackOutcome.MID_SKIP ->
@@ -313,15 +321,15 @@ internal object PiperProfileUpdater {
         }
 
         var trackDelta = when (outcome) {
-            PlaybackOutcome.EARLY_SKIP -> config.earlySkipTrackDelta * trackStreakMult
-            PlaybackOutcome.MID_SKIP -> config.midSkipTrackDelta * trackStreakMult
+            PlaybackOutcome.EARLY_SKIP -> config.earlySkipTrackDelta * trackStreakMult * radioSkipMultiplier
+            PlaybackOutcome.MID_SKIP -> config.midSkipTrackDelta * trackStreakMult * radioSkipMultiplier
             PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptTrackDelta * intentMultiplier
             PlaybackOutcome.COMPLETED -> config.completionTrackDelta * intentMultiplier * trackStreakMult
             PlaybackOutcome.BRIEF_INTERRUPT -> 0.0
         }
 
         val baseArtistDelta = when (outcome) {
-            PlaybackOutcome.EARLY_SKIP -> config.earlySkipArtistDelta
+            PlaybackOutcome.EARLY_SKIP -> config.earlySkipArtistDelta * radioSkipMultiplier
             PlaybackOutcome.MID_SKIP -> config.midSkipArtistDelta
             PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptArtistDelta * intentMultiplier
             PlaybackOutcome.COMPLETED -> config.completionArtistDelta * intentMultiplier
@@ -329,7 +337,7 @@ internal object PiperProfileUpdater {
         }
 
         val baseAlbumDelta = when (outcome) {
-            PlaybackOutcome.EARLY_SKIP -> config.earlySkipAlbumDelta
+            PlaybackOutcome.EARLY_SKIP -> config.earlySkipAlbumDelta * radioSkipMultiplier
             PlaybackOutcome.MID_SKIP -> config.midSkipAlbumDelta
             PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptAlbumDelta * intentMultiplier
             PlaybackOutcome.COMPLETED -> config.completionAlbumDelta * intentMultiplier
@@ -337,7 +345,7 @@ internal object PiperProfileUpdater {
         }
 
         val tagDelta = when (outcome) {
-            PlaybackOutcome.EARLY_SKIP -> config.earlySkipTagDelta
+            PlaybackOutcome.EARLY_SKIP -> config.earlySkipTagDelta * radioSkipMultiplier
             PlaybackOutcome.MID_SKIP -> config.midSkipTagDelta
             PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptTagDelta * intentMultiplier
             PlaybackOutcome.COMPLETED -> config.completionTagDelta * intentMultiplier
@@ -345,7 +353,7 @@ internal object PiperProfileUpdater {
         }
 
         val languageDelta = when (outcome) {
-            PlaybackOutcome.EARLY_SKIP -> config.earlySkipLanguageDelta
+            PlaybackOutcome.EARLY_SKIP -> config.earlySkipLanguageDelta * radioSkipMultiplier
             PlaybackOutcome.MID_SKIP -> config.midSkipLanguageDelta
             PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptLanguageDelta * intentMultiplier
             PlaybackOutcome.COMPLETED -> config.completionLanguageDelta * intentMultiplier
@@ -375,7 +383,6 @@ internal object PiperProfileUpdater {
             )
         } ?: 0.0
 
-        val isSkipOutcome = outcome == PlaybackOutcome.EARLY_SKIP || outcome == PlaybackOutcome.MID_SKIP
         val nextTrackSkipStreak = if (isSkipOutcome) (existingTrack?.consecutiveSkipCount ?: 0) + 1 else if (outcome == PlaybackOutcome.COMPLETED) 0 else (existingTrack?.consecutiveSkipCount ?: 0)
         val nextTrackCompletionStreak = if (outcome == PlaybackOutcome.COMPLETED) (existingTrack?.consecutiveCompletionCount ?: 0) + 1 else if (isSkipOutcome) 0 else (existingTrack?.consecutiveCompletionCount ?: 0)
         val normTitle = PiperNormalization.normalizeTrackTitle(track.title)
@@ -517,7 +524,20 @@ internal object PiperProfileUpdater {
             nextSeq = nextSeq,
             config = config
         )
-        val updatedArtistLanguages = updateArtistLanguages(profile.artistLanguages, artistKeys, trackLanguage)
+        val langEvidenceWeight = when (outcome) {
+            PlaybackOutcome.COMPLETED -> 1.0
+            PlaybackOutcome.PARTIAL_LISTEN -> 0.75
+            PlaybackOutcome.MID_SKIP -> 0.50
+            else -> 0.0
+        }
+        val (updatedArtistLanguageCounts, updatedArtistLanguages) = updateArtistLanguages(
+            currentCounts = profile.artistLanguageCounts,
+            currentDominant = profile.artistLanguages,
+            artistKeys = artistKeys,
+            language = trackLanguage,
+            weight = langEvidenceWeight,
+            config = config
+        )
 
         val updatedEras = updateEraAffinity(
             profile.eraAffinity,
@@ -602,6 +622,7 @@ internal object PiperProfileUpdater {
             tags = updatedTags,
             languages = updatedLanguages,
             artistLanguages = updatedArtistLanguages,
+            artistLanguageCounts = updatedArtistLanguageCounts,
             eraAffinity = updatedEras,
             contextArtistAffinity = updatedContextArtists,
             contextTagAffinity = updatedContextTags,
@@ -633,7 +654,8 @@ internal object PiperProfileUpdater {
                 track = it,
                 artistKeys = artistKeys,
                 artistLanguages = profile.artistLanguages,
-                existingTrackLanguage = profile.tracks[it.id]?.language
+                existingTrackLanguage = profile.tracks[it.id]?.language,
+                artistLanguageCounts = profile.artistLanguageCounts
             )
         } ?: queryLanguage ?: event.album?.title?.let(PiperLanguage::inferFromText)
             ?: artistKeys.firstNotNullOfOrNull { profile.artistLanguages[it] }
@@ -758,7 +780,14 @@ internal object PiperProfileUpdater {
             searchSelectionDelta = 1,
             config = config
         )
-        val updatedArtistLanguages = updateArtistLanguages(profile.artistLanguages, artistKeys, resolvedLanguage)
+        val (updatedArtistLanguageCounts, updatedArtistLanguages) = updateArtistLanguages(
+            currentCounts = profile.artistLanguageCounts,
+            currentDominant = profile.artistLanguages,
+            artistKeys = artistKeys,
+            language = resolvedLanguage,
+            weight = 1.0,
+            config = config
+        )
 
         return profile.copy(
             tracks = updatedTracks,
@@ -769,6 +798,7 @@ internal object PiperProfileUpdater {
             albumsById = albumsById,
             languages = updatedLanguages,
             artistLanguages = updatedArtistLanguages,
+            artistLanguageCounts = updatedArtistLanguageCounts,
             recentSearches = updatedSearches
         )
     }
@@ -869,7 +899,8 @@ internal object PiperProfileUpdater {
             track = track,
             artistKeys = artistKeys,
             artistLanguages = profile.artistLanguages,
-            existingTrackLanguage = existing?.language
+            existingTrackLanguage = existing?.language,
+            artistLanguageCounts = profile.artistLanguageCounts
         )
 
         val wasDisliked = existing?.isDisliked == true
@@ -953,7 +984,14 @@ internal object PiperProfileUpdater {
             dislikeDelta = if (wasDisliked) -1 else 0,
             config = config
         )
-        val updatedArtistLanguages = updateArtistLanguages(profile.artistLanguages, artistKeys, trackLanguage)
+        val (updatedArtistLanguageCounts, updatedArtistLanguages) = updateArtistLanguages(
+            currentCounts = profile.artistLanguageCounts,
+            currentDominant = profile.artistLanguages,
+            artistKeys = artistKeys,
+            language = trackLanguage,
+            weight = 1.0,
+            config = config
+        )
 
         val updatedSignatures = trackSignature(track.title, artistKeys)?.let { sig ->
             profile.trackIdsBySignature + (sig to track.id)
@@ -969,6 +1007,7 @@ internal object PiperProfileUpdater {
             tags = updatedTags,
             languages = updatedLanguages,
             artistLanguages = updatedArtistLanguages,
+            artistLanguageCounts = updatedArtistLanguageCounts,
             eraAffinity = updateEraAffinity(profile.eraAffinity, track.releaseYear, config.likeTagDelta, config)
         )
     }
@@ -1059,7 +1098,8 @@ internal object PiperProfileUpdater {
             track = track,
             artistKeys = artistKeys,
             artistLanguages = profile.artistLanguages,
-            existingTrackLanguage = existing?.language
+            existingTrackLanguage = existing?.language,
+            artistLanguageCounts = profile.artistLanguageCounts
         )
 
         val wasLiked = existing?.isLiked == true
@@ -1142,8 +1182,6 @@ internal object PiperProfileUpdater {
             dislikeDelta = 1,
             config = config
         )
-        val updatedArtistLanguages = updateArtistLanguages(profile.artistLanguages, artistKeys, trackLanguage)
-
         val updatedSignatures = trackSignature(track.title, artistKeys)?.let { sig ->
             profile.trackIdsBySignature + (sig to track.id)
         } ?: profile.trackIdsBySignature
@@ -1156,8 +1194,7 @@ internal object PiperProfileUpdater {
             albums = updatedAlbums,
             albumsById = albumsById,
             tags = updatedTags,
-            languages = updatedLanguages,
-            artistLanguages = updatedArtistLanguages
+            languages = updatedLanguages
         )
     }
 
@@ -1244,7 +1281,8 @@ internal object PiperProfileUpdater {
             track = track,
             artistKeys = artistKeys,
             artistLanguages = profile.artistLanguages,
-            existingTrackLanguage = existing?.language
+            existingTrackLanguage = existing?.language,
+            artistLanguageCounts = profile.artistLanguageCounts
         )
 
         val decayedLong = existing?.let {
@@ -1299,7 +1337,14 @@ internal object PiperProfileUpdater {
             delta = config.playlistAddLanguageDelta,
             config = config
         )
-        val updatedArtistLanguages = updateArtistLanguages(profile.artistLanguages, artistKeys, trackLanguage)
+        val (updatedArtistLanguageCounts, updatedArtistLanguages) = updateArtistLanguages(
+            currentCounts = profile.artistLanguageCounts,
+            currentDominant = profile.artistLanguages,
+            artistKeys = artistKeys,
+            language = trackLanguage,
+            weight = 0.75,
+            config = config
+        )
 
         return profile.copy(
             tracks = profile.tracks + (track.id to updatedTrack),
@@ -1308,7 +1353,92 @@ internal object PiperProfileUpdater {
             albums = updatedAlbums,
             albumsById = albumsById,
             languages = updatedLanguages,
-            artistLanguages = updatedArtistLanguages
+            artistLanguages = updatedArtistLanguages,
+            artistLanguageCounts = updatedArtistLanguageCounts
+        )
+    }
+
+    private fun handleTrackDismissed(
+        profile: PiperProfile,
+        event: PiperEvent.TrackDismissed,
+        nextSeq: Long,
+        config: PiperConfig
+    ): PiperProfile {
+        val nowMs = event.timestampMs
+        val track = event.track
+        val existing = profile.tracks[track.id] ?: resolveTrackState(profile, track)
+        val (artistKeys, artistsMap0, artistsById) = ensureArtists(profile, track.artists, nowMs, nextSeq)
+        val (albumKey, albumsMap0, albumsById) = ensureAlbum(profile, track.album, nowMs, nextSeq)
+        val mult = if (event.fromRadio) config.radioAutoplaySkipMultiplier else 1.0
+
+        val decayedLong = existing?.let {
+            decayScore(
+                it.affinityScore, it.lastInteractedAtMs, nowMs, config.trackHalfLifeMs,
+                it.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife
+            )
+        } ?: 0.0
+        val decayedShort = existing?.let {
+            decayScore(
+                it.shortTermScore, it.lastInteractedAtMs, nowMs, config.shortTermTrackHalfLifeMs,
+                it.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
+            )
+        } ?: 0.0
+
+        val trackLanguage = PiperLanguage.inferTrackLanguage(
+            track = track,
+            artistKeys = artistKeys,
+            artistLanguages = profile.artistLanguages,
+            existingTrackLanguage = existing?.language,
+            artistLanguageCounts = profile.artistLanguageCounts
+        )
+        val normTitle = PiperNormalization.normalizeTrackTitle(track.title)
+        val updatedTrack = (existing ?: TrackAffinityState(
+            trackId = track.id,
+            title = track.title,
+            normalizedTitle = normTitle,
+            artistKeys = artistKeys,
+            albumKey = albumKey,
+            tags = track.allTags,
+            releaseYear = track.releaseYear,
+            language = trackLanguage,
+            firstInteractedAtMs = nowMs
+        )).copy(
+            affinityScore = applyLongDelta(decayedLong, config.dismissTrackDelta * mult, config),
+            shortTermScore = applyShortDelta(decayedShort, config.dismissTrackDelta * mult, config),
+            consecutiveSkipCount = (existing?.consecutiveSkipCount ?: 0) + 1,
+            consecutiveCompletionCount = 0,
+            lastInteractedAtMs = nowMs,
+            lastInteractionSeq = nextSeq,
+            lastSkippedAtMs = nowMs
+        )
+
+        val updatedArtists = applyEntityDelta(
+            artistsMap0, artistKeys, nowMs, nextSeq,
+            delta = config.dismissArtistDelta * mult,
+            config = config
+        )
+        val updatedAlbums = applyEntityDelta(
+            albumsMap0, listOfNotNull(albumKey), nowMs, nextSeq,
+            delta = config.dismissAlbumDelta * mult,
+            config = config
+        )
+        val updatedTags = applyRawTagDelta(
+            profile.tags, track.allTags, nowMs, nextSeq,
+            delta = config.earlySkipTagDelta * mult,
+            config = config
+        )
+        val updatedSignatures = trackSignature(track.title, artistKeys)?.let { sig ->
+            profile.trackIdsBySignature + (sig to track.id)
+        } ?: profile.trackIdsBySignature
+
+        return profile.copy(
+            tracks = profile.tracks + (track.id to updatedTrack),
+            trackIdsBySignature = updatedSignatures,
+            artists = updatedArtists,
+            artistsById = artistsById,
+            albums = updatedAlbums,
+            albumsById = albumsById,
+            tags = updatedTags
         )
     }
 
@@ -1776,20 +1906,38 @@ internal object PiperProfileUpdater {
     }
 
     private fun updateArtistLanguages(
-        current: Map<String, String>,
+        currentCounts: Map<String, Map<String, Double>>,
+        currentDominant: Map<String, String>,
         artistKeys: List<String>,
-        language: String?
-    ): Map<String, String> {
-        val canonical = PiperLanguage.canonicalizeExplicit(language) ?: return current
-        if (artistKeys.isEmpty()) return current
-        var mutable: MutableMap<String, String>? = null
+        language: String?,
+        weight: Double,
+        config: PiperConfig
+    ): Pair<Map<String, Map<String, Double>>, Map<String, String>> {
+        val canonical = PiperLanguage.canonicalizeExplicit(language) ?: return currentCounts to currentDominant
+        if (artistKeys.isEmpty() || weight <= 0.0) return currentCounts to currentDominant
+
+        val nextCounts = currentCounts.mapValues { (_, dist) -> dist.toMutableMap() }.toMutableMap()
+        val nextDominant = currentDominant.toMutableMap()
         for (artistKey in artistKeys) {
-            if (!current.containsKey(artistKey)) {
-                if (mutable == null) mutable = current.toMutableMap()
-                mutable[artistKey] = canonical
+            val dist = nextCounts.getOrPut(artistKey) { mutableMapOf() }
+            if (dist.isEmpty()) {
+                currentDominant[artistKey]?.let { existingLang ->
+                    dist[existingLang] = 1.0
+                }
+            }
+            dist[canonical] = (dist[canonical] ?: 0.0) + weight
+            val dominant = PiperLanguage.dominantArtistLanguage(
+                counts = dist,
+                minShare = config.artistDominantLanguageMinShare,
+                minWeight = config.artistDominantLanguageMinWeight
+            )
+            if (dominant != null) {
+                nextDominant[artistKey] = dominant
+            } else {
+                nextDominant.remove(artistKey)
             }
         }
-        return mutable ?: current
+        return nextCounts.mapValues { (_, dist) -> dist.toMap() } to nextDominant
     }
 
     internal fun prune(profile: PiperProfile, config: PiperConfig): PiperProfile {
@@ -1822,6 +1970,7 @@ internal object PiperProfileUpdater {
             tags = prunedTags,
             languages = prunedLanguages,
             artistLanguages = profile.artistLanguages.filterKeys { it in validArtistKeys },
+            artistLanguageCounts = profile.artistLanguageCounts.filterKeys { it in validArtistKeys },
             artistCoOccurrence = profile.artistCoOccurrence
                 .filterKeys { it in validArtistKeys }
                 .mapValues { (_, neighbors) -> neighbors.filterKeys { it in validArtistKeys } }

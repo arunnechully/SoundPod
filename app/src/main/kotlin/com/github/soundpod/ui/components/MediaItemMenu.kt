@@ -207,6 +207,7 @@ fun QueuedMediaItemMenu(
         mediaItem = mediaItem,
         modifier = modifier,
         onRemoveFromQueue = if (indexInQueue != null) ({
+            PiperManager.onTrackRemovedFromQueue(mediaItem)
             binder?.player?.removeMediaItem(indexInQueue)
         }) else null,
         onGoToAlbum = onGoToAlbum,

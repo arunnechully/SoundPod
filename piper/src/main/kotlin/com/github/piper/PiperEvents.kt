@@ -116,6 +116,13 @@ sealed interface PiperEvent {
     ) : PiperEvent
 
     @Serializable
+    data class TrackDismissed(
+        val track: PiperTrack,
+        val fromRadio: Boolean = false,
+        override val timestampMs: Long = System.currentTimeMillis()
+    ) : PiperEvent
+
+    @Serializable
     data class WarmStartBatch(
         val seeds: List<WarmStartSeed>,
         val followedArtists: List<PiperArtist> = emptyList(),

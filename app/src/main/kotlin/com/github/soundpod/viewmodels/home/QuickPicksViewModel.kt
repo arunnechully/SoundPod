@@ -157,9 +157,9 @@ class QuickPicksViewModel : ViewModel() {
                     }
 
                     // 2.5 Add smart seeds from Piper's continuously learned profile
-                    val piperSummary = PiperManager.profileSummary(limit = 4)
+                    val piperSummary = PiperManager.profileSummary(limit = 5)
                     val existingIds = seeds.mapTo(mutableSetOf()) { it.id }
-                    val trackSeedLimit = if (piperSummary.secondaryLanguageDiscoveryQuery != null) 3 else 4
+                    val trackSeedLimit = 3
                     piperSummary.topTracks.forEach { track ->
                         if (seeds.size < trackSeedLimit && track.key !in existingIds) {
                             val dbSong = db.getSong(track.key)
@@ -176,18 +176,15 @@ class QuickPicksViewModel : ViewModel() {
                         }
                     }
 
-                    // 2.6 Add discovery/search-history and secondary-language seeds so Quick Picks reflects both recent intent and multi-language balance
+                    // 2.6 Always reserve discovery/context/secondary-language seeds so Quick Picks reflects current time-of-day, recent search intent, and multi-language balance
                     val discoveryCandidates = buildList {
                         piperSummary.secondaryLanguageDiscoveryQuery?.let(::add)
+                        piperSummary.topArtistsInCurrentContext.firstOrNull()?.name?.let(::add)
                         addAll(piperSummary.recentSearchQueries.take(1))
                         addAll(piperSummary.suggestedDiscoveryQueries)
                     }.distinct()
-                    val hasMultiLanguageNeed = piperSummary.secondaryLanguageDiscoveryQuery != null
-                    val queryLimit = when {
-                        seeds.size < 2 -> 2
-                        (piperSummary.recentSearchQueries.isNotEmpty() || hasMultiLanguageNeed) && seeds.size < 4 -> 1
-                        else -> 0
-                    }
+                    val targetSeedCount = 5
+                    val queryLimit = (targetSeedCount - seeds.size).coerceIn(if (discoveryCandidates.isNotEmpty() && seeds.size < 4) 1 else 0, 2)
                     if (queryLimit > 0) {
                         for (query in discoveryCandidates.take(queryLimit)) {
                             val item = Innertube.searchPage(
@@ -259,14 +256,14 @@ class QuickPicksViewModel : ViewModel() {
                 
                 var mergedPage = if (relatedResults.isNotEmpty()) {
                     Innertube.RelatedPage(
-                        songs = interleave(relatedResults.map { it.songs ?: emptyList() }).take(40),
-                        playlists = interleave(relatedResults.map { it.playlists ?: emptyList() }).take(15),
+                        songs = interleave(relatedResults.map { it.songs ?: emptyList() }).take(100),
+                        playlists = interleave(relatedResults.map { it.playlists ?: emptyList() }).take(25),
                         albums = interleave(relatedResults.map { it.albums ?: emptyList() })
                             .filterUniqueAlbums()
-                            .take(15),
+                            .take(25),
                         artists = interleave(relatedResults.map { it.artists ?: emptyList() })
                             .filterUniqueArtists()
-                            .take(15)
+                            .take(25)
                     )
                 } else null
 
@@ -287,7 +284,7 @@ class QuickPicksViewModel : ViewModel() {
                     val seedIds = seedSongs.mapTo(mutableSetOf()) { it.id }
                     val songs = interleave(searchedSongs)
                         .filter { it.key.isNotEmpty() && it.key !in seedIds }
-                        .take(40)
+                        .take(80)
                     if (songs.isNotEmpty()) mergedPage = Innertube.RelatedPage(songs = songs)
                 }
 
@@ -321,11 +318,17 @@ class QuickPicksViewModel : ViewModel() {
 
                 mergedPage = mergedPage?.let { page ->
                     val songs = page.songs
-                    if (songs.isNullOrEmpty()) {
-                        page
+                    val rankedSongs = if (songs.isNullOrEmpty()) {
+                        songs
                     } else {
-                        page.copy(songs = PiperManager.rankQuickPicksSongs(songs))
+                        PiperManager.rankQuickPicksSongs(songs, limit = 40, recordImpressions = true)
                     }
+                    page.copy(
+                        songs = rankedSongs,
+                        albums = page.albums?.let { PiperManager.rankQuickPicksAlbums(it, limit = 15) },
+                        artists = page.artists?.let { PiperManager.rankQuickPicksArtists(it, limit = 15) },
+                        playlists = page.playlists?.let { PiperManager.rankQuickPicksPlaylists(it, limit = 15) }
+                    )
                 }
 
                 val finalResult = mergedPage?.takeIf { !it.songs.isNullOrEmpty() }?.let { Result.success(it) }

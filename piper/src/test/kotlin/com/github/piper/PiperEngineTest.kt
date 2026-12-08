@@ -1167,4 +1167,163 @@ class PiperEngineTest {
         assertTrue(migrated.languages.containsKey("lang:malayalam"))
         assertTrue(migrated.languages.containsKey("lang:english"))
     }
+
+    @Test
+    fun `multilingual artist distribution avoids pinning singer to a single language`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+        val shreya = PiperArtist(name = "Shreya Ghoshal")
+        val vijayYesudas = PiperArtist(name = "Vijay Yesudas")
+
+        // Shreya sings both Hindi and Malayalam tracks -> should become multilingual (no single dominant pin)
+        val hiTrack = track("hi_1", "Tum Kya Mile", shreya, genres = setOf("Hindi"))
+        val mlTrack = track("ml_1", "Poomuthole", shreya, genres = setOf("Malayalam"))
+        engine.recordPlayback(hiTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        now += 250_000L
+        engine.recordPlayback(mlTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+
+        val profile = engine.snapshot()
+        assertFalse(profile.artistLanguages.containsKey("artist:shreya ghoshal"))
+        assertTrue((profile.artistLanguageCounts["artist:shreya ghoshal"]?.size ?: 0) == 2)
+
+        // When playing Malayalam radio seed, a new Hindi track by Shreya is excluded if tagged Hindi,
+        // while an untagged collab with Vijay Yesudas (known Malayalam) resolves to Malayalam!
+        engine.recordPlayback(
+            track("ml_vijay", "Malayalam Melody", vijayYesudas, genres = setOf("Malayalam")),
+            200_000L,
+            endReason = PlaybackEndReason.COMPLETED,
+            timestampMs = now + 200_000L
+        )
+        val mlSeed = track("ml_seed", "Malayalam Seed", vijayYesudas, genres = setOf("Malayalam"))
+        val collab = PiperTrack(id = "collab_1", title = "Kaathirunnu", artists = listOf(shreya, vijayYesudas))
+        val explicitHindi = track("hi_new", "New Hindi Song", shreya, genres = setOf("Hindi"))
+
+        val radioRecs = engine.recommend(
+            candidates = listOf(collab, explicitHindi),
+            request = RecommendationRequest(
+                limit = 5,
+                mode = RecommendationMode.UP_NEXT_RADIO,
+                seedTrack = mlSeed,
+                nowMs = now + 400_000L
+            )
+        )
+        assertTrue(radioRecs.any { it.track.id == "collab_1" })
+        assertFalse(radioRecs.any { it.track.id == "hi_new" })
+    }
+
+    @Test
+    fun `style and version tags are inferred from titles without explicit genres`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val lofiA = track("lofi_1", "Rainy Night (Lo-Fi Mix)", PiperArtist(name = "LoArtist A"))
+        val lofiB = track("lofi_2", "Midnight Coffee (Lofi)", PiperArtist(name = "LoArtist B"))
+        val remixA = track("rem_1", "Club Anthem (DJ Remix)", PiperArtist(name = "RemArtist A"))
+
+        engine.recordPlayback(lofiA, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        now += 220_000L
+        engine.likeTrack(lofiA, now)
+        now += 10_000L
+        engine.recordPlayback(remixA, 10_000L, endReason = PlaybackEndReason.SKIPPED, timestampMs = now)
+
+        val lofiCand = track("cand_lofi", "Quiet Walk (Lo-Fi)", PiperArtist(name = "Unheard Lo"))
+        val remixCand = track("cand_remix", "Party Beat (Remix)", PiperArtist(name = "Unheard Rem"))
+
+        val recs = engine.recommend(
+            candidates = listOf(remixCand, lofiCand, lofiB),
+            request = RecommendationRequest(limit = 3, mode = RecommendationMode.HOME_MIX, includeExplorationSlots = false, nowMs = now + 10_000L)
+        )
+        assertEquals("cand_lofi", recs.first().track.id)
+        assertTrue(recs.first().reasons.contains(RecommendationReason.MATCHING_TAG))
+    }
+
+    @Test
+    fun `dismissTrack cools down dismissed radio track without permanently blacklisting it`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+        val t1 = track("t1", "Song One", artistA)
+        val t2 = track("t2", "Song Two", artistB)
+
+        engine.recordPlayback(t1, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        engine.recordPlayback(t2, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now + 10_000L)
+        engine.dismissTrack(t1, fromRadio = true, timestampMs = now + 20_000L)
+
+        assertFalse(engine.isTrackDisliked("t1"))
+        val recs = engine.recommend(
+            candidates = listOf(t1, t2),
+            request = RecommendationRequest(limit = 2, mode = RecommendationMode.UP_NEXT_RADIO, nowMs = now + 30_000L)
+        )
+        assertEquals("t2", recs.first().track.id)
+    }
+
+    @Test
+    fun `consecutive artist and album spacing prevents clustering in radio queues`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        // User likes both Artist A and Artist B (A slightly higher, B very close)
+        repeat(3) {
+            now += 200_000L
+            engine.recordPlayback(track("seed_a_$it", "Hit A $it", artistA, albumDiscovery), 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        repeat(2) {
+            now += 200_000L
+            engine.recordPlayback(track("seed_b_$it", "Hit B $it", artistB, albumCurrents), 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+
+        val candidates = listOf(
+            track("a1", "Cand A1", artistA, albumDiscovery),
+            track("a2", "Cand A2", artistA, albumDiscovery),
+            track("b1", "Cand B1", artistB, albumCurrents),
+            track("b2", "Cand B2", artistB, albumCurrents)
+        )
+        val recs = engine.recommend(
+            candidates = candidates,
+            request = RecommendationRequest(limit = 4, mode = RecommendationMode.HOME_MIX, includeExplorationSlots = false, nowMs = now + 10_000L)
+        )
+        val artistsOrder = recs.map { it.track.artists.first().name }
+        assertTrue(artistsOrder[0] != artistsOrder[1])
+        assertTrue(artistsOrder[1] != artistsOrder[2])
+    }
+
+    @Test
+    fun `recommendAlbums recommendArtists and recommendPlaylists personalize entities`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+        val sushin = PiperArtist(id = "art_ml", name = "Sushin Shyam")
+        val aavesham = PiperAlbum(id = "alb_aav", title = "Aavesham")
+        val mlTrack = track("t_ml", "Illuminati", sushin, aavesham, genres = setOf("Malayalam"))
+        engine.recordPlayback(mlTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        engine.likeTrack(mlTrack, now + 1_000L)
+        engine.blockArtist(PiperArtist(id = "art_blk", name = "Blocked Artist"), now + 2_000L)
+
+        val albums = engine.recommendAlbums(
+            candidates = listOf(
+                PiperAlbumCandidate(id = "alb_other", title = "Random Album", artists = listOf(artistC)),
+                PiperAlbumCandidate(id = "alb_blk", title = "Blocked Album", artists = listOf(PiperArtist(id = "art_blk", name = "Blocked Artist"))),
+                PiperAlbumCandidate(id = "alb_aav", title = "Aavesham", artists = listOf(sushin))
+            ),
+            nowMs = now + 3_000L
+        )
+        assertEquals(listOf("alb_aav", "alb_other"), albums.map { it.id })
+
+        val artists = engine.recommendArtists(
+            candidates = listOf(
+                PiperArtistCandidate(id = "art_c", name = "Tame Impala"),
+                PiperArtistCandidate(id = "art_blk", name = "Blocked Artist"),
+                PiperArtistCandidate(id = "art_ml", name = "Sushin Shyam")
+            ),
+            nowMs = now + 3_000L
+        )
+        assertEquals(listOf("art_ml", "art_c"), artists.map { it.id })
+
+        val playlists = engine.recommendPlaylists(
+            candidates = listOf(
+                PiperPlaylistCandidate(id = "pl_other", title = "Heavy Metal Hits"),
+                PiperPlaylistCandidate(id = "pl_ml", title = "Malayalam Chill - Sushin Shyam Mix")
+            ),
+            nowMs = now + 3_000L
+        )
+        assertEquals("pl_ml", playlists.first().id)
+    }
 }

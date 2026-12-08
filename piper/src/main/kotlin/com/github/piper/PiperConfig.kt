@@ -5,6 +5,33 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
+data class PiperSmartConfig(
+    val recommendationPickMultiplier: Double = 1.15,
+    val radioAutoplaySkipMultiplier: Double = 1.35,
+    val dismissTrackDelta: Double = -0.80,
+    val dismissArtistDelta: Double = -0.20,
+    val dismissAlbumDelta: Double = -0.15,
+    val artistDominantLanguageMinShare: Double = 0.65,
+    val artistDominantLanguageMinWeight: Double = 1.0,
+    /** Multiplicative rank damping when a candidate shares the immediately preceding track's primary artist. */
+    val consecutiveArtistPenalty: Double = 0.45,
+    /** Multiplicative rank damping when a candidate shares a recently placed artist (last 2 slots). */
+    val recentArtistWindowPenalty: Double = 0.72,
+    /** Multiplicative rank damping when a candidate shares the immediately preceding track's album. */
+    val consecutiveAlbumPenalty: Double = 0.65
+) {
+    init {
+        require(artistDominantLanguageMinShare in 0.5..1.0 && artistDominantLanguageMinWeight > 0.0) {
+            "Artist dominant language thresholds must be valid"
+        }
+        require(consecutiveArtistPenalty in 0.0..1.0 &&
+            recentArtistWindowPenalty in 0.0..1.0 &&
+            consecutiveAlbumPenalty in 0.0..1.0) {
+            "Spacing penalties must be within 0..1"
+        }
+    }
+}
+
 data class PiperConfig(
     // Playback classification thresholds
     val earlySkipMaxRatio: Double = 0.25,
@@ -174,8 +201,21 @@ data class PiperConfig(
     val maxTrackedTags: Int = 200,
     val maxTrackedLanguages: Int = 50,
     val maxRecentSearches: Int = 50,
-    val maxRecentHistory: Int = 200
+    val maxRecentHistory: Int = 200,
+
+    val smart: PiperSmartConfig = PiperSmartConfig()
 ) {
+    val recommendationPickMultiplier: Double get() = smart.recommendationPickMultiplier
+    val radioAutoplaySkipMultiplier: Double get() = smart.radioAutoplaySkipMultiplier
+    val dismissTrackDelta: Double get() = smart.dismissTrackDelta
+    val dismissArtistDelta: Double get() = smart.dismissArtistDelta
+    val dismissAlbumDelta: Double get() = smart.dismissAlbumDelta
+    val artistDominantLanguageMinShare: Double get() = smart.artistDominantLanguageMinShare
+    val artistDominantLanguageMinWeight: Double get() = smart.artistDominantLanguageMinWeight
+    val consecutiveArtistPenalty: Double get() = smart.consecutiveArtistPenalty
+    val recentArtistWindowPenalty: Double get() = smart.recentArtistWindowPenalty
+    val consecutiveAlbumPenalty: Double get() = smart.consecutiveAlbumPenalty
+
     init {
         require(earlySkipMaxRatio in 0.0..1.0 && midSkipMaxRatio in 0.0..1.0 && completionMinRatio in 0.0..1.0) {
             "Skip/completion ratios must be within 0..1"

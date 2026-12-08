@@ -5,8 +5,11 @@ import androidx.media3.common.MediaItem
 import com.github.innertube.Innertube
 import com.github.piper.InteractionContext
 import com.github.piper.PiperAlbum
+import com.github.piper.PiperAlbumCandidate
 import com.github.piper.PiperArtist
+import com.github.piper.PiperArtistCandidate
 import com.github.piper.PiperEngine
+import com.github.piper.PiperPlaylistCandidate
 import com.github.piper.PiperProfile
 import com.github.piper.PiperProfileSerializer
 import com.github.piper.PiperProfileSummary
@@ -19,6 +22,8 @@ import com.github.piper.WarmStartSeed
 import com.github.soundpod.appContext
 import com.github.soundpod.db
 import com.github.soundpod.models.Song
+import com.github.soundpod.utils.isRadioQueued
+import com.github.soundpod.utils.isUserQueued
 import com.github.soundpod.utils.pauseSearchHistoryKey
 import com.github.soundpod.utils.preferences
 import kotlinx.coroutines.CoroutineScope
@@ -79,7 +84,14 @@ object PiperManager {
         if (listenedMs < 1_000L && endReason != PlaybackEndReason.SKIPPED) return
         ensureInitialized()
         val track = mediaItem.toPiperTrack(trackDurationMs)
-        val context = pendingContext.getAndSet(InteractionContext.UNKNOWN)
+        val pending = pendingContext.getAndSet(InteractionContext.UNKNOWN)
+        val context = if (pending != InteractionContext.UNKNOWN) {
+            pending
+        } else when {
+            mediaItem.isUserQueued() -> InteractionContext.USER_QUEUE
+            mediaItem.isRadioQueued() -> InteractionContext.RADIO_AUTOPLAY
+            else -> InteractionContext.UNKNOWN
+        }
         scope.launch {
             engine.recordPlayback(
                 track = track,
@@ -89,6 +101,16 @@ object PiperManager {
                 sourceContext = context,
                 explicitRepeat = explicitRepeat
             )
+            scheduleSave()
+        }
+    }
+
+    fun onTrackRemovedFromQueue(mediaItem: MediaItem) {
+        ensureInitialized()
+        val track = mediaItem.toPiperTrack()
+        val fromRadio = mediaItem.isRadioQueued()
+        scope.launch {
+            engine.dismissTrack(track = track, fromRadio = fromRadio)
             scheduleSave()
         }
     }
@@ -247,12 +269,75 @@ object PiperManager {
             )
         )
         if (recordImpressions && ranked.isNotEmpty()) {
+            // Only record impressions for the first ~8 visible grid slots (2 columns x 4 rows)
+            // so off-screen items aren't penalized before the user even scrolls to them.
             scope.launch {
-                engine.recordImpressions(ranked.take(16).map { it.track })
+                engine.recordImpressions(ranked.take(8).map { it.track })
                 scheduleSave()
             }
         }
         return ranked.mapNotNull { byId[it.track.id] }
+    }
+
+    fun rankQuickPicksAlbums(
+        albums: List<Innertube.AlbumItem>,
+        limit: Int = albums.size
+    ): List<Innertube.AlbumItem> {
+        if (albums.isEmpty()) return emptyList()
+        ensureInitialized()
+        val byId = albums.associateBy { it.key }
+        val candidates = albums.mapNotNull { item ->
+            val id = item.key.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val title = item.info?.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val artists = item.authors?.mapNotNull { author ->
+                val name = author.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                PiperArtist(id = author.endpoint?.browseId, name = name)
+            }.orEmpty()
+            PiperAlbumCandidate(
+                id = id,
+                title = title,
+                artists = artists,
+                releaseYear = item.year?.trim()?.toIntOrNull()
+            )
+        }
+        return engine.recommendAlbums(candidates = candidates, limit = limit)
+            .mapNotNull { byId[it.id] }
+    }
+
+    fun rankQuickPicksArtists(
+        artists: List<Innertube.ArtistItem>,
+        limit: Int = artists.size
+    ): List<Innertube.ArtistItem> {
+        if (artists.isEmpty()) return emptyList()
+        ensureInitialized()
+        val byId = artists.associateBy { it.key }
+        val candidates = artists.mapNotNull { item ->
+            val id = item.key.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val name = item.info?.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            PiperArtistCandidate(id = id, name = name)
+        }
+        return engine.recommendArtists(candidates = candidates, limit = limit)
+            .mapNotNull { byId[it.id] }
+    }
+
+    fun rankQuickPicksPlaylists(
+        playlists: List<Innertube.PlaylistItem>,
+        limit: Int = playlists.size
+    ): List<Innertube.PlaylistItem> {
+        if (playlists.isEmpty()) return emptyList()
+        ensureInitialized()
+        val byId = playlists.associateBy { it.key }
+        val candidates = playlists.mapNotNull { item ->
+            val id = item.key.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val title = item.info?.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            PiperPlaylistCandidate(
+                id = id,
+                title = title,
+                subtitle = item.channel?.name
+            )
+        }
+        return engine.recommendPlaylists(candidates = candidates, limit = limit)
+            .mapNotNull { byId[it.id] }
     }
 
     fun rankMediaItems(
@@ -318,13 +403,41 @@ object PiperManager {
             val name = artist.name?.trim().orEmpty()
             if (name.isEmpty()) null else PiperArtist(id = artist.id, name = name)
         }
+        val artistsById = db.getAllArtists().associateBy { it.id }
+        val albumsById = db.getAllAlbums().associateBy { it.id }
+        val songArtistIds = db.getAllSongArtistMaps().groupBy({ it.songId }, { it.artistId })
+        val songAlbumId = db.getAllSongAlbumMaps().associate { it.songId to it.albumId }
+        val playlistSongIds = db.getAllSongPlaylistMaps().mapTo(HashSet()) { it.songId }
+        val songsById = db.getAllSongs().associateBy { it.id }
+
+        fun Song.toEnrichedPiperTrack(): PiperTrack {
+            val mappedArtists = songArtistIds[id].orEmpty().mapNotNull { artistId ->
+                val a = artistsById[artistId]
+                val name = a?.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                PiperArtist(id = artistId, name = name)
+            }.ifEmpty { PiperArtist.parseList(artistsText) }
+            val mappedAlbum = songAlbumId[id]?.let { albId ->
+                albumsById[albId]?.title?.trim()?.takeIf { it.isNotEmpty() }?.let { albTitle ->
+                    PiperAlbum(id = albId, title = albTitle)
+                }
+            }
+            val mappedYear = songAlbumId[id]?.let { albumsById[it]?.year?.trim()?.toIntOrNull() }
+            return PiperTrack(
+                id = id,
+                title = title,
+                artists = mappedArtists,
+                album = mappedAlbum,
+                durationMs = parseDurationTextMs(durationText),
+                releaseYear = mappedYear
+            )
+        }
 
         val seeds = buildMap<String, WarmStartSeed> {
             for (song in history) {
                 put(
                     song.id,
                     WarmStartSeed(
-                        track = song.toPiperTrack(),
+                        track = song.toEnrichedPiperTrack(),
                         playCount = 2,
                         totalListenedMs = song.totalPlayTimeMs.coerceAtLeast(60_000L),
                         isLiked = song.likedAt != null,
@@ -338,7 +451,7 @@ object PiperManager {
                 put(
                     song.id,
                     (existing ?: WarmStartSeed(
-                        track = song.toPiperTrack(),
+                        track = song.toEnrichedPiperTrack(),
                         playCount = 1,
                         totalListenedMs = song.totalPlayTimeMs
                     )).copy(
@@ -347,11 +460,28 @@ object PiperManager {
                     )
                 )
             }
+            for (songId in playlistSongIds.take(40)) {
+                val song = songsById[songId] ?: continue
+                if (song.blacklistedAt != null) continue
+                val existing = get(songId)
+                if (existing == null) {
+                    put(
+                        songId,
+                        WarmStartSeed(
+                            track = song.toEnrichedPiperTrack(),
+                            playCount = 1,
+                            totalListenedMs = song.totalPlayTimeMs.coerceAtLeast(60_000L),
+                            isLiked = song.likedAt != null,
+                            lastPlayedAtMs = song.likedAt ?: System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
             for (song in blacklisted) {
                 put(
                     song.id,
                     WarmStartSeed(
-                        track = song.toPiperTrack(),
+                        track = song.toEnrichedPiperTrack(),
                         isDisliked = true,
                         lastPlayedAtMs = song.blacklistedAt ?: System.currentTimeMillis()
                     )

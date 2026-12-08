@@ -82,6 +82,7 @@ data class PiperTrack(
         get() = buildSet {
             genres.forEach { g -> g.trim().takeIf { it.isNotEmpty() && !PiperNormalization.isPlaceholderTag(it) }?.let(::add) }
             tags.forEach { t -> t.trim().takeIf { it.isNotEmpty() && !PiperNormalization.isPlaceholderTag(it) }?.let(::add) }
+            PiperStyleTags.inferFromTrack(title = title, albumTitle = album?.title).forEach(::add)
         }
 
     companion object {
@@ -292,20 +293,20 @@ internal object PiperLanguage {
     )
 
     private val KEYWORDS = mapOf(
-        "malayalam" to "malayalam", "mollywood" to "malayalam",
+        "malayalam" to "malayalam", "mollywood" to "malayalam", "kerala" to "malayalam", "kochi" to "malayalam",
         "english" to "english",
         "hindi" to "hindi", "bollywood" to "hindi",
-        "tamil" to "tamil", "kollywood" to "tamil",
-        "telugu" to "telugu", "tollywood" to "telugu",
+        "tamil" to "tamil", "kollywood" to "tamil", "chennai" to "tamil",
+        "telugu" to "telugu", "tollywood" to "telugu", "hyderabad" to "telugu",
         "kannada" to "kannada", "sandalwood" to "kannada",
-        "punjabi" to "punjabi", "pollywood" to "punjabi",
-        "bengali" to "bengali", "bangla" to "bengali",
+        "punjabi" to "punjabi", "pollywood" to "punjabi", "bhangra" to "punjabi",
+        "bengali" to "bengali", "bangla" to "bengali", "kolkata" to "bengali",
         "marathi" to "marathi",
         "gujarati" to "gujarati",
-        "urdu" to "urdu",
+        "urdu" to "urdu", "lollywood" to "urdu",
         "odia" to "odia", "oriya" to "odia",
         "korean" to "korean", "kpop" to "korean", "k-pop" to "korean",
-        "japanese" to "japanese", "jpop" to "japanese", "j-pop" to "japanese",
+        "japanese" to "japanese", "jpop" to "japanese", "j-pop" to "japanese", "anime" to "japanese",
         "spanish" to "spanish", "espanol" to "spanish", "reggaeton" to "spanish",
         "french" to "french", "francais" to "french",
         "german" to "german", "deutsch" to "german",
@@ -315,7 +316,7 @@ internal object PiperLanguage {
         "turkish" to "turkish",
         "indonesian" to "indonesian",
         "russian" to "russian",
-        "chinese" to "chinese", "mandarin" to "chinese", "cantonese" to "chinese",
+        "chinese" to "chinese", "mandarin" to "chinese", "cantonese" to "chinese", "mandopop" to "chinese", "cantopop" to "chinese",
         "thai" to "thai"
     )
 
@@ -388,6 +389,32 @@ internal object PiperLanguage {
         detectFromScript(text) ?: detectFromKeywords(text)
 
     /**
+     * Returns an artist's dominant language only if one language clearly dominates their learned
+     * distribution; returns null for genuinely multilingual singers/composers so they don't
+     * misclassify tracks in other languages.
+     */
+    fun dominantArtistLanguage(
+        counts: Map<String, Double>,
+        minShare: Double = 0.65,
+        minWeight: Double = 1.0
+    ): String? {
+        if (counts.isEmpty()) return null
+        val positive = counts.entries.filter { it.value > 0.0 }
+        if (positive.isEmpty()) return null
+        val total = positive.sumOf { it.value }
+        if (total < minWeight) return null
+        val sorted = positive.sortedByDescending { it.value }
+        val top = sorted.first()
+        val share = top.value / total
+        val secondValue = sorted.getOrNull(1)?.value ?: 0.0
+        return if (top.value >= minWeight && share >= minShare && top.value > secondValue) {
+            top.key
+        } else {
+            null
+        }
+    }
+
+    /**
      * Resolves a track's canonical language from explicit metadata, tags, Unicode script,
      * title/album keywords, or learned artist-to-language associations.
      */
@@ -395,7 +422,8 @@ internal object PiperLanguage {
         track: PiperTrack,
         artistKeys: List<String>,
         artistLanguages: Map<String, String> = emptyMap(),
-        existingTrackLanguage: String? = null
+        existingTrackLanguage: String? = null,
+        artistLanguageCounts: Map<String, Map<String, Double>> = emptyMap()
     ): String? {
         canonicalizeExplicit(track.language)?.let { return it }
         canonicalizeExplicit(existingTrackLanguage)?.let { return it }
@@ -414,9 +442,97 @@ internal object PiperLanguage {
         detectFromKeywords(track.title)?.let { return it }
         detectFromKeywords(track.album?.title)?.let { return it }
 
+        if (artistLanguageCounts.isNotEmpty() && artistKeys.isNotEmpty()) {
+            val combined = HashMap<String, Double>(4)
+            for (artistKey in artistKeys) {
+                val dist = artistLanguageCounts[artistKey]
+                if (!dist.isNullOrEmpty()) {
+                    val total = dist.values.sum().coerceAtLeast(1.0)
+                    for ((lang, weight) in dist) {
+                        if (weight > 0.0) {
+                            combined[lang] = (combined[lang] ?: 0.0) + (weight / total)
+                        }
+                    }
+                } else {
+                    artistLanguages[artistKey]?.let { fallbackLang ->
+                        combined[fallbackLang] = (combined[fallbackLang] ?: 0.0) + 1.0
+                    }
+                }
+            }
+            dominantArtistLanguage(combined, minShare = 0.65, minWeight = 0.65)?.let { return it }
+        }
+
         for (artistKey in artistKeys) {
             artistLanguages[artistKey]?.let { return it }
         }
         return null
+    }
+}
+
+internal object PiperStyleTags {
+    private val WORD_SPLIT = Regex("[^\\p{L}0-9]+")
+
+    private val SINGLE_TOKEN_STYLES = mapOf(
+        "acoustic" to "acoustic",
+        "unplugged" to "unplugged",
+        "lofi" to "lofi",
+        "remix" to "remix",
+        "remixed" to "remix",
+        "slowed" to "slowed",
+        "reverb" to "reverb",
+        "instrumental" to "instrumental",
+        "karaoke" to "karaoke",
+        "nightcore" to "nightcore",
+        "mashup" to "mashup",
+        "cover" to "cover",
+        "ost" to "soundtrack",
+        "soundtrack" to "soundtrack",
+        "bgm" to "bgm",
+        "classical" to "classical",
+        "devotional" to "devotional",
+        "medley" to "medley",
+        "acapella" to "acapella",
+        "orchestral" to "orchestral",
+        "symphony" to "orchestral",
+        "live" to "live"
+    )
+
+    private val PHRASE_STYLES = listOf(
+        "lo-fi" to "lofi",
+        "lo fi" to "lofi",
+        "sped up" to "sped up",
+        "speed up" to "sped up",
+        "a cappella" to "acapella",
+        "8d audio" to "8d",
+        "bass boosted" to "bass boosted",
+        "original motion picture soundtrack" to "soundtrack"
+    )
+
+    fun inferFromTrack(title: String?, albumTitle: String?): Set<String> {
+        val result = linkedSetOf<String>()
+        collectFromText(title, result, allowBareLive = false)
+        collectFromText(albumTitle, result, allowBareLive = true)
+        return result
+    }
+
+    private fun collectFromText(raw: String?, out: MutableSet<String>, allowBareLive: Boolean) {
+        if (raw.isNullOrBlank()) return
+        val norm = PiperNormalization.normalizeText(raw)
+        if (norm.isEmpty()) return
+
+        for ((phrase, canonical) in PHRASE_STYLES) {
+            if (norm.contains(phrase)) {
+                out.add(canonical)
+            }
+        }
+        val inParensOrBrackets = raw.contains('(') || raw.contains('[')
+        for (token in norm.split(WORD_SPLIT)) {
+            if (token.isEmpty()) continue
+            val style = SINGLE_TOKEN_STYLES[token] ?: continue
+            if (style == "live" && !allowBareLive && !inParensOrBrackets && !norm.contains("live at") && !norm.contains("live session") && !norm.contains("live version")) {
+                continue
+            }
+            out.add(style)
+        }
     }
 }

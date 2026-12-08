@@ -107,6 +107,7 @@ class PlayerService : InvincibleService(), Player.Listener,
     private lateinit var downloadManager: DownloadManager
     private lateinit var preCacheManager: PreCacheManager
     private lateinit var analyticsTracker: PlaybackAnalyticsTracker
+    private var lastTrackedMediaIndex: Int = -1
 
     private val coroutineScope = CoroutineScope(Dispatchers.IO) + SupervisorJob()
 
@@ -301,8 +302,15 @@ class PlayerService : InvincibleService(), Player.Listener,
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        val currentIndex = player.currentMediaItemIndex
+        val prevIndex = lastTrackedMediaIndex
+        lastTrackedMediaIndex = currentIndex
         if (::analyticsTracker.isInitialized) {
             analyticsTracker.lastTransitionReason = reason
+            analyticsTracker.lastSeekWasBackward =
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK &&
+                    prevIndex >= 0 &&
+                    currentIndex < prevIndex
         }
         mediaItemState.update { mediaItem }
         val isRestoringQueue = queueManager.isRestoring
