@@ -442,7 +442,7 @@
     <string name="clear_search">Effacer la recherche</string>
     <string name="voice_search">Recherche vocale</string>
     <string name="no_search_history_description">Tapez le titre d\'un morceau, d\'un album ou d\'un artiste pour lancer la recherche</string>
-    <string name="not_interested">Not interested</string>
-    <string name="undo_not_interested">Undo not interested</string>
-    <string name="album_removed_from_recommendations">Album removed from recommendations</string>
+    <string name="not_interested">Ça ne m\'intéresse pas</string>
+    <string name="undo_not_interested">Annuler, ça ne m\'intéresse pas</string>
+    <string name="album_removed_from_recommendations">Album retiré des recommandations</string>
 </resources>
