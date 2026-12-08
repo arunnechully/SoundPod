@@ -70,6 +70,8 @@ internal object PiperProfileUpdater {
             is PiperEvent.ArtistUnfollowed -> handleArtistFollow(profile, event.artist, followed = false, event.timestampMs, nextSeq, config)
             is PiperEvent.ArtistDisliked -> handleArtistBlock(profile, event.artist, blocked = true, event.timestampMs, nextSeq, config)
             is PiperEvent.ArtistUndisliked -> handleArtistBlock(profile, event.artist, blocked = false, event.timestampMs, nextSeq, config)
+            is PiperEvent.AlbumDisliked -> handleAlbumBlock(profile, event.album, blocked = true, event.timestampMs, nextSeq, config)
+            is PiperEvent.AlbumUndisliked -> handleAlbumBlock(profile, event.album, blocked = false, event.timestampMs, nextSeq, config)
             is PiperEvent.TrackDismissed -> handleTrackDismissed(profile, event, nextSeq, config)
             is PiperEvent.RecommendationsShown,
             is PiperEvent.SearchHistoryRemoved,
@@ -1522,6 +1524,41 @@ internal object PiperProfileUpdater {
         return profile.copy(
             artists = artistsMap0 + (key to updated),
             artistsById = artistsById
+        )
+    }
+
+    private fun handleAlbumBlock(
+        profile: PiperProfile,
+        album: PiperAlbum,
+        blocked: Boolean,
+        nowMs: Long,
+        nextSeq: Long,
+        config: PiperConfig
+    ): PiperProfile {
+        val (key, albumsMap0, albumsById) = ensureAlbum(profile, album, nowMs, nextSeq)
+        if (key == null) return profile
+        val cur = albumsMap0.getValue(key)
+        if (cur.isBlocked == blocked) return profile
+
+        val decayedLong = decayScore(
+            cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs,
+            cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife
+        )
+        val decayedShort = decayScore(
+            cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs,
+            cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
+        )
+        val delta = if (blocked) config.blockAlbumPenalty else -config.blockAlbumPenalty
+        val updated = cur.copy(
+            affinityScore = applyLongDelta(decayedLong, delta, config),
+            shortTermScore = applyShortDelta(decayedShort, delta, config),
+            isBlocked = blocked,
+            lastInteractedAtMs = nowMs,
+            lastInteractionSeq = nextSeq
+        )
+        return profile.copy(
+            albums = albumsMap0 + (key to updated),
+            albumsById = albumsById
         )
     }
 

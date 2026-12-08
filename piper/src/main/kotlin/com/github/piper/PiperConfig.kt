@@ -121,6 +121,7 @@ data class PiperConfig(
 
     val followArtistBonus: Double = 1.80,
     val blockArtistPenalty: Double = -4.00,
+    val blockAlbumPenalty: Double = -4.00,
 
     // Language awareness & multi-language balance
     val completionLanguageDelta: Double = 0.45,

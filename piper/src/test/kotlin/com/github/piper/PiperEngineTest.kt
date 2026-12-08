@@ -1326,4 +1326,32 @@ class PiperEngineTest {
         )
         assertEquals("pl_ml", playlists.first().id)
     }
+
+    @Test
+    fun `blocking album removes album and its tracks from recommendations`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+        val albumToBlock = PiperAlbum(id = "alb_blocked", title = "Disliked Album")
+        val trackInBlockedAlbum = track("t_blocked", "Track In Blocked Album", artistA, albumToBlock)
+        val normalTrack = track("t_normal", "Normal Track", artistB, albumCurrents)
+
+        engine.blockAlbum(albumToBlock, timestampMs = now)
+
+        val recs = engine.recommend(
+            candidates = listOf(trackInBlockedAlbum, normalTrack),
+            request = RecommendationRequest(nowMs = now + 1000L)
+        )
+        assertEquals(1, recs.size)
+        assertEquals("t_normal", recs.first().track.id)
+
+        val albumRecs = engine.recommendAlbums(
+            candidates = listOf(
+                PiperAlbumCandidate(id = "alb_blocked", title = "Disliked Album", artists = listOf(artistA)),
+                PiperAlbumCandidate(id = "alb_normal", title = "Currents", artists = listOf(artistB))
+            ),
+            nowMs = now + 1000L
+        )
+        assertEquals(1, albumRecs.size)
+        assertEquals("alb_normal", albumRecs.first().id)
+    }
 }

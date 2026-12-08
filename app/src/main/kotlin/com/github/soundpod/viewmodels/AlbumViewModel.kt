@@ -12,6 +12,7 @@ import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.completed
 import com.github.soundpod.utils.isScreenCacheEnabledKey
 import com.github.soundpod.utils.preferences
+import com.github.soundpod.piper.PiperManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ data class AlbumUiState(
     val album: Album? = null,
     val albumPage: Innertube.PlaylistOrAlbumPage? = null,
     val isLoved: Boolean = false,
+    val isNotInterested: Boolean = false,
     val isLoading: Boolean = true
 )
 
@@ -51,6 +53,7 @@ class AlbumViewModel : ViewModel() {
                     it.copy(
                         album = localAlbum,
                         isLoved = localAlbum?.bookmarkedAt != null,
+                        isNotInterested = localAlbum?.blacklistedAt != null,
                         isLoading = localAlbum?.timestamp == null && !browseId.startsWith("local_album:")
                     ) 
                 }
@@ -96,7 +99,8 @@ class AlbumViewModel : ViewModel() {
                             artistId = currentAlbumPage.authors?.firstOrNull()?.endpoint?.browseId,
                             shareUrl = currentAlbumPage.url,
                             timestamp = System.currentTimeMillis(),
-                            bookmarkedAt = currentAlbum?.bookmarkedAt
+                            bookmarkedAt = currentAlbum?.bookmarkedAt,
+                            blacklistedAt = currentAlbum?.blacklistedAt
                         ),
                         currentAlbumPage.songsPage?.items
                             ?.map(Innertube.SongItem::asMediaItem)
@@ -127,6 +131,43 @@ class AlbumViewModel : ViewModel() {
         }
         viewModelScope.launch(Dispatchers.IO) {
             db.update(currentAlbum.copy(bookmarkedAt = newBookmarkedAt))
+        }
+    }
+
+    fun toggleNotInterested() {
+        val browseId = currentBrowseId ?: return
+        val state = _uiState.value
+        val currentAlbum = state.album
+        val isCurrentlyNotInterested = state.isNotInterested
+        val updatedIsNotInterested = !isCurrentlyNotInterested
+        val newBlacklistedAt = if (isCurrentlyNotInterested) null else System.currentTimeMillis()
+
+        _uiState.update {
+            it.copy(
+                isNotInterested = updatedIsNotInterested,
+                album = it.album?.copy(blacklistedAt = newBlacklistedAt)
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val albumToSave = currentAlbum?.copy(blacklistedAt = newBlacklistedAt) ?: Album(
+                id = browseId,
+                title = state.albumPage?.title,
+                thumbnailUrl = state.albumPage?.thumbnail?.url,
+                year = state.albumPage?.year,
+                authorsText = state.albumPage?.authors?.joinToString("") { author -> author.name ?: "" },
+                artistId = state.albumPage?.authors?.firstOrNull()?.endpoint?.browseId,
+                shareUrl = state.albumPage?.url,
+                timestamp = System.currentTimeMillis(),
+                blacklistedAt = newBlacklistedAt
+            )
+            db.upsert(albumToSave)
+
+            PiperManager.onAlbumDisliked(
+                albumId = browseId,
+                albumTitle = albumToSave.title,
+                disliked = updatedIsNotInterested
+            )
         }
     }
 }

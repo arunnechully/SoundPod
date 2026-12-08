@@ -110,6 +110,18 @@ sealed interface PiperEvent {
     ) : PiperEvent
 
     @Serializable
+    data class AlbumDisliked(
+        val album: PiperAlbum,
+        override val timestampMs: Long = System.currentTimeMillis()
+    ) : PiperEvent
+
+    @Serializable
+    data class AlbumUndisliked(
+        val album: PiperAlbum,
+        override val timestampMs: Long = System.currentTimeMillis()
+    ) : PiperEvent
+
+    @Serializable
     data class RecommendationsShown(
         val tracks: List<PiperTrack>,
         override val timestampMs: Long = System.currentTimeMillis()

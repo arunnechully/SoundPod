@@ -172,6 +172,12 @@ class PiperEngine(
     fun unblockArtist(artist: PiperArtist, timestampMs: Long = clock()): PiperProfile =
         record(PiperEvent.ArtistUndisliked(artist = artist, timestampMs = timestampMs))
 
+    fun blockAlbum(album: PiperAlbum, timestampMs: Long = clock()): PiperProfile =
+        record(PiperEvent.AlbumDisliked(album = album, timestampMs = timestampMs))
+
+    fun unblockAlbum(album: PiperAlbum, timestampMs: Long = clock()): PiperProfile =
+        record(PiperEvent.AlbumUndisliked(album = album, timestampMs = timestampMs))
+
     fun recordImpressions(tracks: List<PiperTrack>, timestampMs: Long = clock()): PiperProfile =
         record(PiperEvent.RecommendationsShown(tracks = tracks, timestampMs = timestampMs))
 

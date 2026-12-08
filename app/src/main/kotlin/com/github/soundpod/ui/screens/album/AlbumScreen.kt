@@ -101,6 +101,22 @@ fun AlbumScreen(
             DropdownMenuItem(
                 text = {
                     Text(
+                        text = stringResource(
+                            id = if (uiState.isNotInterested) R.string.undo_not_interested else R.string.not_interested
+                        ),
+                        color = colorPalette.text,
+                        style = typography.bodyLarge
+                    )
+                },
+                onClick = {
+                    viewModel.toggleNotInterested()
+                    dismissMenu()
+                }
+            )
+
+            DropdownMenuItem(
+                text = {
+                    Text(
                         text = stringResource(id = R.string.settings),
                         color = colorPalette.text,
                         style = typography.bodyLarge

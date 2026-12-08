@@ -8,7 +8,8 @@ import androidx.room.PrimaryKey
 @Immutable
 @Entity(
     indices = [
-        Index(value = ["bookmarkedAt"])
+        Index(value = ["bookmarkedAt"]),
+        Index(value = ["blacklistedAt"])
     ]
 )
 data class Album(
@@ -20,5 +21,6 @@ data class Album(
     val artistId: String? = null,
     val shareUrl: String? = null,
     val timestamp: Long? = null,
-    val bookmarkedAt: Long? = null
+    val bookmarkedAt: Long? = null,
+    val blacklistedAt: Long? = null
 )

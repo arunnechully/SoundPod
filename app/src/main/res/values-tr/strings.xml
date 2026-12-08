@@ -442,4 +442,7 @@
     <string name="clear_search">Aramayı Temizle</string>
     <string name="voice_search">Sesli Arama</string>
     <string name="no_search_history_description">Şarkı, albüm veya sanatçı aramak için yazın</string>
+    <string name="not_interested">İlgilenmiyorum</string>
+    <string name="undo_not_interested">İlgilenmiyorum geri al</string>
+    <string name="album_removed_from_recommendations">Albüm önerilerden kaldırıldı</string>
 </resources>

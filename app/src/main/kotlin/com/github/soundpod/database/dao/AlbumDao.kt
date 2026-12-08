@@ -117,6 +117,21 @@ interface AlbumDao {
     suspend fun update(album: Album)
 
     @Upsert
+    suspend fun upsert(album: Album)
+
+    @Query("SELECT blacklistedAt FROM Album WHERE id = :id")
+    fun blacklistedAlbumAt(id: String): Flow<Long?>
+
+    @Query("UPDATE Album SET blacklistedAt = :blacklistedAt WHERE id = :id")
+    suspend fun blacklistAlbum(id: String, blacklistedAt: Long?): Int
+
+    @Query("SELECT * FROM Album WHERE blacklistedAt IS NOT NULL")
+    fun blacklistedAlbums(): Flow<List<Album>>
+
+    @Query("SELECT id FROM Album WHERE blacklistedAt IS NOT NULL")
+    suspend fun getBlacklistedAlbumIds(): List<String>
+
+    @Upsert
     suspend fun upsert(album: Album, songAlbumMaps: List<SongAlbumMap>)
 
     @Upsert

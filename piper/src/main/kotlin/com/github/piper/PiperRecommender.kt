@@ -100,6 +100,7 @@ data class PiperProfileSummary(
     val likedTrackIds: Set<String>,
     val dislikedTrackIds: Set<String>,
     val blockedArtistKeys: Set<String>,
+    val blockedAlbumKeys: Set<String> = emptySet(),
     val recentSearchQueries: List<String>,
     val suggestedDiscoveryQueries: List<String>,
     val secondaryLanguageDiscoveryQuery: String? = null
@@ -320,6 +321,7 @@ internal object PiperRecommender {
                 val state = PiperProfileUpdater.resolveTrackState(profile, track)
                 if (request.excludeDisliked && state?.isDisliked == true) return@filter false
                 if (request.excludeBlockedArtists && isAnyArtistBlocked(profile, track)) return@filter false
+                if (isAlbumBlocked(profile, track)) return@filter false
                 if (enforceStrictRadioLanguage) {
                     val candArtistKeys = track.artists.mapNotNull { PiperNormalization.artistKey(it, profile.artistsById) }
                     val candLang = PiperLanguage.inferTrackLanguage(
@@ -481,6 +483,9 @@ internal object PiperRecommender {
         mark(ScoreComponent.ARTIST)
 
         // 3. Album affinity
+        if (albumState?.isBlocked == true) {
+            totalScore += config.blockAlbumPenalty * 2.0
+        }
         val blendedAlbumScore = if (albumState != null) {
             effectiveEntityAffinity(albumState, nowMs, currentSeq, config)
         } else 0.0
@@ -800,6 +805,8 @@ internal object PiperRecommender {
             topTags.take(2).forEach { add(it.name) }
         }.distinctBy { PiperNormalization.normalizeText(it) }.take(limit)
 
+        val blockedAlbums = profile.albums.values.asSequence().filter { it.isBlocked }.map { it.key }.toSet()
+
         return PiperProfileSummary(
             totalInteractions = profile.totalInteractions,
             maturity = maturity,
@@ -813,6 +820,7 @@ internal object PiperRecommender {
             likedTrackIds = likedIds,
             dislikedTrackIds = dislikedIds,
             blockedArtistKeys = blockedArtists,
+            blockedAlbumKeys = blockedAlbums,
             recentSearchQueries = recentQueries,
             suggestedDiscoveryQueries = discoveryQueries,
             secondaryLanguageDiscoveryQuery = secondaryLangDiscovery
@@ -824,6 +832,12 @@ internal object PiperRecommender {
             val key = PiperNormalization.artistKey(artist, profile.artistsById) ?: return@any false
             profile.artists[key]?.isBlocked == true
         }
+
+    private fun isAlbumBlocked(profile: PiperProfile, track: PiperTrack): Boolean {
+        val album = track.album ?: return false
+        val key = PiperNormalization.albumKey(album, profile.albumsById) ?: return false
+        return profile.albums[key]?.isBlocked == true
+    }
 
     private fun computeContextScore(
         profile: PiperProfile,
@@ -1309,6 +1323,7 @@ internal object PiperRecommender {
                 if (artistKeys.any { profile.artists[it]?.isBlocked == true }) return@mapNotNull null
 
                 val albumKey = PiperNormalization.albumKey(PiperAlbum(id = cand.id, title = cand.title), profile.albumsById)
+                if (albumKey != null && profile.albums[albumKey]?.isBlocked == true) return@mapNotNull null
                 val albumScore = albumKey?.let { profile.albums[it] }
                     ?.let { effectiveEntityAffinity(it, nowMs, currentSeq, config) * config.albumScoreWeight }
                     ?: 0.0

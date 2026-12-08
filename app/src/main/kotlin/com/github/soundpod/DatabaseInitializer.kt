@@ -43,7 +43,7 @@ import com.github.soundpod.models.SortedSongPlaylistMap
         SongCredits::class
     ],
     views = [SortedSongPlaylistMap::class],
-    version = 34,
+    version = 35,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -74,6 +74,7 @@ import com.github.soundpod.models.SortedSongPlaylistMap
         AutoMigration(from = 31, to = 32),
         AutoMigration(from = 32, to = 33),
         AutoMigration(from = 33, to = 34),
+        AutoMigration(from = 34, to = 35),
     ],
 )
 @TypeConverters(Converters::class)

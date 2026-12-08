@@ -259,6 +259,15 @@ object PiperManager {
         }
     }
 
+    fun onAlbumDisliked(albumId: String, albumTitle: String?, disliked: Boolean) {
+        ensureInitialized()
+        val album = PiperAlbum(id = albumId, title = albumTitle ?: albumId)
+        scope.launch {
+            if (disliked) engine.blockAlbum(album) else engine.unblockAlbum(album)
+            scheduleSave()
+        }
+    }
+
     fun onSongsUnblacklisted(songIds: List<String>) {
         if (songIds.isEmpty()) return
         ensureInitialized()
@@ -544,8 +553,14 @@ object PiperManager {
                 followedArtists = followedArtists,
                 searchQueries = searchQueries
             )
-            saveProfileToDisk()
         }
+
+        val blacklistedAlbumIds = db.getBlacklistedAlbumIds()
+        for (albumId in blacklistedAlbumIds) {
+            val album = db.getAlbum(albumId)
+            engine.blockAlbum(PiperAlbum(id = albumId, title = album?.title ?: albumId))
+        }
+        saveProfileToDisk()
     }
 
     private fun scheduleSave() {

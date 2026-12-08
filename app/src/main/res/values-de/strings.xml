@@ -442,4 +442,7 @@
     <string name="clear_search">Suche leeren</string>
     <string name="voice_search">Sprachsuche</string>
     <string name="no_search_history_description">Geben Sie ein, um Songs, Alben oder Künstler zu suchen</string>
+    <string name="not_interested">Nicht interessiert</string>
+    <string name="undo_not_interested">Nicht interessiert rückgängig machen</string>
+    <string name="album_removed_from_recommendations">Album aus Empfehlungen entfernt</string>
 </resources>
