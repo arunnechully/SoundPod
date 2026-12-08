@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.exoplayer.ExoPlayer
 import com.github.innertube.models.NavigationEndpoint
+import com.github.piper.RecommendationMode
+import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.utils.YouTubeRadio
 import com.github.soundpod.utils.forcePlayFromBeginning
 import kotlinx.coroutines.CoroutineScope
@@ -58,14 +60,20 @@ class YouTubeRadioManager(
         radioJob = coroutineScope.launch(Dispatchers.Main) {
             val items = newRadio.process()
             val existingIds = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
-            val newItems = items.drop(1).filter { it.mediaId !in existingIds }
+            val candidateItems = items.drop(1).filter { it.mediaId !in existingIds }
+            val newItems = PiperManager.rankMediaItems(
+                items = candidateItems,
+                seed = player.currentMediaItem,
+                mode = RecommendationMode.UP_NEXT_RADIO
+            )
 
             if (justAdd) {
                 if (newItems.isNotEmpty()) {
                     player.addMediaItems(newItems)
                 }
             } else {
-                player.forcePlayFromBeginning(items)
+                val ordered = if (items.isNotEmpty()) listOf(items.first()) + newItems else emptyList()
+                player.forcePlayFromBeginning(ordered)
             }
             
             radio = newRadio
@@ -79,7 +87,12 @@ class YouTubeRadioManager(
             coroutineScope.launch(Dispatchers.Main) {
                 val nextBatch = radioInstance.process()
                 val existingIds = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
-                val newItems = nextBatch.filter { it.mediaId !in existingIds }
+                val candidateItems = nextBatch.filter { it.mediaId !in existingIds }
+                val newItems = PiperManager.rankMediaItems(
+                    items = candidateItems,
+                    seed = player.currentMediaItem,
+                    mode = RecommendationMode.UP_NEXT_RADIO
+                )
                 if (newItems.isNotEmpty()) {
                     player.addMediaItems(newItems)
                 }

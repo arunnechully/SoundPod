@@ -68,6 +68,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.github.soundpod.piper.PiperManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
@@ -459,10 +460,16 @@ fun PlayerMiddleControl(
         AnimatedIconButton(
             onClick = {
                 val currentMediaItem = binder?.player?.currentMediaItem
+                val newLiked = likedAt == null
+                if (currentMediaItem?.mediaId == mediaId) {
+                    PiperManager.onMediaItemLiked(currentMediaItem, newLiked)
+                } else {
+                    PiperManager.onSongIdLiked(mediaId, newLiked)
+                }
                 query {
                     if (db.like(
                             mediaId,
-                            if (likedAt == null) System.currentTimeMillis() else null
+                            if (newLiked) System.currentTimeMillis() else null
                         ) == 0
                     ) {
                         currentMediaItem

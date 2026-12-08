@@ -1,0 +1,880 @@
+package com.github.piper
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+class PiperEngineTest {
+
+    private inline fun <reified T : Throwable> assertFailsWith(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Throwable) {
+            if (e is T) return
+            throw e
+        }
+        throw AssertionError("Expected ${T::class.java.simpleName} to be thrown")
+    }
+
+    private val artistA = PiperArtist(name = "Daft Punk")
+    private val artistB = PiperArtist(name = "Tame Impala")
+    private val artistC = PiperArtist(name = "Radiohead")
+
+    private val albumDiscovery = PiperAlbum(title = "Discovery")
+    private val albumCurrents = PiperAlbum(title = "Currents")
+    private val albumOkComputer = PiperAlbum(title = "OK Computer")
+
+    private fun track(
+        id: String,
+        title: String,
+        artist: PiperArtist,
+        album: PiperAlbum? = null,
+        durationMs: Long = 200_000L,
+        genres: Set<String> = emptySet(),
+        releaseYear: Int? = null
+    ) = PiperTrack(
+        id = id,
+        title = title,
+        artists = listOf(artist),
+        album = album,
+        durationMs = durationMs,
+        genres = genres,
+        releaseYear = releaseYear
+    )
+
+    @Test
+    fun `early skip vs mid skip vs completion and repeats shape user profile`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val earlySkipped = track("t1", "Skip Fast", artistC, albumOkComputer, durationMs = 200_000L)
+        val midSkipped = track("t2", "Half Liked", artistB, albumCurrents, durationMs = 200_000L)
+        val completedAndRepeated = track("t3", "One More Time", artistA, albumDiscovery, durationMs = 200_000L)
+
+        // 1. User skips after 5 seconds -> early skip
+        engine.recordPlayback(
+            track = earlySkipped,
+            listenedMs = 5.seconds.inWholeMilliseconds,
+            endReason = PlaybackEndReason.SKIPPED,
+            timestampMs = now
+        )
+
+        // 2. User listens to half (100s / 200s) then skips -> mid-play skip
+        now += 10_000L
+        engine.recordPlayback(
+            track = midSkipped,
+            listenedMs = 100.seconds.inWholeMilliseconds,
+            endReason = PlaybackEndReason.SKIPPED,
+            timestampMs = now
+        )
+
+        // 3. User listens completely and replays twice
+        now += 210_000L
+        engine.recordPlayback(
+            track = completedAndRepeated,
+            listenedMs = 200.seconds.inWholeMilliseconds,
+            endReason = PlaybackEndReason.COMPLETED,
+            timestampMs = now
+        )
+        now += 210_000L
+        engine.recordPlayback(
+            track = completedAndRepeated,
+            listenedMs = 200.seconds.inWholeMilliseconds,
+            endReason = PlaybackEndReason.COMPLETED,
+            timestampMs = now
+        )
+
+        val profile = engine.snapshot()
+        val earlyState = profile.tracks.getValue("t1")
+        val midState = profile.tracks.getValue("t2")
+        val repeatState = profile.tracks.getValue("t3")
+
+        assertEquals(1, earlyState.earlySkipCount)
+        assertEquals(1, midState.midSkipCount)
+        assertEquals(2, repeatState.completionCount)
+        assertTrue(repeatState.repeatCount >= 1)
+
+        // Completed+repeated track scores highest, mid-skip > early-skip
+        assertTrue(repeatState.affinityScore > midState.affinityScore)
+        assertTrue(midState.affinityScore > earlyState.affinityScore)
+
+        // Mid-skip artist stays slightly positive ("likes it a little"), early-skip artist is negative
+        val summary = engine.summarizeProfile(nowMs = now)
+        val daftScore = profile.artists.getValue("artist:daft punk").affinityScore
+        val tameScore = profile.artists.getValue("artist:tame impala").affinityScore
+        val radioScore = profile.artists.getValue("artist:radiohead").affinityScore
+
+        assertTrue(daftScore > tameScore)
+        assertTrue(tameScore > 0.0)
+        assertTrue(radioScore < 0.0)
+        assertEquals("Daft Punk", summary.topArtists.first().name)
+    }
+
+    @Test
+    fun `search album and play specific song boosts album and recommends related album tracks`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val chosenSong = track("alb1", "Aerodynamic", artistA, albumDiscovery)
+        val otherAlbumTrack = track("alb2", "Digital Love", artistA, albumDiscovery)
+        val unrelatedTrack = track("unrel", "Random Song", artistC, albumOkComputer)
+
+        engine.recordSearchSelection(
+            query = "Discovery",
+            targetType = SearchTargetType.ALBUM,
+            track = chosenSong,
+            album = albumDiscovery,
+            artist = artistA,
+            timestampMs = now
+        )
+        now += 180_000L
+        engine.recordPlayback(
+            track = chosenSong,
+            listenedMs = 180_000L,
+            endReason = PlaybackEndReason.COMPLETED,
+            sourceContext = InteractionContext.SEARCH_ALBUM,
+            timestampMs = now
+        )
+
+        val recs = engine.recommend(
+            candidates = listOf(unrelatedTrack, otherAlbumTrack),
+            request = RecommendationRequest(nowMs = now + 5_000L)
+        )
+
+        assertEquals(2, recs.size)
+        assertEquals("alb2", recs.first().track.id)
+        assertTrue(recs.first().reasons.contains(RecommendationReason.FAVORITE_ALBUM))
+        assertTrue(recs.first().reasons.contains(RecommendationReason.FRESH_DISCOVERY))
+    }
+
+    @Test
+    fun `like and dislike are remembered and dislike excludes track from recommendations`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val liked = track("like1", "Harder Better Faster", artistA, albumDiscovery)
+        val disliked = track("dis1", "Annoying Track", artistB, albumCurrents)
+        val neutral = track("neu1", "Neutral Track", artistC, albumOkComputer)
+
+        engine.likeTrack(liked, now)
+        now += 1_000L
+        engine.dislikeTrack(disliked, now)
+
+        assertTrue(engine.isTrackLiked("like1"))
+        assertTrue(engine.isTrackDisliked("dis1"))
+
+        val recs = engine.recommend(
+            candidates = listOf(disliked, neutral, liked),
+            request = RecommendationRequest(nowMs = now + 1_000L, allowRecentlyPlayed = true)
+        )
+
+        assertFalse(recs.any { it.track.id == "dis1" })
+        assertEquals("like1", recs.first().track.id)
+        assertTrue(recs.first().reasons.contains(RecommendationReason.LIKED_TRACK))
+
+        // Un-disliking restores eligibility
+        engine.undislikeTrack(disliked, now + 2_000L)
+        assertFalse(engine.isTrackDisliked("dis1"))
+        val recsAfter = engine.recommend(
+            candidates = listOf(disliked, neutral, liked),
+            request = RecommendationRequest(nowMs = now + 3_000L)
+        )
+        assertTrue(recsAfter.any { it.track.id == "dis1" })
+    }
+
+    @Test
+    fun `source agnostic artist matching shares profile between local metadata and external id tracks`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        // Local track has no external artist/album IDs, only parsed metadata text
+        val localTrack = PiperTrack.fromMetadata(
+            id = "local:/storage/emulated/0/Music/daft_local.mp3",
+            title = "Voyager",
+            artistsText = "Daft Punk",
+            albumTitle = "Discovery",
+            durationMs = 227_000L,
+            genres = setOf("Electronic")
+        )
+        engine.recordPlayback(localTrack, 227_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        engine.likeTrack(localTrack, now + 1_000L)
+
+        // Candidate from any other source has external IDs + slightly different casing
+        val externalCandidate = PiperTrack(
+            id = "ext_track_99",
+            title = "Veridis Quo",
+            artists = listOf(PiperArtist(id = "ext_artist_dp", name = "daft punk")),
+            album = PiperAlbum(id = "ext_album_disc", title = "Discovery"),
+            durationMs = 345_000L,
+            genres = setOf("electronic")
+        )
+        val otherTrack = track("other", "Other", artistC, albumOkComputer)
+
+        val recs = engine.recommend(
+            candidates = listOf(otherTrack, externalCandidate),
+            request = RecommendationRequest(nowMs = now + 10_000L)
+        )
+
+        assertEquals("ext_track_99", recs.first().track.id)
+        assertTrue(recs.first().reasons.contains(RecommendationReason.FAVORITE_ARTIST))
+        assertTrue(recs.first().reasons.contains(RecommendationReason.FAVORITE_ALBUM))
+    }
+
+    @Test
+    fun `diversity reranking prevents one artist from monopolizing top recommendations`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(
+            config = PiperConfig(maxRecommendationsPerArtist = 2),
+            clock = { now }
+        )
+
+        val seedA = track("seedA", "Seed A", artistA, albumDiscovery)
+        val seedB = track("seedB", "Seed B", artistB, albumCurrents)
+
+        repeat(4) {
+            now += 200_000L
+            engine.recordPlayback(seedA, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        repeat(2) {
+            now += 200_000L
+            engine.recordPlayback(seedB, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+
+        val candidates = listOf(
+            track("a1", "A1", artistA, albumDiscovery),
+            track("a2", "A2", artistA, albumDiscovery),
+            track("a3", "A3", artistA, albumDiscovery),
+            track("a4", "A4", artistA, albumDiscovery),
+            track("b1", "B1", artistB, albumCurrents),
+            track("b2", "B2", artistB, albumCurrents)
+        )
+
+        val recs = engine.recommend(
+            candidates = candidates,
+            request = RecommendationRequest(limit = 4, nowMs = now + 60.minutes.inWholeMilliseconds)
+        )
+
+        assertEquals(4, recs.size)
+        val artistACount = recs.count { it.track.artists.first().name == "Daft Punk" }
+        val artistBCount = recs.count { it.track.artists.first().name == "Tame Impala" }
+        assertEquals(2, artistACount)
+        assertEquals(2, artistBCount)
+    }
+
+    @Test
+    fun `profile serialization round trip preserves likes dislikes and affinities`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val t1 = track("t1", "Liked Song", artistA, albumDiscovery, genres = setOf("House"), releaseYear = 2001)
+        val t2 = track("t2", "Disliked Song", artistB, albumCurrents)
+
+        engine.recordPlayback(t1, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        engine.likeTrack(t1, now + 1_000L)
+        engine.dislikeTrack(t2, now + 2_000L)
+        engine.recordSearchSelection("Discovery", SearchTargetType.ALBUM, track = t1, album = albumDiscovery, timestampMs = now + 3_000L)
+
+        val json = engine.exportJson()
+        val restored = PiperEngine()
+        restored.importJson(json)
+
+        assertTrue(restored.isTrackLiked("t1"))
+        assertTrue(restored.isTrackDisliked("t2"))
+        assertEquals(engine.snapshot().totalInteractions, restored.snapshot().totalInteractions)
+        assertEquals(
+            engine.summarizeProfile(nowMs = now + 10_000L).topArtists.firstOrNull()?.name,
+            restored.summarizeProfile(nowMs = now + 10_000L).topArtists.firstOrNull()?.name
+        )
+    }
+
+    @Test
+    fun `importing an older profile version migrates it to the current version`() {
+        val old = PiperProfileSerializer.encodeToJson(PiperProfile(version = 1))
+        val engine = PiperEngine()
+        assertEquals(PiperProfile.CURRENT_VERSION, engine.importJson(old).version)
+    }
+
+    @Test
+    fun `importing an oversized profile enforces capacity limits but keeps liked tracks`() {
+        val config = PiperConfig(maxTrackedTracks = 5)
+        val tracks = (1..20).associate { i ->
+            "t$i" to TrackAffinityState(
+                trackId = "t$i",
+                title = "T$i",
+                isLiked = i == 1,
+                lastInteractedAtMs = i.toLong()
+            )
+        }
+        val json = PiperProfileSerializer.encodeToJson(PiperProfile(tracks = tracks))
+        val imported = PiperEngine(config = config).importJson(json)
+        assertEquals(5, imported.tracks.size)
+        assertTrue(imported.tracks.containsKey("t1"))
+    }
+
+    @Test(expected = Exception::class)
+    fun `corrupt json fails to decode so callers can back it up`() {
+        PiperProfileSerializer.decodeFromJson("{ not json")
+    }
+
+    @Test
+    fun `score breakdown components sum to the total score`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+        engine.recordPlayback(track("s", "Seed", artistA, albumDiscovery, genres = setOf("House")), 200_000L,
+            endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        engine.recordSearchQuery("daft punk", timestampMs = now)
+        now += 60_000L
+
+        val rec = engine.scoreTrack(
+            track("c", "Candidate", artistA, albumDiscovery, genres = setOf("House")),
+            RecommendationRequest(nowMs = now, seedTrack = track("s", "Seed", artistA, albumDiscovery))
+        )
+        assertTrue(rec.breakdown.isNotEmpty())
+        assertEquals(rec.score, rec.breakdown.values.sum(), 1e-9)
+    }
+
+    @Test
+    fun `config validation rejects inconsistent thresholds`() {
+        assertFailsWith<IllegalArgumentException> { PiperConfig(earlySkipMaxRatio = 0.9, midSkipMaxRatio = 0.5) }
+        assertFailsWith<IllegalArgumentException> { PiperConfig(trackHalfLifeMs = 0L) }
+        assertFailsWith<IllegalArgumentException> { PiperConfig(explorationRatio = 1.5) }
+        assertFailsWith<IllegalArgumentException> { PiperConfig(maxTrackedTracks = 0) }
+    }
+
+    @Test
+    fun `zone id takes precedence over fixed utc offset for time buckets`() {
+        val midnightUtc = 1_767_225_600_000L // 2026-01-01T00:00:00Z
+        val tokyo = PiperConfig(zoneId = java.time.ZoneId.of("Asia/Tokyo"), utcOffsetSeconds = 0)
+        assertEquals(TimeBucket.MORNING, tokyo.timeBucketAt(midnightUtc)) // 09:00 JST
+        assertEquals(TimeBucket.LATE_NIGHT, PiperConfig(utcOffsetSeconds = 0).timeBucketAt(midnightUtc))
+    }
+
+    @Test
+    fun `long track skipped after thirty seconds is a mid skip not an early skip`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+        val longTrack = track("long", "Epic", artistA, durationMs = 600_000L)
+        engine.recordPlayback(longTrack, 60_000L, endReason = PlaybackEndReason.SKIPPED, timestampMs = now)
+        val state = engine.snapshot().tracks.getValue("long")
+        assertEquals(0, state.earlySkipCount)
+        assertEquals(1, state.midSkipCount)
+    }
+
+    @Test
+    fun `unknown duration playback uses absolute time thresholds`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+        fun noDuration(id: String) = PiperTrack(id = id, title = id, artists = listOf(artistA))
+
+        engine.recordPlayback(noDuration("u1"), 5_000L, trackDurationMs = null, endReason = PlaybackEndReason.SKIPPED, timestampMs = now)
+        now += 1_000L
+        engine.recordPlayback(noDuration("u2"), 60_000L, trackDurationMs = null, endReason = PlaybackEndReason.SKIPPED, timestampMs = now)
+        now += 1_000L
+        engine.recordPlayback(noDuration("u3"), 150_000L, trackDurationMs = null, endReason = PlaybackEndReason.UNKNOWN, timestampMs = now)
+
+        val tracks = engine.snapshot().tracks
+        assertEquals(1, tracks.getValue("u1").earlySkipCount)
+        assertEquals(1, tracks.getValue("u2").midSkipCount)
+        assertEquals(1, tracks.getValue("u3").completionCount)
+    }
+
+    @Test
+    fun `concurrent recording from many threads loses no events`() {
+        val engine = PiperEngine()
+        val threads = (0 until 8).map { t ->
+            Thread {
+                repeat(25) { i ->
+                    engine.recordPlayback(
+                        track("c${t}_$i", "Song $t $i", artistA),
+                        200_000L,
+                        endReason = PlaybackEndReason.COMPLETED
+                    )
+                }
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertEquals(200, engine.snapshot().tracks.size)
+    }
+
+    @Test
+    fun `profile capacity limits prune least recent tracks while keeping likes`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(config = PiperConfig(maxTrackedTracks = 3), clock = { now })
+        engine.likeTrack(track("liked", "Liked", artistA), now)
+        repeat(8) { i ->
+            now += 1_000L
+            engine.recordPlayback(track("p$i", "Song $i", artistB), 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        val tracks = engine.snapshot().tracks
+        assertTrue(tracks.size <= 3)
+        assertTrue(tracks.containsKey("liked"))
+        assertTrue(tracks.containsKey("p7"))
+    }
+
+    @Test
+    fun `recommend request edge cases limit exclusions and min score`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+        val candidates = listOf(
+            track("e1", "E1", artistA),
+            track("e2", "E2", artistB),
+            track("e3", "E3", artistC)
+        )
+        assertTrue(engine.recommend(candidates, RecommendationRequest(limit = 0, nowMs = now)).isEmpty())
+        assertTrue(engine.recommend(emptyList(), RecommendationRequest(nowMs = now)).isEmpty())
+        assertEquals(1, engine.recommend(candidates, RecommendationRequest(limit = 1, nowMs = now)).size)
+
+        val excluded = engine.recommend(candidates, RecommendationRequest(excludeTrackIds = setOf("e1"), nowMs = now))
+        assertFalse(excluded.any { it.track.id == "e1" })
+
+        assertTrue(engine.recommend(candidates, RecommendationRequest(minScore = 100.0, nowMs = now)).isEmpty())
+    }
+
+    @Test
+    fun `artist cap still fills the limit when the candidate pool is small`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(config = PiperConfig(maxRecommendationsPerArtist = 1), clock = { now })
+        val candidates = (1..3).map { track("same$it", "Same $it", artistA) }
+        val recs = engine.recommend(candidates, RecommendationRequest(limit = 3, nowMs = now, includeExplorationSlots = false))
+        assertEquals(3, recs.size)
+    }
+
+    @Test
+    fun `time decay shifts profile toward recent preferences`() {
+        val start = 1_000_000_000L
+        val engine = PiperEngine(clock = { start })
+
+        val oldFav = track("old", "Old Fav", artistA, albumDiscovery)
+        val newFav = track("new", "New Fav", artistB, albumCurrents)
+
+        // Month 1: strong affinity for artistA
+        repeat(3) { idx ->
+            engine.recordPlayback(oldFav, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = start + idx * 300_000L)
+        }
+
+        // 90 days later: strong affinity for artistB
+        val later = start + 90.days.inWholeMilliseconds
+        repeat(3) { idx ->
+            engine.recordPlayback(newFav, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = later + idx * 300_000L)
+        }
+
+        val summary = engine.summarizeProfile(nowMs = later + 1_000_000L)
+        assertEquals("Tame Impala", summary.topArtists.first().name)
+    }
+
+    @Test
+    fun `continuous learning adapts immediately on same-day habit shift even after heavy listening`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val oldHabitTrack = track("oldA", "Old Habit", artistA, albumDiscovery)
+
+        // Heavy initial habit: 30 completions of Artist A
+        repeat(30) {
+            now += 200_000L
+            engine.recordPlayback(oldHabitTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        assertEquals("Daft Punk", engine.summarizeProfile(nowMs = now).topArtists.first().name)
+
+        // Same day habit shift: user skips Artist A twice and completes 12 tracks of Artist B
+        repeat(2) {
+            now += 10_000L
+            engine.recordPlayback(oldHabitTrack, 5_000L, endReason = PlaybackEndReason.SKIPPED, timestampMs = now)
+        }
+        repeat(12) { idx ->
+            now += 200_000L
+            engine.recordPlayback(
+                track("b_play_$idx", "B Song $idx", artistB, albumCurrents),
+                200_000L,
+                endReason = PlaybackEndReason.COMPLETED,
+                timestampMs = now
+            )
+        }
+
+        val candA = track("candA", "Fresh A", artistA, albumDiscovery)
+        val candB = track("candB", "Fresh B", artistB, albumCurrents)
+        val recs = engine.recommend(
+            candidates = listOf(candA, candB),
+            request = RecommendationRequest(nowMs = now + 5_000L)
+        )
+
+        assertEquals("candB", recs.first().track.id)
+        assertTrue(recs.first().reasons.contains(RecommendationReason.RECENT_HABIT))
+        assertEquals("Tame Impala", engine.summarizeProfile(nowMs = now).topArtists.first().name)
+    }
+
+    @Test
+    fun `repeatedly skipping a previously liked track attenuates it in favor of current taste`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val oldLiked = track("oldLiked", "Once Loved", artistA, albumDiscovery)
+        val currentFav = track("curFav", "Current Jam", artistB, albumCurrents)
+
+        engine.likeTrack(oldLiked, now)
+        repeat(3) {
+            now += 10_000L
+            engine.recordPlayback(oldLiked, 4_000L, endReason = PlaybackEndReason.SKIPPED, timestampMs = now)
+        }
+        repeat(3) {
+            now += 200_000L
+            engine.recordPlayback(currentFav, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+
+        val recs = engine.recommend(
+            candidates = listOf(oldLiked, currentFav),
+            request = RecommendationRequest(nowMs = now + 3.days.inWholeMilliseconds, allowRecentlyPlayed = true)
+        )
+
+        assertEquals("curFav", recs.first().track.id)
+        assertTrue(engine.isTrackLiked("oldLiked"))
+    }
+
+    @Test
+    fun `previously skipped artist recovers smoothly when user starts completing their songs`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val trackC1 = track("c1", "Track C1", artistC, albumOkComputer)
+        val trackC2 = track("c2", "Track C2", artistC, albumOkComputer)
+
+        // Initially skipped early 3 times
+        repeat(3) {
+            now += 10_000L
+            engine.recordPlayback(trackC1, 5_000L, endReason = PlaybackEndReason.SKIPPED, timestampMs = now)
+        }
+        assertTrue(engine.snapshot().artists.getValue("artist:radiohead").affinityScore < 0.0)
+
+        // Later user warms up and completes 4 plays
+        repeat(4) {
+            now += 200_000L
+            engine.recordPlayback(trackC2, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+
+        val state = engine.snapshot().artists.getValue("artist:radiohead")
+        assertTrue(state.affinityScore > 0.0)
+        assertTrue(state.shortTermScore > 0.0)
+    }
+
+    @Test
+    fun `placeholder artist and album names are ignored for local tracks`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val localUnknown = PiperTrack.fromMetadata(
+            id = "local:1",
+            title = "Voice Memo 1",
+            artistsText = "<unknown>",
+            albumTitle = "Unknown Album",
+            durationMs = 120_000L
+        )
+        val localUnknown2 = PiperTrack.fromMetadata(
+            id = "local:2",
+            title = "Random Recording",
+            artistsText = "Unknown Artist",
+            albumTitle = "Unknown",
+            durationMs = 120_000L
+        )
+
+        assertTrue(localUnknown.artists.isEmpty())
+        assertEquals(null, localUnknown.album)
+
+        engine.recordPlayback(localUnknown, 120_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        val profile = engine.snapshot()
+        assertTrue(profile.artists.isEmpty())
+        assertTrue(profile.albums.isEmpty())
+
+        val rec = engine.scoreTrack(localUnknown2, RecommendationRequest(nowMs = now + 1_000L))
+        assertFalse(rec.reasons.contains(RecommendationReason.FAVORITE_ARTIST))
+        assertFalse(rec.reasons.contains(RecommendationReason.FAVORITE_ALBUM))
+    }
+
+    @Test
+    fun `normalized title signature links local track and cleaned video title`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val localSong = track("local:dp1", "One More Time", artistA, albumDiscovery)
+        engine.likeTrack(localSong, now)
+
+        val videoCandidate = track("yt:dp1", "One More Time (Official Video)", artistA, albumDiscovery)
+        val rec = engine.scoreTrack(videoCandidate, RecommendationRequest(nowMs = now + 5_000L, allowRecentlyPlayed = true))
+
+        assertTrue(rec.reasons.contains(RecommendationReason.LIKED_TRACK))
+    }
+
+    @Test
+    fun `session co-occurrence bridges unrelated artists with zero tags`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val trackA = track("a", "Song A", artistA)
+        val trackB = track("b", "Song B", artistB)
+
+        // Repeatedly play Artist A followed by Artist B in the same session
+        repeat(2) {
+            engine.recordPlayback(trackA, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+            now += 210_000L
+            engine.recordPlayback(trackB, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+            now += 3_600_000L // Next session
+        }
+
+        val freshB = track("b_fresh", "Fresh B", artistB)
+        val freshC = track("c_fresh", "Fresh C", artistC)
+        val radioRecs = engine.recommend(
+            candidates = listOf(freshC, freshB),
+            request = RecommendationRequest(
+                mode = RecommendationMode.UP_NEXT_RADIO,
+                seedTrack = trackA,
+                nowMs = now + 10_000L
+            )
+        )
+
+        assertEquals("b_fresh", radioRecs.first().track.id)
+        assertTrue(radioRecs.first().reasons.contains(RecommendationReason.SESSION_FLOW))
+    }
+
+    @Test
+    fun `time of day context adapts recommendations between morning and late night`() {
+        val config = PiperConfig(utcOffsetSeconds = 0)
+        // Base midnight UTC: 2026-01-01T00:00:00Z = 1767225600000L
+        val midnight = 1_767_225_600_000L
+        val engine = PiperEngine(config = config, clock = { midnight })
+
+        val morningSong = track("m1", "Morning Energy", artistA)
+        val nightSong = track("n1", "Late Night Chill", artistB)
+
+        // Listen to Artist A at 08:00 UTC across 3 days, Artist B at 23:00 UTC across 3 days
+        repeat(3) { day ->
+            val morningTs = midnight + day.days.inWholeMilliseconds + 8 * 3_600_000L
+            val nightTs = midnight + day.days.inWholeMilliseconds + 23 * 3_600_000L
+            engine.recordPlayback(morningSong, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = morningTs)
+            engine.recordPlayback(nightSong, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = nightTs)
+        }
+
+        val morningCandA = track("ca", "Cand A", artistA)
+        val morningCandB = track("cb", "Cand B", artistB)
+
+        val morningRecs = engine.recommend(
+            candidates = listOf(morningCandB, morningCandA),
+            request = RecommendationRequest(
+                timeBucket = TimeBucket.MORNING,
+                nowMs = midnight + 4.days.inWholeMilliseconds + 9 * 3_600_000L
+            )
+        )
+        val nightRecs = engine.recommend(
+            candidates = listOf(morningCandA, morningCandB),
+            request = RecommendationRequest(
+                timeBucket = TimeBucket.LATE_NIGHT,
+                nowMs = midnight + 4.days.inWholeMilliseconds + 23 * 3_600_000L
+            )
+        )
+
+        assertEquals("ca", morningRecs.first().track.id)
+        assertTrue(morningRecs.first().reasons.contains(RecommendationReason.CONTEXT_MATCH))
+
+        assertEquals("cb", nightRecs.first().track.id)
+        assertTrue(nightRecs.first().reasons.contains(RecommendationReason.CONTEXT_MATCH))
+    }
+
+    @Test
+    fun `artist blocking excludes all songs by blocked artist until unblocked`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val blockedSong = track("b1", "Blocked 1", artistB)
+        val okSong = track("c1", "Ok 1", artistC)
+
+        engine.blockArtist(artistB, now)
+        assertTrue(engine.isArtistBlocked(artistB))
+
+        val recs = engine.recommend(
+            candidates = listOf(blockedSong, okSong),
+            request = RecommendationRequest(nowMs = now + 1_000L)
+        )
+        assertFalse(recs.any { it.track.id == "b1" })
+
+        engine.unblockArtist(artistB, now + 2_000L)
+        assertFalse(engine.isArtistBlocked(artistB))
+        val recsAfter = engine.recommend(
+            candidates = listOf(blockedSong, okSong),
+            request = RecommendationRequest(nowMs = now + 3_000L)
+        )
+        assertTrue(recsAfter.any { it.track.id == "b1" })
+    }
+
+    @Test
+    fun `impression fatigue rotates ignored recommendations and resets when played`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val t1 = track("t1", "Song 1", artistA)
+        val t2 = track("t2", "Song 2", artistA)
+
+        engine.recordPlayback(track("seed", "Seed", artistA), 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        now += 1_000L
+
+        // Show t1 repeatedly without user clicking it
+        repeat(4) {
+            now += 60_000L
+            engine.recordImpressions(listOf(t1), timestampMs = now)
+        }
+
+        val recs = engine.recommend(listOf(t1, t2), RecommendationRequest(nowMs = now + 1_000L))
+        assertEquals("t2", recs.first().track.id)
+
+        // Playing t1 clears its impression fatigue
+        engine.recordPlayback(t1, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now + 2_000L)
+        assertEquals(0, engine.snapshot().tracks.getValue("t1").ignoredImpressionCount)
+    }
+
+    @Test
+    fun `rediscover mode surfaces older favorites and home mix injects exploration`() {
+        val start = 1_000_000_000L
+        val engine = PiperEngine(clock = { start })
+
+        val oldFav = track("oldFav", "Old Classic", artistA)
+        val recentTrack = track("recent", "Played Today", artistA)
+
+        repeat(3) { idx ->
+            engine.recordPlayback(oldFav, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = start + idx * 300_000L)
+        }
+        val later = start + 25.days.inWholeMilliseconds
+        engine.recordPlayback(recentTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = later)
+
+        val rediscoverRecs = engine.recommend(
+            candidates = listOf(recentTrack, oldFav),
+            request = RecommendationRequest(
+                mode = RecommendationMode.REDISCOVER,
+                nowMs = later + 10_000L
+            )
+        )
+        assertEquals("oldFav", rediscoverRecs.first().track.id)
+        assertTrue(rediscoverRecs.first().reasons.contains(RecommendationReason.REDISCOVER))
+
+        // Home mix with limit 5 and 7 candidates should inject an exploration pick
+        val candidates = listOf(
+            track("a1", "A1", artistA),
+            track("a2", "A2", artistA),
+            track("a3", "A3", artistA),
+            track("b1", "B1", artistB),
+            track("b2", "B2", artistB),
+            track("c1", "C1", artistC)
+        )
+        val homeMix = engine.recommend(
+            candidates = candidates,
+            request = RecommendationRequest(limit = 5, mode = RecommendationMode.HOME_MIX, nowMs = later + 10_000L)
+        )
+        assertEquals(5, homeMix.size)
+        assertTrue(homeMix.any { it.reasons.contains(RecommendationReason.EXPLORATION_PICK) })
+    }
+
+    @Test
+    fun `warmStart initializes profile from existing library history and likes`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val t1 = track("w1", "Warm Liked", artistA, albumDiscovery)
+        val t2 = track("w2", "Warm Disliked", artistC, albumOkComputer)
+
+        engine.warmStart(
+            seeds = listOf(
+                WarmStartSeed(track = t1, playCount = 4, totalListenedMs = 800_000L, isLiked = true, lastPlayedAtMs = now - 100_000L),
+                WarmStartSeed(track = t2, isDisliked = true, lastPlayedAtMs = now - 50_000L)
+            ),
+            followedArtists = listOf(artistB),
+            timestampMs = now
+        )
+
+        assertTrue(engine.isTrackLiked("w1"))
+        assertTrue(engine.isTrackDisliked("w2"))
+        val summary = engine.summarizeProfile(nowMs = now)
+        assertTrue(summary.topArtists.any { it.name == "Daft Punk" })
+        assertTrue(summary.topArtists.any { it.name == "Tame Impala" })
+    }
+
+    @Test
+    fun `search history queries influence recommendations even without click and support multi word matching`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        // User submits multi-word search queries without immediately clicking a result
+        engine.recordSearchQuery("daft punk discovery", timestampMs = now)
+        now += 60_000L
+        engine.recordSearchQuery("daft punk", timestampMs = now)
+
+        val dpTrack = track("dp_1", "Aerodynamic", artistA, albumDiscovery)
+        val otherTrack = track("other_1", "Something Else", artistC, albumOkComputer)
+
+        val recs = engine.recommend(
+            candidates = listOf(otherTrack, dpTrack),
+            request = RecommendationRequest(nowMs = now + 5_000L)
+        )
+
+        assertEquals("dp_1", recs.first().track.id)
+        assertTrue(recs.first().reasons.contains(RecommendationReason.SEARCHED_INTENT))
+        val summary = engine.summarizeProfile(nowMs = now + 5_000L)
+        assertTrue(summary.recentSearchQueries.contains("daft punk"))
+        assertTrue(summary.suggestedDiscoveryQueries.contains("daft punk"))
+    }
+
+    @Test
+    fun `search query merges with selection and respects remove or clear history`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        engine.recordSearchQuery("Currents", timestampMs = now)
+        now += 10_000L
+        val t1 = track("ti_1", "Let It Happen", artistB, albumCurrents)
+        engine.recordSearchSelection(
+            query = "Currents",
+            targetType = SearchTargetType.ALBUM,
+            track = t1,
+            album = albumCurrents,
+            artist = artistB,
+            timestampMs = now
+        )
+
+        // Merged into a single enriched SearchIntentRecord rather than duplicating "Currents"
+        assertEquals(1, engine.snapshot().recentSearches.size)
+        assertEquals("ti_1", engine.snapshot().recentSearches.first().selectedTrackId)
+
+        engine.recordSearchQuery("Radiohead", timestampMs = now + 20_000L)
+        assertEquals(2, engine.snapshot().recentSearches.size)
+
+        engine.removeSearchHistory("Currents", timestampMs = now + 30_000L)
+        assertEquals(listOf("Radiohead"), engine.summarizeProfile(nowMs = now + 30_000L).recentSearchQueries)
+
+        engine.clearSearchHistory(timestampMs = now + 40_000L)
+        assertTrue(engine.snapshot().recentSearches.isEmpty())
+    }
+
+    @Test
+    fun `warmStart imports existing search history queries`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        engine.warmStart(
+            seeds = emptyList(),
+            searchQueries = listOf("Tame Impala", "Radiohead"),
+            timestampMs = now
+        )
+
+        val summary = engine.summarizeProfile(nowMs = now + 1_000L)
+        assertEquals(listOf("Radiohead", "Tame Impala"), summary.recentSearchQueries)
+
+        val radioheadTrack = track("rh_1", "Karma Police", artistC, albumOkComputer)
+        val daftTrack = track("dp_1", "Around The World", artistA, albumDiscovery)
+        val recs = engine.recommend(
+            candidates = listOf(daftTrack, radioheadTrack),
+            request = RecommendationRequest(nowMs = now + 2_000L)
+        )
+        assertEquals("rh_1", recs.first().track.id)
+        assertTrue(recs.first().reasons.contains(RecommendationReason.SEARCHED_INTENT))
+    }
+}

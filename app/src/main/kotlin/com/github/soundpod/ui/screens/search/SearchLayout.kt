@@ -58,6 +58,7 @@ import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.models.SearchQuery
+import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.query
 import com.github.soundpod.ui.animations.LoadingAnimation
 import com.github.soundpod.ui.components.common.SettingsCard
@@ -115,6 +116,7 @@ fun NewSearchLayout(
             searchViewModel.performSearch(queryText)
 
             if (!context.preferences.getBoolean(pauseSearchHistoryKey, false)) {
+                PiperManager.recordSearchQuery(queryText)
                 query {
                     db.insert(SearchQuery(query = queryText))
                 }
@@ -230,6 +232,7 @@ fun NewSearchLayout(
         when {
             confirmedSearchQuery != null -> {
                 OnlineSearch(
+                    query = confirmedSearchQuery.orEmpty(),
                     songResults = searchViewModel.songResults,
                     albumResults = searchViewModel.albumResults,
                     artistResults = searchViewModel.artistResults,
@@ -287,8 +290,14 @@ fun NewSearchLayout(
                 HistorySection(
                     history = history,
                     onHistoryClick = { performSearch(it) },
-                    onDeleteClick = { query { db.delete(it) } },
-                    onClearAllClick = { query { db.clearQueries() } },
+                    onDeleteClick = { item ->
+                        PiperManager.removeSearchQuery(item.query)
+                        query { db.delete(item) }
+                    },
+                    onClearAllClick = {
+                        PiperManager.clearSearchHistory()
+                        query { db.clearQueries() }
+                    },
                     colorPalette = colorPalette,
                     playerPadding = playerPadding
                 )

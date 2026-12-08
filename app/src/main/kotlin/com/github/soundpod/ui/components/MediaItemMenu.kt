@@ -61,6 +61,7 @@ import com.github.soundpod.models.Info
 import com.github.soundpod.models.Playlist
 import com.github.soundpod.models.Song
 import com.github.soundpod.models.SongPlaylistMap
+import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.query
 import com.github.soundpod.transaction
 import com.github.soundpod.ui.items.MediaSongItem
@@ -244,6 +245,7 @@ fun BaseMediaItemMenu(
         onRemoveFromQueue = onRemoveFromQueue,
         onRemoveFromPlaylist = onRemoveFromPlaylist,
         onAddToPlaylist = { playlist, position ->
+            PiperManager.onTrackAddedToPlaylist(mediaItem)
             transaction {
                 db.insert(mediaItem)
                 db.insert(
@@ -455,10 +457,12 @@ fun MediaItemMenu(
                         Row {
                             IconButton(
                                 onClick = {
+                                    val newLiked = likedAt == null
+                                    PiperManager.onMediaItemLiked(mediaItem, newLiked)
                                     query {
                                         if (db.like(
                                                 mediaItem.mediaId,
-                                                if (likedAt == null) System.currentTimeMillis() else null
+                                                if (newLiked) System.currentTimeMillis() else null
                                             ) == 0
                                         ) {
                                             db.insert(mediaItem, Song::toggleLike)

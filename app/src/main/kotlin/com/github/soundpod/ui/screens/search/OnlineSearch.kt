@@ -25,10 +25,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import com.github.innertube.Innertube
+import com.github.piper.SearchTargetType
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.models.LocalMenuState
+import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.ui.animations.LoadingAnimation
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.items.AlbumItem
@@ -45,6 +47,7 @@ import com.github.soundpod.utils.forcePlay
 @UnstableApi
 @Composable
 fun OnlineSearch(
+    query: String = "",
     songResults: List<Innertube.SongItem>?,
     albumResults: List<Innertube.AlbumItem>?,
     artistResults: List<Innertube.ArtistItem>?,
@@ -99,8 +102,18 @@ fun OnlineSearch(
                                 SongItem(
                                     song = song,
                                     onClick = {
+                                        val mediaItem = song.asMediaItem
+                                        PiperManager.recordSearchSelection(
+                                            query = query,
+                                            targetType = SearchTargetType.TRACK,
+                                            mediaItem = mediaItem,
+                                            albumId = song.album?.endpoint?.browseId,
+                                            albumTitle = song.album?.name,
+                                            artistId = song.authors?.firstOrNull()?.endpoint?.browseId,
+                                            artistName = song.authors?.firstOrNull()?.name
+                                        )
                                         binder?.stopRadio()
-                                        binder?.player?.forcePlay(song.asMediaItem)
+                                        binder?.player?.forcePlay(mediaItem)
                                         binder?.setupRadio(
                                             song.info?.endpoint,
                                             song.info?.name,
@@ -150,8 +163,16 @@ fun OnlineSearch(
                             VideoItem(
                                 video = video,
                                 onClick = {
+                                    val mediaItem = video.asMediaItem
+                                    PiperManager.recordSearchSelection(
+                                        query = query,
+                                        targetType = SearchTargetType.TRACK,
+                                        mediaItem = mediaItem,
+                                        artistId = video.authors?.firstOrNull()?.endpoint?.browseId,
+                                        artistName = video.authors?.firstOrNull()?.name
+                                    )
                                     binder?.stopRadio()
-                                    binder?.player?.forcePlay(video.asMediaItem)
+                                    binder?.player?.forcePlay(mediaItem)
                                     binder?.setupRadio(video.info?.endpoint)
                                 },
                                 onLongClick = {
@@ -200,7 +221,17 @@ fun OnlineSearch(
                                 AlbumItem(
                                     modifier = Modifier.width(120.dp),
                                     album = album,
-                                    onClick = { onAlbumClick(album.key) }
+                                    onClick = {
+                                        PiperManager.recordSearchSelection(
+                                            query = query,
+                                            targetType = SearchTargetType.ALBUM,
+                                            albumId = album.key,
+                                            albumTitle = album.info?.name,
+                                            artistId = album.authors?.firstOrNull()?.endpoint?.browseId,
+                                            artistName = album.authors?.firstOrNull()?.name
+                                        )
+                                        onAlbumClick(album.key)
+                                    }
                                 )
                             }
                         }
@@ -236,7 +267,15 @@ fun OnlineSearch(
                                 ArtistItem(
                                     modifier = Modifier.width(120.dp),
                                     artist = artist,
-                                    onClick = { onArtistClick(artist.key) }
+                                    onClick = {
+                                        PiperManager.recordSearchSelection(
+                                            query = query,
+                                            targetType = SearchTargetType.ARTIST,
+                                            artistId = artist.key,
+                                            artistName = artist.info?.name
+                                        )
+                                        onArtistClick(artist.key)
+                                    }
                                 )
                             }
                         }

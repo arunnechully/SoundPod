@@ -19,12 +19,14 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.github.core.ui.LocalAppearance
+import com.github.piper.InteractionContext
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.db
 import com.github.soundpod.enums.SongSortBy
 import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.models.Song
+import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.components.SongListContent
 import com.github.soundpod.ui.styling.Dimensions
@@ -103,6 +105,7 @@ fun AlbumSongs(
         onSortByChange = { sortBy = it },
         sortByEntries = SongSortBy.entries.toList(),
         onSongClick = {index ->
+            PiperManager.setPendingInteractionContext(InteractionContext.ALBUM_PAGE)
             binder?.stopRadio()
             binder?.player?.forcePlayAtIndex(
                 songs.map(Song::asMediaItem),
@@ -119,10 +122,12 @@ fun AlbumSongs(
             }
         },
         onPlayAll = {
+            PiperManager.setPendingInteractionContext(InteractionContext.ALBUM_PAGE)
             binder?.stopRadio()
             binder?.player?.forcePlayAtIndex(songs.map(Song::asMediaItem), 0)
         },
         onShuffleAll = {
+            PiperManager.setPendingInteractionContext(InteractionContext.ALBUM_PAGE)
             binder?.stopRadio()
             val shuffledSongs = songs.shuffled()
             binder?.player?.forcePlayAtIndex(shuffledSongs.map(Song::asMediaItem), 0)

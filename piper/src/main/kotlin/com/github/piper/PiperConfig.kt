@@ -1,0 +1,192 @@
+package com.github.piper
+
+import java.time.ZoneId
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+
+data class PiperConfig(
+    // Playback classification thresholds
+    val earlySkipMaxRatio: Double = 0.25,
+    val midSkipMaxRatio: Double = 0.75,
+    val completionMinRatio: Double = 0.80,
+    /** A skip is only "early" if under this many ms listened, even when the ratio is small (long tracks). */
+    val earlySkipCapMs: Long = 30_000L,
+    val unknownDurationEarlySkipMaxMs: Long = 15_000L,
+    val unknownDurationMidSkipMaxMs: Long = 75_000L,
+    val unknownDurationCompleteMinMs: Long = 135_000L,
+
+    // Repeat detection
+    val repeatWindowMs: Long = 60.minutes.inWholeMilliseconds,
+    val repeatDiminishingFactor: Double = 0.35,
+
+    // Continuous learning: dual-timescale half-lives (wall-clock time + interaction volume)
+    val trackHalfLifeMs: Long = 14.days.inWholeMilliseconds,
+    val entityHalfLifeMs: Long = 21.days.inWholeMilliseconds,
+    val shortTermTrackHalfLifeMs: Long = 3.days.inWholeMilliseconds,
+    val shortTermEntityHalfLifeMs: Long = 4.days.inWholeMilliseconds,
+    val searchIntentHalfLifeMs: Long = 7.days.inWholeMilliseconds,
+
+    val longTermInteractionHalfLife: Double = 120.0,
+    val shortTermInteractionHalfLife: Double = 8.0,
+    val eraInteractionDecayFactor: Double = 0.992,
+
+    // Blend between long-term taste and fast-adapting recent habit
+    val longTermWeight: Double = 0.30,
+    val shortTermWeight: Double = 1.40,
+
+    // Adaptive habit-shift acceleration (streaks & outgrown likes)
+    val streakAdaptationStep: Double = 0.40,
+    val maxStreakMultiplier: Double = 2.50,
+    val shortTermSkipReversalMultiplier: Double = 2.0,
+    val likeDecayAfterConsecutiveSkips: Int = 2,
+
+    // Affinity bounds (soft-compressed near edges, full plasticity on habit reversal)
+    val minAffinityScore: Double = -15.0,
+    val maxAffinityScore: Double = 20.0,
+    val shortTermMinScore: Double = -8.0,
+    val shortTermMaxScore: Double = 8.0,
+
+    // Behavioral signal deltas
+    val earlySkipTrackDelta: Double = -0.90,
+    val earlySkipArtistDelta: Double = -0.22,
+    val earlySkipAlbumDelta: Double = -0.16,
+    val earlySkipTagDelta: Double = -0.10,
+
+    val midSkipTrackDelta: Double = -0.20,
+    val midSkipArtistDelta: Double = 0.16,
+    val midSkipAlbumDelta: Double = 0.10,
+    val midSkipTagDelta: Double = 0.10,
+
+    val partialInterruptTrackDelta: Double = 0.25,
+    val partialInterruptArtistDelta: Double = 0.18,
+    val partialInterruptAlbumDelta: Double = 0.12,
+    val partialInterruptTagDelta: Double = 0.08,
+
+    val completionTrackDelta: Double = 1.00,
+    val completionArtistDelta: Double = 0.60,
+    val completionAlbumDelta: Double = 0.45,
+    val completionTagDelta: Double = 0.35,
+
+    val repeatTrackBonus: Double = 0.55,
+    val repeatArtistBonus: Double = 0.30,
+    val repeatAlbumBonus: Double = 0.22,
+
+    val intentionalSearchMultiplier: Double = 1.25,
+    val searchSelectTrackDelta: Double = 0.65,
+    val searchSelectAlbumDelta: Double = 0.55,
+    val searchSelectArtistDelta: Double = 0.45,
+    val searchMergeWindowMs: Long = 5.minutes.inWholeMilliseconds,
+
+    val likeTrackBonus: Double = 1.80,
+    val likeArtistDelta: Double = 0.80,
+    val likeAlbumDelta: Double = 0.55,
+    val likeTagDelta: Double = 0.40,
+
+    val dislikeTrackPenalty: Double = -2.50,
+    val dislikeArtistDelta: Double = -0.45,
+    val dislikeAlbumDelta: Double = -0.30,
+    val dislikeTagDelta: Double = -0.20,
+
+    val playlistAddTrackDelta: Double = 1.10,
+    val playlistAddArtistDelta: Double = 0.50,
+    val playlistAddAlbumDelta: Double = 0.35,
+
+    val followArtistBonus: Double = 1.80,
+    val blockArtistPenalty: Double = -4.00,
+
+    // Session co-occurrence (artist-to-artist flow without requiring tags)
+    val sessionWindowMs: Long = 30.minutes.inWholeMilliseconds,
+    val coOccurrencePositiveDelta: Double = 0.75,
+    val coOccurrenceInteractionDecay: Double = 0.992,
+    val coOccurrenceMaxNeighborsPerArtist: Int = 20,
+    val coOccurrenceScoreWeight: Double = 1.15,
+
+    // Time-of-day contextual habits
+    val contextArtistDelta: Double = 0.40,
+    val contextTagDelta: Double = 0.25,
+    val contextInteractionDecay: Double = 0.94,
+    val contextMaxEntriesPerBucket: Int = 100,
+    val contextScoreWeight: Double = 0.55,
+    val utcOffsetSeconds: Int? = null,
+    /** Preferred over [utcOffsetSeconds]: follows DST and travel. Null falls back to the offset, then the system zone. */
+    val zoneId: ZoneId? = null,
+
+    // Impression fatigue & exploration
+    val impressionFatiguePenaltyPerMiss: Double = 0.35,
+    val maxImpressionFatiguePenalty: Double = 2.10,
+    val impressionFatigueHalfLifeMs: Long = 7.days.inWholeMilliseconds,
+    val explorationRatio: Double = 0.15,
+    /** Exploration picks are sampled from the top `slots * multiplier` unheard candidates instead of always the best. */
+    val explorationPoolMultiplier: Int = 3,
+    val rediscoverMinAgeMs: Long = 14.days.inWholeMilliseconds,
+    val rediscoverMinAffinity: Double = 0.5,
+    val rediscoverBonusBase: Double = 2.0,
+    val rediscoverAffinityFactor: Double = 0.4,
+    val rediscoverMismatchPenalty: Double = 3.0,
+
+    // Recommendation scoring weights
+    val trackScoreWeight: Double = 0.90,
+    val artistScoreWeight: Double = 1.25,
+    /** Share of the combined artist score taken from the first-listed (primary) artist; the rest blends max/average of all. */
+    val primaryArtistBlend: Double = 0.4,
+    val albumScoreWeight: Double = 0.70,
+    val tagScoreWeight: Double = 0.55,
+    val eraScoreWeight: Double = 0.25,
+    val searchIntentScoreWeight: Double = 0.85,
+    val seedSimilarityBonus: Double = 1.40,
+    val likedTrackRecommendBoost: Double = 1.60,
+    val novelFavoriteArtistBonus: Double = 0.85,
+
+    // Cooldown & diversity
+    val recentPlayCooldownMs: Long = 45.minutes.inWholeMilliseconds,
+    val recentSkipCooldownMs: Long = 2.hours.inWholeMilliseconds,
+    val recentPlayCooldownPenalty: Double = 1.20,
+    val recentSkipCooldownPenalty: Double = 2.00,
+    val maxRecommendationsPerArtist: Int = 3,
+    val artistRepeatRankDecay: Double = 0.78,
+
+    // Profile capacity limits (liked/disliked tracks and followed/blocked artists are always preserved)
+    val maxTrackedTracks: Int = 2_000,
+    val maxTrackedArtists: Int = 500,
+    val maxTrackedAlbums: Int = 500,
+    val maxTrackedTags: Int = 200,
+    val maxRecentSearches: Int = 50,
+    val maxRecentHistory: Int = 200
+) {
+    init {
+        require(earlySkipMaxRatio in 0.0..1.0 && midSkipMaxRatio in 0.0..1.0 && completionMinRatio in 0.0..1.0) {
+            "Skip/completion ratios must be within 0..1"
+        }
+        require(earlySkipCapMs > 0L) { "earlySkipCapMs must be positive" }
+        require(earlySkipMaxRatio < midSkipMaxRatio) { "earlySkipMaxRatio must be < midSkipMaxRatio" }
+        require(midSkipMaxRatio <= completionMinRatio) { "midSkipMaxRatio must be <= completionMinRatio" }
+        require(unknownDurationEarlySkipMaxMs < unknownDurationMidSkipMaxMs &&
+            unknownDurationMidSkipMaxMs <= unknownDurationCompleteMinMs) {
+            "unknownDuration thresholds must be ascending"
+        }
+        require(trackHalfLifeMs > 0 && entityHalfLifeMs > 0 && shortTermTrackHalfLifeMs > 0 &&
+            shortTermEntityHalfLifeMs > 0 && searchIntentHalfLifeMs > 0 && impressionFatigueHalfLifeMs > 0) {
+            "Half-lives must be positive"
+        }
+        require(longTermInteractionHalfLife > 0.0 && shortTermInteractionHalfLife > 0.0) {
+            "Interaction half-lives must be positive"
+        }
+        require(minAffinityScore < 0.0 && maxAffinityScore > 0.0) { "Affinity bounds must straddle zero" }
+        require(shortTermMinScore < 0.0 && shortTermMaxScore > 0.0) { "Short-term bounds must straddle zero" }
+        require(explorationRatio in 0.0..1.0) { "explorationRatio must be within 0..1" }
+        require(explorationPoolMultiplier >= 1) { "explorationPoolMultiplier must be >= 1" }
+        require(primaryArtistBlend in 0.0..1.0) { "primaryArtistBlend must be within 0..1" }
+        require(maxRecommendationsPerArtist >= 1) { "maxRecommendationsPerArtist must be >= 1" }
+        require(artistRepeatRankDecay in 0.0..1.0) { "artistRepeatRankDecay must be within 0..1" }
+        require(maxTrackedTracks > 0 && maxTrackedArtists > 0 && maxTrackedAlbums > 0 &&
+            maxTrackedTags > 0 && maxRecentSearches >= 0 && maxRecentHistory >= 0) {
+            "Capacity limits must be positive"
+        }
+    }
+
+    /** Resolves the [TimeBucket] for [timestampMs] using [zoneId], else [utcOffsetSeconds], else the system zone. */
+    fun timeBucketAt(timestampMs: Long): TimeBucket =
+        if (zoneId != null) TimeBucket.fromTimestamp(timestampMs, zoneId)
+        else TimeBucket.fromTimestamp(timestampMs, utcOffsetSeconds)
+}

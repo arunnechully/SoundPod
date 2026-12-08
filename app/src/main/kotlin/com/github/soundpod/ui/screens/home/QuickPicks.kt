@@ -57,12 +57,14 @@ import coil3.compose.AsyncImage
 import com.github.core.ui.LocalAppearance
 import com.github.innertube.Innertube
 import com.github.innertube.models.NavigationEndpoint
+import com.github.piper.InteractionContext
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.enums.QuickPicksSource
 import com.github.soundpod.models.LocalMenuState
+import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.components.ShimmerHost
 import com.github.soundpod.ui.components.TextPlaceholder
@@ -177,6 +179,7 @@ fun QuickPicks(
                         song = song,
                         onClick = {
                             val mediaItem = song.asMediaItem
+                            PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
                             binder?.stopRadio()
                             binder?.player?.forcePlay(mediaItem)
                             binder?.setupRadio(

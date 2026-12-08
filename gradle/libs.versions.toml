@@ -15,6 +15,7 @@ json = "20260814"
 kotlin = "2.4.21"
 kotlin-coroutines = "1.11.0"
 kotlin-ksp = "2.3.6"
+kotlinx-serialization = "1.13.0"
 lifecycle = "2.11.1"
 ktor = "3.6.2"
 material-motion = "2.0.1"
@@ -64,6 +65,7 @@ fragment-ktx = { group = "androidx.fragment", name = "fragment-ktx", version.ref
 glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance-appwidget" }
 glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "glance-material3" }
 kotlin-coroutines = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlin-coroutines" }
+kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 ktor-client-content-negotiation = { group = "io.ktor", name = "ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
 ktor-client-encoding = { group = "io.ktor", name = "ktor-client-encoding", version.ref = "ktor" }

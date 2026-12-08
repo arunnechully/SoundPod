@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
 import com.github.soundpod.db
+import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.query
 import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.common.SettingsCard
@@ -97,6 +98,7 @@ fun BlacklistSettingsContent() {
                             trailingContent = {
                                 IconButton(
                                     onClick = {
+                                        PiperManager.onSongIdDisliked(song.id, false)
                                         query {
                                             db.blacklist(song.id, null)
                                         }
@@ -120,6 +122,7 @@ fun BlacklistSettingsContent() {
                 title = stringResource(R.string.clear_blacklist),
                 onDismissRequest = { showClearDialog = false },
                 onConfirmClick = {
+                    PiperManager.onSongsUnblacklisted(blacklistedSongs.map { it.id })
                     query { db.clearBlacklist() }
                     showClearDialog = false
                 },

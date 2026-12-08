@@ -159,6 +159,7 @@ dependencies {
     implementation(project(":github"))
     implementation(project(":innertube"))
     implementation(project(":better-lyrics"))
+    implementation(project(":piper"))
 
     implementation(libs.documentfile)
     implementation(libs.newpipe.extractor)

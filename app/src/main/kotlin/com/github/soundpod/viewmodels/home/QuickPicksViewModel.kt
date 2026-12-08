@@ -16,6 +16,7 @@ import com.github.soundpod.appContext
 import com.github.soundpod.db
 import com.github.soundpod.enums.QuickPicksSource
 import com.github.soundpod.models.Song
+import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.utils.ScreenCache
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.filterUniqueAlbums
@@ -155,6 +156,52 @@ class QuickPicksViewModel : ViewModel() {
                         }
                     }
 
+                    // 2.5 Add smart seeds from Piper's continuously learned profile
+                    val piperSummary = PiperManager.profileSummary(limit = 4)
+                    val existingIds = seeds.mapTo(mutableSetOf()) { it.id }
+                    piperSummary.topTracks.forEach { track ->
+                        if (seeds.size < 4 && track.key !in existingIds) {
+                            val dbSong = db.getSong(track.key)
+                            seeds.add(
+                                dbSong ?: Song(
+                                    id = track.key,
+                                    title = track.name,
+                                    artistsText = null,
+                                    durationText = null,
+                                    thumbnailUrl = null
+                                )
+                            )
+                            existingIds.add(track.key)
+                        }
+                    }
+
+                    // 2.6 Add discovery/search-history seeds so Quick Picks reflects recent search intent too
+                    val discoveryCandidates = (piperSummary.recentSearchQueries.take(1) + piperSummary.suggestedDiscoveryQueries)
+                        .distinct()
+                    val queryLimit = if (seeds.size < 2) 2 else if (piperSummary.recentSearchQueries.isNotEmpty() && seeds.size < 4) 1 else 0
+                    if (queryLimit > 0) {
+                        for (query in discoveryCandidates.take(queryLimit)) {
+                            val item = Innertube.searchPage(
+                                query = query,
+                                params = Innertube.SearchFilter.Song.value,
+                                fromMusicShelfRendererContent = Innertube.SongItem.Companion::from
+                            )?.getOrNull()?.items?.firstOrNull { it.key.isNotEmpty() && it.key !in existingIds }
+                            if (item != null) {
+                                val mediaItem = item.asMediaItem
+                                seeds.add(
+                                    Song(
+                                        id = mediaItem.mediaId,
+                                        title = mediaItem.mediaMetadata.title.toString(),
+                                        artistsText = mediaItem.mediaMetadata.artist.toString(),
+                                        durationText = null,
+                                        thumbnailUrl = mediaItem.mediaMetadata.artworkUri.toString()
+                                    )
+                                )
+                                existingIds.add(mediaItem.mediaId)
+                            }
+                        }
+                    }
+
                     // Charts are only a fallback when there is no listening or following history.
                     if (seeds.isEmpty()) {
                         Innertube.charts()?.getOrNull()?.take(3)?.forEach { item ->
@@ -260,6 +307,15 @@ class QuickPicksViewModel : ViewModel() {
                     val songs = Innertube.recommendations()?.getOrNull()
                     if (!songs.isNullOrEmpty()) {
                         mergedPage = Innertube.RelatedPage(songs = songs)
+                    }
+                }
+
+                mergedPage = mergedPage?.let { page ->
+                    val songs = page.songs
+                    if (songs.isNullOrEmpty()) {
+                        page
+                    } else {
+                        page.copy(songs = PiperManager.rankQuickPicksSongs(songs))
                     }
                 }
 

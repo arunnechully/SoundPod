@@ -35,6 +35,7 @@ import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import com.github.innertube.models.NavigationEndpoint
 import com.github.soundpod.db
+import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.query
 import com.github.soundpod.utils.InvincibleService
 import com.github.soundpod.utils.broadCastPendingIntent
@@ -105,6 +106,7 @@ class PlayerService : InvincibleService(), Player.Listener,
     private lateinit var mediaSourceProvider: PlayerMediaSourceProvider
     private lateinit var downloadManager: DownloadManager
     private lateinit var preCacheManager: PreCacheManager
+    private lateinit var analyticsTracker: PlaybackAnalyticsTracker
 
     private val coroutineScope = CoroutineScope(Dispatchers.IO) + SupervisorJob()
 
@@ -211,7 +213,8 @@ class PlayerService : InvincibleService(), Player.Listener,
             preferences.getFloat(playbackPitchKey, 1f)
         )
         player.addListener(this)
-        player.addAnalyticsListener(PlaybackStatsListener(false, PlaybackAnalyticsTracker()))
+        analyticsTracker = PlaybackAnalyticsTracker()
+        player.addAnalyticsListener(PlaybackStatsListener(false, analyticsTracker))
 
         audioEffectManager = AudioEffectManager(this, player, coroutineScope)
         radioManager = YouTubeRadioManager(player, coroutineScope)
@@ -265,6 +268,7 @@ class PlayerService : InvincibleService(), Player.Listener,
     }
 
     override fun onDestroy() {
+        PiperManager.flush()
         positionSaveJob?.cancel()
         queueManager.saveQueue(isPersistentQueueEnabled, immediate = true)
         preferences.unregisterOnSharedPreferenceChangeListener(this)
@@ -297,6 +301,9 @@ class PlayerService : InvincibleService(), Player.Listener,
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        if (::analyticsTracker.isInitialized) {
+            analyticsTracker.lastTransitionReason = reason
+        }
         mediaItemState.update { mediaItem }
         val isRestoringQueue = queueManager.isRestoring
         if (!isRestoringQueue) {
@@ -681,11 +688,13 @@ class PlayerService : InvincibleService(), Player.Listener,
     }
 
     private fun likeAction() = mediaItemState.value?.let { mediaItem ->
+        val newLiked = !isLikedState.value
+        PiperManager.onMediaItemLiked(mediaItem, newLiked)
         query {
             runCatching {
                 db.like(
                     songId = mediaItem.mediaId,
-                    likedAt = if (isLikedState.value) null else System.currentTimeMillis()
+                    likedAt = if (newLiked) System.currentTimeMillis() else null
                 )
             }
         }
