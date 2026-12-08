@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <string name="home">Início</string>
     <string name="songs">Músicas</string>
     <string name="playlists">Playlists</string>
@@ -21,7 +21,7 @@
     <string name="cancel">Cancelar</string>
     <string name="done">Concluído</string>
     <string name="library">Biblioteca</string>
-    <string name="singles">Solteiros</string>
+    <string name="singles">Singles</string>
     <string name="start_radio">Iniciar rádio</string>
     <string name="play_next">Reproduzir a seguir</string>
     <string name="enqueue">Adicionar à fila</string>
@@ -31,7 +31,7 @@
     <string name="other_versions">Outras versões</string>
     <string name="videos">Vídeos</string>
     <string name="player">Reprodutor</string>
-    <string name="cache">Cachear</string>
+    <string name="cache">Cache</string>
     <string name="database">Banco de dados</string>
     <string name="other">Outros</string>
     <string name="persistent_queue">Fila persistente</string>
@@ -61,9 +61,9 @@
     <string name="backup">Fazer backup</string>
     <string name="restore">Restaurar</string>
     <string name="reset_quick_picks">Redefinir sugestões rápidas</string>
-    <string name="restore_information">O app será fechado automaticamente após a restauração. Os dados existentes serão substituídos.</string>
-    <string name="backup_description">Exportar o banco de dados para o armazenamento do dispositivo</string>
-    <string name="restore_description">Importar o banco de dados do armazenamento do dispositivo</string>
+    <string name="restore_information">Restaurar um backup substituirá os dados existentes da sua biblioteca e do seu perfil.</string>
+    <string name="backup_description">Exportar sua biblioteca e perfil para o armazenamento</string>
+    <string name="restore_description">Importar sua biblioteca e perfil do armazenamento</string>
     <string name="backup_success">Backup salvo</string>
     <string name="backup_failed">Falha ao salvar o backup</string>
     <string name="restore_success">Biblioteca e perfil restaurados</string>
@@ -79,7 +79,7 @@
     <string name="service_lifetime_description">Quando desativar as otimizações de bateria não for suficiente</string>
     <string name="service_lifetime_information">Com as otimizações de bateria ativas, a notificação de reprodução pode desaparecer quando a música estiver pausada.</string>
     <string name="service_lifetime_information_plus">Desde o Android 12, é necessário desativar as otimizações de bateria para que a opção \"Serviço invencível\" funcione.</string>
-    <string name="about">Sobre</string>
+    <string name="about">Sobre o SoundPod</string>
     <string name="search">Buscar</string>
     <string name="featured">Destaques</string>
     <string name="confirm">Confirmar</string>
@@ -118,8 +118,8 @@
         <item quantity="other">%d álbuns</item>
     </plurals>
     <plurals name="number_of_playlists">
-        <item quantity="one">Playlist %d</item>
-        <item quantity="other">Playlists %d</item>
+        <item quantity="one">%d playlist</item>
+        <item quantity="other">%d playlists</item>
     </plurals>
     <string name="edit_lyrics">Editar letra</string>
     <string name="hide_from_quick_picks">Ocultar das sugestões rápidas</string>
@@ -182,7 +182,7 @@
     <string name="sleep_timer_ended">O temporizador terminou</string>
     <string name="now_playing">Em reprodução</string>
     <string name="clear_queue">Limpar fila</string>
-    <string name="queue_cleared" tools:ignore="MissingTranslation">Fila limpa</string>
+    <string name="queue_cleared">Fila limpa</string>
     <string name="song_deleted_queue">Música removida da fila</string>
     <string name="undo">Desfazer</string>
     <string name="song_deleted_playlist">Música removida da playlist</string>
@@ -240,7 +240,6 @@
     <string name="update_alert_desription">Receber uma notificação quando houver uma nova versão</string>
     <string name="default_source">Padrão</string>
     <string name="dynamic">Dinâmico</string>
-    <string name="material_you">Material You</string>
     <string name="progress_bar_style">Estilo da barra de progresso</string>
     <string name="background_style">Estilo do fundo</string>
     <string name="morphing_glow">Brilho animado</string>
@@ -327,7 +326,7 @@
     <string name="audio">Áudio</string>
     <string name="playlist">Playlist</string>
     <string name="auto_backup">Backup automático</string>
-    <string name="auto_backup_description">Fazer backup do banco de dados automaticamente.</string>
+    <string name="auto_backup_description">Fazer backup automático da sua biblioteca e perfil.</string>
     <string name="daily">Diariamente</string>
     <string name="weekly">Semanalmente</string>
     <string name="monthly">Mensalmente</string>
@@ -344,10 +343,10 @@
     <string name="remove_songs_confirmation">Deseja remover as músicas selecionadas?</string>
     <string name="beta_updates">Acesso antecipado (Beta)</string>
     <string name="beta_updates_description">Ative para receber versões de teste.</string>
-    <string name="update_channel" tools:ignore="MissingTranslation">Update channel</string>
-    <string name="update_channel_stable" tools:ignore="MissingTranslation">Stable</string>
-    <string name="update_channel_beta" tools:ignore="MissingTranslation">Beta (Early access)</string>
-    <string name="update_channel_nightly" tools:ignore="MissingTranslation">Nightly</string>
+    <string name="update_channel">Canal de atualizações</string>
+    <string name="update_channel_stable">Estável</string>
+    <string name="update_channel_beta">Beta (Acesso antecipado)</string>
+    <string name="update_channel_nightly">Nightly</string>
     <string name="player_style">Estilo do reprodutor</string>
     <string name="home_style">Estilo das abas</string>
     <string name="modern">Moderno</string>
@@ -432,14 +431,14 @@
     <string name="retrieve">Recuperar</string>
     <string name="clear_blacklist">Limpar lista negra</string>
     <string name="clear_blacklist_confirm">Tem certeza que deseja recuperar todas as músicas da lista negra?</string>
-    <string name="minimize">Minimize</string>
-    <string name="back">Anterior</string>
+    <string name="minimize">Minimizar</string>
+    <string name="back">Voltar</string>
     <string name="hue">Tonalidade</string>
     <string name="saturation">Saturação</string>
     <string name="brightness">Brilho</string>
     <string name="sound_quality_and_effects">Qualidade e efeitos do som</string>
     <string name="close_playlist">Fechar playlist</string>
-    <string name="delete">excluir</string>
+    <string name="delete">Excluir</string>
     <string name="clear_search">Limpar Pesquisa</string>
     <string name="voice_search">Pesquisa por voz</string>
     <string name="no_search_history_description">Digite para pesquisar músicas, álbuns ou artistas</string>
