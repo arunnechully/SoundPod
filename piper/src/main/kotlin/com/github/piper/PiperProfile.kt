@@ -86,6 +86,8 @@ data class PiperProfile(
     val createdAtMs: Long = 0L,
     val updatedAtMs: Long = 0L,
     val totalInteractions: Long = 0L,
+    /** Last [PiperJournal] entry already folded into this profile; newer entries are replayed on load. */
+    val journalSeq: Long = 0L,
     val tracks: Map<String, TrackAffinityState> = emptyMap(),
     val trackIdsBySignature: Map<String, String> = emptyMap(),
     val artists: Map<String, EntityAffinityState> = emptyMap(),

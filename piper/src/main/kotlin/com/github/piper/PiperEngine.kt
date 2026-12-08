@@ -15,19 +15,69 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class PiperEngine(
     initialProfile: PiperProfile = PiperProfile(),
-    private val config: PiperConfig = PiperConfig(),
-    private val clock: () -> Long = { System.currentTimeMillis() }
+    config: PiperConfig = PiperConfig(),
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    /**
+     * Piper's own history. When set, every event is appended as it happens (never rewriting
+     * earlier entries), and entries newer than [initialProfile] are replayed on construction so a
+     * stale snapshot loses nothing.
+     */
+    private val journal: PiperJournal? = null,
+    initialTuning: PiperTuning? = null
 ) {
     private val lock = Any()
-    private val _profileFlow = MutableStateFlow(initialProfile)
+    private val baseConfig: PiperConfig = config
+    private var tuning: PiperTuning? = initialTuning
+
+    /** [baseConfig] with the self-tuned knobs applied; what scoring and updates actually use. */
+    @Volatile
+    private var config: PiperConfig = PiperSelfTuner.apply(config, initialTuning)
+    private val _profileFlow = MutableStateFlow(replayJournal(initialProfile))
     val profileFlow: StateFlow<PiperProfile> = _profileFlow.asStateFlow()
 
     fun snapshot(): PiperProfile = synchronized(lock) { _profileFlow.value }
 
     fun record(event: PiperEvent): PiperProfile = synchronized(lock) {
-        val next = PiperProfileUpdater.apply(_profileFlow.value, event, config)
+        // Journal first: if we crash after this line the event is replayed on next start.
+        val seq = journal?.let { j -> runCatching { j.append(event) }.getOrNull() }
+        var next = PiperProfileUpdater.apply(_profileFlow.value, event, config)
+        if (seq != null) next = next.copy(journalSeq = seq)
         _profileFlow.value = next
         next
+    }
+
+    /** Current tuning learned from history, or null if Piper has not tuned itself yet. */
+    fun currentTuning(): PiperTuning? = synchronized(lock) { tuning }
+
+    /**
+     * Looks back over the journal, adjusts the recommendation knobs accordingly and returns the
+     * new tuning (persist it and pass it back as `initialTuning` next launch). Null without a journal.
+     */
+    fun selfImprove(historyLimit: Int = 5_000): PiperTuning? {
+        val source = journal ?: return null
+        val entries = source.readRecent(historyLimit)
+        return synchronized(lock) {
+            val next = PiperSelfTuner.tune(baseConfig, entries, tuning)
+            applyTuning(next)
+            next
+        }
+    }
+
+    fun applyTuning(newTuning: PiperTuning?) = synchronized(lock) {
+        tuning = newTuning
+        config = PiperSelfTuner.apply(baseConfig, newTuning)
+    }
+
+    private fun replayJournal(profile: PiperProfile): PiperProfile {
+        val source = journal ?: return profile
+        return runCatching {
+            var current = profile
+            for (entry in source.readAfter(profile.journalSeq)) {
+                current = PiperProfileUpdater.apply(current, entry.event, config)
+                    .copy(journalSeq = entry.seq)
+            }
+            current
+        }.getOrDefault(profile)
     }
 
     fun recordPlayback(
@@ -215,20 +265,47 @@ class PiperEngine(
 
     fun importJson(rawJson: String): PiperProfile = synchronized(lock) {
         val decoded = PiperProfileUpdater.prune(PiperProfileSerializer.decodeFromJson(rawJson), config)
+            .copy(journalSeq = journalHead())
         _profileFlow.value = decoded
         decoded
     }
 
+    /** Everything Piper has journalled and still retains, oldest first. Empty without a journal. */
+    fun exportHistory(): List<PiperJournalEntry> = synchronized(lock) {
+        journal?.readAfter(0L).orEmpty()
+    }
+
+    /**
+     * Restores a full backup atomically: the profile, Piper's own history and its learned tuning.
+     * The local history is replaced by [history] (cleared when the backup has none) so it always
+     * matches the restored profile.
+     */
+    fun restore(
+        profile: PiperProfile,
+        history: List<PiperJournalEntry> = emptyList(),
+        restoredTuning: PiperTuning? = null
+    ): PiperProfile = synchronized(lock) {
+        journal?.replaceAll(history)
+        applyTuning(restoredTuning)
+        replaceProfile(profile)
+    }
+
     fun replaceProfile(profile: PiperProfile): PiperProfile = synchronized(lock) {
         val migrated = PiperProfileSerializer.migrate(profile)
-        val bounded = PiperProfileUpdater.prune(migrated, config)
+        val bounded = PiperProfileUpdater.prune(migrated, config).copy(journalSeq = journalHead())
         _profileFlow.value = bounded
         bounded
     }
 
     fun reset(): PiperProfile = synchronized(lock) {
-        val empty = PiperProfile(createdAtMs = clock(), updatedAtMs = clock())
+        val empty = PiperProfile(createdAtMs = clock(), updatedAtMs = clock(), journalSeq = journalHead())
         _profileFlow.value = empty
         empty
     }
+
+    /**
+     * A replaced/reset profile already reflects everything journalled so far, so it must not
+     * re-apply older entries on the next load. History itself stays in the journal.
+     */
+    private fun journalHead(): Long = journal?.lastSeq ?: 0L
 }

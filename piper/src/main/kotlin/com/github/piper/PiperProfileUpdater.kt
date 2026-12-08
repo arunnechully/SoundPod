@@ -4,12 +4,23 @@ import kotlin.math.pow
 
 internal object PiperProfileUpdater {
 
-    private enum class PlaybackOutcome {
+    internal enum class PlaybackOutcome {
         EARLY_SKIP,
         MID_SKIP,
         PARTIAL_LISTEN,
         COMPLETED,
         BRIEF_INTERRUPT
+    }
+
+    /** Classifies a play exactly as the profile updater does; shared with history analysis. */
+    internal fun classifyPlay(
+        listenedMs: Long,
+        durationMs: Long?,
+        endReason: PlaybackEndReason,
+        config: PiperConfig
+    ): PlaybackOutcome {
+        val ratio = computeCompletionRatio(listenedMs, durationMs, endReason, config)
+        return classifyPlayback(listenedMs, durationMs, ratio, endReason, config)
     }
 
     fun apply(profile: PiperProfile, event: PiperEvent, config: PiperConfig): PiperProfile {

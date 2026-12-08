@@ -2,9 +2,12 @@ package com.github.soundpod.backup
 
 import com.github.piper.PiperArtist
 import com.github.piper.PiperEngine
+import com.github.piper.PiperEvent
+import com.github.piper.PiperJournalEntry
 import com.github.piper.PiperProfile
 import com.github.piper.PiperProfileSerializer
 import com.github.piper.PiperTrack
+import com.github.piper.PiperTuning
 import com.github.piper.PlaybackEndReason
 import com.github.piper.TrackAffinityState
 import org.junit.Assert.assertEquals
@@ -66,6 +69,35 @@ class SoundPodBackupManagerTest {
         assertEquals("Malayalam Hits", restored.library.playlists.first().name)
         assertEquals("malayalam", restored.piperProfile?.artistLanguages?.get("artist:sushin shyam"))
         assertTrue(restored.piperProfile?.tracks?.get("ml_1")?.isLiked == true)
+    }
+
+    @Test
+    fun `backup round-trips piper history and tuning and old backups still parse`() {
+        val entries = listOf(
+            PiperJournalEntry(1L, PiperEvent.SearchSubmitted("sushin shyam", 1_000L)),
+            PiperJournalEntry(
+                2L,
+                PiperEvent.TrackPlayed(
+                    track = PiperTrack(id = "ml_1", title = "Illuminati", artists = listOf(PiperArtist(name = "Sushin Shyam"))),
+                    listenedMs = 200_000L,
+                    endReason = PlaybackEndReason.COMPLETED,
+                    timestampMs = 2_000L
+                )
+            )
+        )
+        val tuning = PiperTuning(explorationRatio = 0.12, impressionFatiguePenaltyPerMiss = 0.4, generation = 3)
+        val backup = SoundPodBackup(piperProfile = PiperProfile(journalSeq = 2L), piperHistory = entries, piperTuning = tuning)
+
+        val restored = (SoundPodBackupManager.parseJsonBackup(SoundPodBackupManager.encodeBackup(backup))
+            as ParsedJsonBackup.Full).backup
+        assertEquals(entries, restored.piperHistory)
+        assertEquals(tuning, restored.piperTuning)
+        assertEquals(2L, restored.piperProfile?.journalSeq)
+
+        val old = (SoundPodBackupManager.parseJsonBackup("""{"format":"soundpod_backup","library":{}}""")
+            as ParsedJsonBackup.Full).backup
+        assertTrue(old.piperHistory.isEmpty())
+        assertEquals(null, old.piperTuning)
     }
 
     @Test

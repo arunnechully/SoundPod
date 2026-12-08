@@ -1,7 +1,9 @@
 package com.github.soundpod.backup
 
 import androidx.core.content.edit
+import com.github.piper.PiperJournalEntry
 import com.github.piper.PiperProfile
+import com.github.piper.PiperTuning
 import com.github.piper.PiperProfileSerializer
 import com.github.soundpod.BuildConfig
 import com.github.soundpod.db
@@ -37,6 +39,9 @@ data class SoundPodBackup(
     val exportedAtMs: Long = 0L,
     val appVersion: String? = null,
     val piperProfile: PiperProfile? = null,
+    /** Piper's append-only event history; lets a restored profile keep looking back and improving. */
+    val piperHistory: List<PiperJournalEntry> = emptyList(),
+    val piperTuning: PiperTuning? = null,
     val library: LibraryBackup = LibraryBackup()
 )
 
@@ -182,7 +187,7 @@ object SoundPodBackupManager {
     }
 
     suspend fun createBackupSnapshot(): SoundPodBackup {
-        val piperSnapshot = PiperManager.exportProfileSnapshot()
+        val piperSnapshot = PiperManager.exportBackupSnapshot()
         val library = withDbTransaction {
             LibraryBackup(
                 songs = db.getAllSongs().map {
@@ -253,7 +258,9 @@ object SoundPodBackupManager {
             backupVersion = CURRENT_VERSION,
             exportedAtMs = System.currentTimeMillis(),
             appVersion = BuildConfig.VERSION_NAME,
-            piperProfile = piperSnapshot,
+            piperProfile = piperSnapshot.profile,
+            piperHistory = piperSnapshot.history,
+            piperTuning = piperSnapshot.tuning,
             library = library
         )
     }
@@ -290,7 +297,11 @@ object SoundPodBackupManager {
                 restoreLibrary(parsed.backup.library)
                 val profile = parsed.backup.piperProfile
                 if (profile != null) {
-                    PiperManager.importProfileSnapshot(profile)
+                    PiperManager.importProfileSnapshot(
+                        profile = profile,
+                        history = parsed.backup.piperHistory,
+                        tuning = parsed.backup.piperTuning
+                    )
                 } else {
                     PiperManager.resetAndWarmStartFromDatabase()
                 }

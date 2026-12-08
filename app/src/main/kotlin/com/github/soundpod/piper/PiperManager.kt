@@ -8,12 +8,17 @@ import com.github.piper.PiperAlbum
 import com.github.piper.PiperAlbumCandidate
 import com.github.piper.PiperArtist
 import com.github.piper.PiperArtistCandidate
+import com.github.piper.FilePiperJournal
 import com.github.piper.PiperEngine
+import com.github.piper.PiperJournal
+import com.github.piper.PiperJournalEntry
 import com.github.piper.PiperPlaylistCandidate
 import com.github.piper.PiperProfile
 import com.github.piper.PiperProfileSerializer
 import com.github.piper.PiperProfileSummary
 import com.github.piper.PiperTrack
+import com.github.piper.PiperTuning
+import com.github.piper.PiperTuningSerializer
 import com.github.piper.PlaybackEndReason
 import com.github.piper.RecommendationMode
 import com.github.piper.RecommendationRequest
@@ -39,12 +44,16 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 object PiperManager {
     private const val TAG = "PiperManager"
     private const val PROFILE_FILE_NAME = "piper_profile.json"
+    private const val TUNING_FILE_NAME = "piper_tuning.json"
+    private const val JOURNAL_DIR_NAME = "piper_history"
     private const val SAVE_DEBOUNCE_MS = 2_000L
+    private const val REVIEW_EVERY_EVENTS = 200
 
     // Single-threaded so events reach the engine in the order they were issued; the profile
     // is order-sensitive (skip streaks, co-occurrence, session windows).
@@ -54,9 +63,21 @@ object PiperManager {
     private val pendingContext = AtomicReference(InteractionContext.UNKNOWN)
     private var saveJob: Job? = null
 
+    private val eventsSinceReview = AtomicInteger(0)
+
+    // Piper's own append-only history: every event is written the moment it happens, so the
+    // snapshot file below is only a checkpoint and nothing is lost between debounced saves.
+    private val journal: PiperJournal by lazy {
+        FilePiperJournal(File(appContext.filesDir, JOURNAL_DIR_NAME))
+    }
+
     val engine: PiperEngine by lazy {
         val loaded = loadProfileFromDisk()
-        PiperEngine(initialProfile = loaded)
+        PiperEngine(
+            initialProfile = loaded,
+            journal = journal,
+            initialTuning = loadTuningFromDisk()
+        )
     }
 
     fun ensureInitialized() {
@@ -67,6 +88,28 @@ object PiperManager {
                 runCatching { warmStartFromDatabase() }
                     .onFailure { Log.w(TAG, "Warm start failed", it) }
             }
+            reviewOwnHistory()
+        }
+    }
+
+    /** Looks back over Piper's journal and lets it retune itself; persisted so it survives restarts. */
+    private fun reviewOwnHistory() {
+        runCatching {
+            val tuning = engine.selfImprove() ?: return
+            saveTuningToDisk(tuning)
+            Log.d(
+                TAG,
+                "Self review #${tuning.generation}: exploration=${tuning.explorationRatio}, " +
+                    "fatigue=${tuning.impressionFatiguePenaltyPerMiss}, " +
+                    "hitRate=${tuning.impressionHitRate}, earlySkipRate=${tuning.suggestedEarlySkipRate}"
+            )
+        }.onFailure { Log.w(TAG, "Self review failed", it) }
+    }
+
+    private fun noteEventRecorded() {
+        if (eventsSinceReview.incrementAndGet() >= REVIEW_EVERY_EVENTS) {
+            eventsSinceReview.set(0)
+            reviewOwnHistory()
         }
     }
 
@@ -506,6 +549,7 @@ object PiperManager {
     }
 
     private fun scheduleSave() {
+        noteEventRecorded()
         saveJob?.cancel()
         saveJob = scope.launch {
             delay(SAVE_DEBOUNCE_MS)
@@ -531,11 +575,32 @@ object PiperManager {
         engine.snapshot()
     }
 
-    suspend fun importProfileSnapshot(profile: PiperProfile) = withContext(piperDispatcher) {
+    /** Profile, Piper's own history and learned tuning, captured together so they stay consistent. */
+    class BackupSnapshot(
+        val profile: PiperProfile,
+        val history: List<PiperJournalEntry>,
+        val tuning: PiperTuning?
+    )
+
+    suspend fun exportBackupSnapshot(): BackupSnapshot = withContext(piperDispatcher) {
+        val profile = exportProfileSnapshot()
+        BackupSnapshot(profile = profile, history = engine.exportHistory(), tuning = engine.currentTuning())
+    }
+
+    /**
+     * Replaces the profile. [history] and [tuning] come from the same backup; a backup without them
+     * (older or profile-only) clears the local history so it never disagrees with the profile.
+     */
+    suspend fun importProfileSnapshot(
+        profile: PiperProfile,
+        history: List<PiperJournalEntry> = emptyList(),
+        tuning: PiperTuning? = null
+    ) = withContext(piperDispatcher) {
         saveJob?.cancel()
         initialized.set(true)
-        engine.replaceProfile(profile)
+        engine.restore(profile, history, tuning)
         saveProfileToDisk()
+        if (tuning != null) saveTuningToDisk(tuning) else runCatching { tuningFile().delete() }
     }
 
     suspend fun resetAndWarmStartFromDatabase() = withContext(piperDispatcher) {
@@ -548,6 +613,25 @@ object PiperManager {
     }
 
     private fun profileFile(): File = File(appContext.filesDir, PROFILE_FILE_NAME)
+
+    private fun tuningFile(): File = File(appContext.filesDir, TUNING_FILE_NAME)
+
+    private fun loadTuningFromDisk(): PiperTuning? {
+        val file = tuningFile()
+        if (!file.exists()) return null
+        return runCatching { PiperTuningSerializer.decode(file.readText()) }
+            .onFailure { Log.w(TAG, "Ignoring unreadable Piper tuning", it) }
+            .getOrNull()
+    }
+
+    private fun saveTuningToDisk(tuning: PiperTuning) {
+        runCatching {
+            val file = tuningFile()
+            val temp = File(file.parentFile, "$TUNING_FILE_NAME.tmp")
+            temp.writeText(PiperTuningSerializer.encode(tuning))
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }.onFailure { Log.w(TAG, "Failed to persist Piper tuning", it) }
+    }
 
     private fun loadProfileFromDisk(): PiperProfile {
         val file = profileFile()
