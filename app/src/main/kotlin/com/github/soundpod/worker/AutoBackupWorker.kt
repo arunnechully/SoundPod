@@ -5,12 +5,11 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.github.soundpod.db
+import com.github.soundpod.backup.SoundPodBackupManager
 import com.github.soundpod.utils.autoBackupUriPrefKey
 import com.github.soundpod.utils.preferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.FileInputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -29,20 +28,17 @@ class AutoBackupWorker(
         return try {
             val formatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.US)
             val dateString = LocalDateTime.now().format(formatter)
-            val fileName = "SoundPod_Auto_$dateString.db"
+            val fileName = "SoundPod_Auto_$dateString.json"
 
             val pickedDir = DocumentFile.fromTreeUri(context, treeUri)
-            val newFile = pickedDir?.createFile("application/vnd.sqlite3", fileName)
+            val newFile = pickedDir?.createFile("application/json", fileName)
                 ?: return Result.failure()
 
-            val dbFile = context.getDatabasePath("data.db")
             withContext(Dispatchers.IO) {
-                db.checkpoint()
-
-                context.contentResolver.openOutputStream(newFile.uri)?.use { outputStream ->
-                    FileInputStream(dbFile).use { inputStream ->
-                        inputStream.copyTo(outputStream)
-                    }
+                val stream = context.contentResolver.openOutputStream(newFile.uri)
+                    ?: error("Could not open auto backup stream")
+                stream.use { outputStream ->
+                    SoundPodBackupManager.writeJsonBackup(outputStream)
                 }
             }
 

@@ -64,6 +64,11 @@
     <string name="restore_information">Die APP schließt sich nach der Wiederherstellung der Musik-Datenbank automatisch und die vorhandenen Daten werden überschrieben.</string>
     <string name="backup_description">Exportieren Sie die Musik-Datenbank auf den externen Speicher.</string>
     <string name="restore_description">Importieren Sie die Musik-Datenbank vom externen Speicher.</string>
+    <string name="backup_success">Sicherung gespeichert</string>
+    <string name="backup_failed">Sicherung konnte nicht gespeichert werden</string>
+    <string name="restore_success">Mediathek und Profil wiederhergestellt</string>
+    <string name="restore_piper_success">Piper-Empfehlungsprofil wiederhergestellt</string>
+    <string name="restore_failed">Sicherungsdatei konnte nicht wiederhergestellt werden</string>
     <string name="service_lifetime">Nutzungsdauer</string>
     <string name="pause_search_history">Suchverlauf anhalten</string>
     <string name="pause_search_history_description">Weder neue Suchanfragen speichern noch Verlauf anzeigen</string>

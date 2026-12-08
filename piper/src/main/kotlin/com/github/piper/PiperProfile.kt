@@ -126,7 +126,7 @@ object PiperProfileSerializer {
      * change, in ascending order, each transforming the profile to version N.
      * Fields added with defaults (v1..v3) need no transformation.
      */
-    internal fun migrate(profile: PiperProfile): PiperProfile {
+    fun migrate(profile: PiperProfile): PiperProfile {
         var p = profile
         if (p.version < 4) {
             val languagesMap = p.languages.toMutableMap()

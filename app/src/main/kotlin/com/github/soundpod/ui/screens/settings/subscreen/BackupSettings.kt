@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -26,13 +27,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
-import com.github.soundpod.db
+import com.github.soundpod.backup.RestoreOutcome
+import com.github.soundpod.backup.SoundPodBackupManager
 import com.github.soundpod.enums.AutoBackUp
-import com.github.soundpod.internal
-import com.github.soundpod.query
 import com.github.soundpod.service.PlayerService
-import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.SwitchSetting
+import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.screens.settings.EnumValueSelectorSettingsEntry
 import com.github.soundpod.ui.screens.settings.SettingsColumn
 import com.github.soundpod.ui.screens.settings.SettingsGroup
@@ -43,9 +43,9 @@ import com.github.soundpod.utils.intent
 import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.toast
 import com.github.soundpod.worker.scheduleAutoBackup
-import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -56,6 +56,7 @@ import kotlin.system.exitProcess
 @Composable
 fun BackupSettingsContent() {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     var autoBackup by rememberPreference(autoBackup, AutoBackUp.OFF)
     var autoBackupUriString by rememberPreference(autoBackupUriPrefKey, "")
@@ -79,18 +80,24 @@ fun BackupSettingsContent() {
     }
 
     val backupLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.sqlite3")) { uri ->
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
 
-            query {
-                db.checkpoint()
-
-                context.applicationContext.contentResolver.openOutputStream(uri)
-                    ?.use { outputStream ->
-                        FileInputStream(internal.path).use { inputStream ->
-                            inputStream.copyTo(outputStream)
-                        }
+            coroutineScope.launch(Dispatchers.IO) {
+                val result = runCatching {
+                    val stream = context.applicationContext.contentResolver.openOutputStream(uri)
+                        ?: error("Could not open backup output stream")
+                    stream.use { outputStream ->
+                        SoundPodBackupManager.writeJsonBackup(outputStream)
                     }
+                }
+                withContext(Dispatchers.Main) {
+                    if (result.isSuccess) {
+                        context.toast(context.getString(R.string.backup_success))
+                    } else {
+                        context.toast(context.getString(R.string.backup_failed))
+                    }
+                }
             }
         }
 
@@ -98,23 +105,32 @@ fun BackupSettingsContent() {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
 
-            query {
-                db.checkpoint()
-                internal.close()
-
-                val dbPath = internal.path
-                File("$dbPath-wal").delete()
-                File("$dbPath-shm").delete()
-
-                context.applicationContext.contentResolver.openInputStream(uri)
-                    ?.use { inputStream ->
-                        FileOutputStream(dbPath).use { outputStream ->
-                            inputStream.copyTo(outputStream)
-                        }
+            coroutineScope.launch(Dispatchers.IO) {
+                val result = runCatching {
+                    val stream = context.applicationContext.contentResolver.openInputStream(uri)
+                        ?: error("Could not open backup input stream")
+                    stream.use { inputStream ->
+                        SoundPodBackupManager.restoreFromStream(inputStream)
                     }
+                }
+                withContext(Dispatchers.Main) {
+                    result.onSuccess { outcome ->
+                        when (outcome) {
+                            RestoreOutcome.FULL_JSON_RESTORED ->
+                                context.toast(context.getString(R.string.restore_success))
 
-                context.stopService(context.intent<PlayerService>())
-                exitProcess(0)
+                            RestoreOutcome.PIPER_PROFILE_RESTORED ->
+                                context.toast(context.getString(R.string.restore_piper_success))
+
+                            RestoreOutcome.LEGACY_DB_RESTORED -> {
+                                context.stopService(context.intent<PlayerService>())
+                                exitProcess(0)
+                            }
+                        }
+                    }.onFailure {
+                        context.toast(context.getString(R.string.restore_failed))
+                    }
+                }
             }
         }
 
@@ -131,7 +147,7 @@ fun BackupSettingsContent() {
                     val formattedDate = LocalDateTime.now().format(formatter)
 
                     try {
-                        backupLauncher.launch("SoundPod_Manual_$formattedDate.db")
+                        backupLauncher.launch("SoundPod_Manual_$formattedDate.json")
                     } catch (_: ActivityNotFoundException) {
                         context.toast(context.getString(R.string.document_creator_not_found))
                     }
@@ -146,6 +162,8 @@ fun BackupSettingsContent() {
                     try {
                         restoreLauncher.launch(
                             arrayOf(
+                                "application/json",
+                                "text/*",
                                 "application/vnd.sqlite3",
                                 "application/x-sqlite3",
                                 "application/octet-stream"

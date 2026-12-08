@@ -391,6 +391,32 @@ object PiperManager {
         }
     }
 
+    suspend fun exportProfileSnapshot(): PiperProfile = withContext(piperDispatcher) {
+        ensureInitialized()
+        val current = engine.snapshot()
+        if (current.totalInteractions == 0L) {
+            runCatching { warmStartFromDatabase() }
+                .onFailure { Log.w(TAG, "Warm start failed during export", it) }
+        }
+        engine.snapshot()
+    }
+
+    suspend fun importProfileSnapshot(profile: PiperProfile) = withContext(piperDispatcher) {
+        saveJob?.cancel()
+        initialized.set(true)
+        engine.replaceProfile(profile)
+        saveProfileToDisk()
+    }
+
+    suspend fun resetAndWarmStartFromDatabase() = withContext(piperDispatcher) {
+        saveJob?.cancel()
+        initialized.set(true)
+        engine.reset()
+        runCatching { warmStartFromDatabase() }
+            .onFailure { Log.w(TAG, "Warm start failed after restore", it) }
+        saveProfileToDisk()
+    }
+
     private fun profileFile(): File = File(appContext.filesDir, PROFILE_FILE_NAME)
 
     private fun loadProfileFromDisk(): PiperProfile {

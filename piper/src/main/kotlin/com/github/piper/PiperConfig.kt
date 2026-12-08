@@ -183,8 +183,7 @@ data class PiperConfig(
         require(earlySkipCapMs > 0L) { "earlySkipCapMs must be positive" }
         require(earlySkipMaxRatio < midSkipMaxRatio) { "earlySkipMaxRatio must be < midSkipMaxRatio" }
         require(midSkipMaxRatio <= completionMinRatio) { "midSkipMaxRatio must be <= completionMinRatio" }
-        require(unknownDurationEarlySkipMaxMs < unknownDurationMidSkipMaxMs &&
-            unknownDurationMidSkipMaxMs <= unknownDurationCompleteMinMs) {
+        require(unknownDurationMidSkipMaxMs in (unknownDurationEarlySkipMaxMs + 1)..unknownDurationCompleteMinMs) {
             "unknownDuration thresholds must be ascending"
         }
         require(trackHalfLifeMs > 0 && entityHalfLifeMs > 0 && shortTermTrackHalfLifeMs > 0 &&

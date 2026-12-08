@@ -64,6 +64,11 @@
     <string name="restore_information">O app será fechado automaticamente após a restauração. Os dados existentes serão substituídos.</string>
     <string name="backup_description">Exportar o banco de dados para o armazenamento do dispositivo</string>
     <string name="restore_description">Importar o banco de dados do armazenamento do dispositivo</string>
+    <string name="backup_success">Backup salvo</string>
+    <string name="backup_failed">Falha ao salvar o backup</string>
+    <string name="restore_success">Biblioteca e perfil restaurados</string>
+    <string name="restore_piper_success">Perfil de recomendações do Piper restaurado</string>
+    <string name="restore_failed">Falha ao restaurar o arquivo de backup</string>
     <string name="service_lifetime">Duração do serviço</string>
     <string name="pause_search_history">Pausar histórico de buscas</string>
     <string name="pause_search_history_description">Não salvar novas buscas nem mostrar o histórico</string>

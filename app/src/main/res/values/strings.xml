@@ -62,9 +62,14 @@
     <string name="backup">Backup</string>
     <string name="restore">Restore</string>
     <string name="reset_quick_picks">Reset quick picks</string>
-    <string name="restore_information">The app will automatically close itself after restoring the database and existing data will be overwritten.</string>
-    <string name="backup_description">Export the database to the external storage</string>
-    <string name="restore_description">Import the database from the external storage</string>
+    <string name="restore_information">Restoring a backup will overwrite your existing library and profile data.</string>
+    <string name="backup_description">Export your library and profile to storage</string>
+    <string name="restore_description">Import your library and profile from storage</string>
+    <string name="backup_success">Backup saved</string>
+    <string name="backup_failed">Failed to save backup</string>
+    <string name="restore_success">Library and profile restored</string>
+    <string name="restore_piper_success">Piper recommendation profile restored</string>
+    <string name="restore_failed">Failed to restore backup file</string>
     <string name="android_auto" translatable="false">Android Auto</string>
     <string name="service_lifetime">Service lifetime</string>
     <string name="pause_search_history">Pause search history</string>
@@ -328,7 +333,7 @@
     <string name="audio">Audio</string>
     <string name="playlist">Playlist</string>
     <string name="auto_backup">Automatic Backup</string>
-    <string name="auto_backup_description">Automatically back up your database.</string>
+    <string name="auto_backup_description">Automatically back up your library and profile.</string>
     <string name="daily">Daily</string>
     <string name="weekly">Weekly</string>
     <string name="monthly">Monthly</string>

@@ -186,7 +186,8 @@ class PiperEngine(
     }
 
     fun replaceProfile(profile: PiperProfile): PiperProfile = synchronized(lock) {
-        val bounded = PiperProfileUpdater.prune(profile, config)
+        val migrated = PiperProfileSerializer.migrate(profile)
+        val bounded = PiperProfileUpdater.prune(migrated, config)
         _profileFlow.value = bounded
         bounded
     }

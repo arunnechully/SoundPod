@@ -64,6 +64,11 @@
     <string name="restore_information">L\'app si chiuderà automaticamente dopo il ripristino del database e i dati esistenti verranno sovrascritti.</string>
     <string name="backup_description">Esporta il database nella memoria esterna</string>
     <string name="restore_description">Importa il database dalla memoria esterna</string>
+    <string name="backup_success">Backup salvato</string>
+    <string name="backup_failed">Impossibile salvare il backup</string>
+    <string name="restore_success">Libreria e profilo ripristinati</string>
+    <string name="restore_piper_success">Profilo di raccomandazione Piper ripristinato</string>
+    <string name="restore_failed">Impossibile ripristinare il file di backup</string>
     <string name="service_lifetime">Durata del servizio</string>
     <string name="pause_search_history">Pausa cronologia ricerche</string>
     <string name="pause_search_history_description">Non salvare nuove ricerche né mostrare la cronologia</string>

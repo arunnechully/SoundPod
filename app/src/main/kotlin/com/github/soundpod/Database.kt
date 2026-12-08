@@ -11,6 +11,7 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import com.github.innertube.Innertube
 import com.github.soundpod.database.dao.AlbumDao
 import com.github.soundpod.database.dao.ArtistDao
+import com.github.soundpod.database.dao.BackupDao
 import com.github.soundpod.database.dao.EventDao
 import com.github.soundpod.database.dao.LyricsDao
 import com.github.soundpod.database.dao.OfflineDao
@@ -41,7 +42,8 @@ interface Database :
     LyricsDao,
     EventDao,
     OfflineDao,
-    SongMetadataDao {
+    SongMetadataDao,
+    BackupDao {
 
     @Transaction
     suspend fun insert(mediaItem: MediaItem, block: (Song) -> Song = { it }) {

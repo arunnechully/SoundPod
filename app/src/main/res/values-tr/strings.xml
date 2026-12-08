@@ -64,6 +64,11 @@
     <string name="restore_information">The app will automatically close itself after restoring the database and existing data will be overwritten.</string>
     <string name="backup_description">Export the database to the external storage</string>
     <string name="restore_description">Import the database from the external storage</string>
+    <string name="backup_success">Yedek kaydedildi</string>
+    <string name="backup_failed">Yedek kaydedilemedi</string>
+    <string name="restore_success">Kitaplık ve profil geri yüklendi</string>
+    <string name="restore_piper_success">Piper öneri profili geri yüklendi</string>
+    <string name="restore_failed">Yedek dosyası geri yüklenemedi</string>
     <string name="service_lifetime">Service lifetime</string>
     <string name="pause_search_history">Pause search history</string>
     <string name="pause_search_history_description">Neither save new searched queries nor show history</string>
