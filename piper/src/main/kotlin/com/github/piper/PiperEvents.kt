@@ -141,4 +141,10 @@ sealed interface PiperEvent {
         val searchQueries: List<String> = emptyList(),
         override val timestampMs: Long = System.currentTimeMillis()
     ) : PiperEvent
+
+    @Serializable
+    data class TrackMetadataEnriched(
+        val track: PiperTrack,
+        override val timestampMs: Long = System.currentTimeMillis()
+    ) : PiperEvent
 }

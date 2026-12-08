@@ -38,6 +38,7 @@ fun FavoritesCard(
     icon: IconSource? = null,
     onClick: () -> Unit,
     thumbnailUrls: List<String> = emptyList(),
+    artwork: (@Composable () -> Unit)? = null,
     label: String? = null,
     subtitle: String? = null,
     onPlayClick: (() -> Unit)? = null
@@ -52,7 +53,11 @@ fun FavoritesCard(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        if (thumbnailUrls.isNotEmpty()) {
+        if (artwork != null) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                artwork()
+            }
+        } else if (thumbnailUrls.isNotEmpty()) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (thumbnailUrls.size == 1) {
                     AsyncImage(

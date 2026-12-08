@@ -56,6 +56,14 @@ internal object PiperProfileUpdater {
             return handleWarmStartBatch(profile, event, config)
         }
 
+        if (event is PiperEvent.TrackMetadataEnriched) {
+            return handleTrackMetadataEnriched(profile, event, config).copy(
+                version = PiperProfile.CURRENT_VERSION,
+                createdAtMs = createdAt,
+                updatedAtMs = maxOf(profile.updatedAtMs, nowMs)
+            )
+        }
+
         val nextSeq = profile.totalInteractions + 1L
         val updated = when (event) {
             is PiperEvent.TrackPlayed -> handleTrackPlayed(profile, event, nextSeq, config)
@@ -76,7 +84,8 @@ internal object PiperProfileUpdater {
             is PiperEvent.RecommendationsShown,
             is PiperEvent.SearchHistoryRemoved,
             is PiperEvent.SearchHistoryCleared,
-            is PiperEvent.WarmStartBatch -> profile
+            is PiperEvent.WarmStartBatch,
+            is PiperEvent.TrackMetadataEnriched -> profile
         }
 
         return prune(
@@ -101,11 +110,11 @@ internal object PiperProfileUpdater {
     ): Double {
         if (score == 0.0) return 0.0
         var factor = 1.0
-        if (lastAtMs > 0L && nowMs > lastAtMs && halfLifeMs > 0L) {
+        if (lastAtMs in 1..<nowMs && halfLifeMs > 0L) {
             val elapsedMs = (nowMs - lastAtMs).toDouble()
             factor *= 0.5.pow(elapsedMs / halfLifeMs.toDouble())
         }
-        if (lastSeq > 0L && currentSeq > lastSeq && interactionHalfLife > 0.0) {
+        if (lastSeq in 1..<currentSeq && interactionHalfLife > 0.0) {
             val elapsedInteractions = (currentSeq - lastSeq).toDouble()
             factor *= 0.5.pow(elapsedInteractions / interactionHalfLife)
         }
@@ -175,21 +184,21 @@ internal object PiperProfileUpdater {
             current = apply(current, PiperEvent.ArtistFollowed(artist = artist, timestampMs = event.timestampMs), config)
         }
         val sortedSeeds = event.seeds.sortedBy { it.lastPlayedAtMs }
-        for (seed in sortedSeeds) {
-            val ts = seed.lastPlayedAtMs.takeIf { it > 0L } ?: event.timestampMs
-            val effectivePlays = seed.playCount.coerceIn(0, 5)
-            val perPlayMs = if (effectivePlays > 0 && seed.totalListenedMs > 0L) {
-                (seed.totalListenedMs / effectivePlays).coerceAtLeast(30_000L)
+        for ((track, playCount, totalListenedMs, isLiked, isDisliked, lastPlayedAtMs) in sortedSeeds) {
+            val ts = lastPlayedAtMs.takeIf { it > 0L } ?: event.timestampMs
+            val effectivePlays = playCount.coerceIn(0, 5)
+            val perPlayMs = if (effectivePlays > 0 && totalListenedMs > 0L) {
+                (totalListenedMs / effectivePlays).coerceAtLeast(30_000L)
             } else {
-                seed.track.durationMs ?: 180_000L
+                track.durationMs ?: 180_000L
             }
             repeat(effectivePlays) { idx ->
                 current = apply(
                     current,
                     PiperEvent.TrackPlayed(
-                        track = seed.track,
+                        track = track,
                         listenedMs = perPlayMs,
-                        trackDurationMs = seed.track.durationMs,
+                        trackDurationMs = track.durationMs,
                         endReason = PlaybackEndReason.COMPLETED,
                         sourceContext = InteractionContext.LIBRARY,
                         timestampMs = ts + idx * 1_000L
@@ -197,11 +206,11 @@ internal object PiperProfileUpdater {
                     config
                 )
             }
-            if (seed.isLiked) {
-                current = apply(current, PiperEvent.TrackLiked(track = seed.track, timestampMs = ts), config)
+            if (isLiked) {
+                current = apply(current, PiperEvent.TrackLiked(track = track, timestampMs = ts), config)
             }
-            if (seed.isDisliked) {
-                current = apply(current, PiperEvent.TrackDisliked(track = seed.track, timestampMs = ts), config)
+            if (isDisliked) {
+                current = apply(current, PiperEvent.TrackDisliked(track = track, timestampMs = ts), config)
             }
         }
         event.searchQueries.forEachIndexed { idx, rawQuery ->
@@ -228,6 +237,76 @@ internal object PiperProfileUpdater {
         if (norm.isEmpty()) return profile
         val filtered = profile.recentSearches.filterNot { it.normalizedQuery == norm }
         return if (filtered.size == profile.recentSearches.size) profile else profile.copy(recentSearches = filtered)
+    }
+
+    private fun handleTrackMetadataEnriched(
+        profile: PiperProfile,
+        event: PiperEvent.TrackMetadataEnriched,
+        config: PiperConfig
+    ): PiperProfile {
+        val existing = resolveTrackState(profile, event.track) ?: return profile
+        if (existing.isDisliked || (existing.playCount == 0 && !existing.isLiked)) return profile
+        if (!existing.isLiked && existing.completionCount == 0 && existing.earlySkipCount > 0) return profile
+
+        val existingNormTags = existing.tags.mapTo(HashSet()) { PiperNormalization.normalizeText(it) }
+        val newTags = event.track.allTags
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !PiperNormalization.isPlaceholderTag(it) }
+            .filter { PiperNormalization.normalizeText(it) !in existingNormTags }
+            .distinctBy { PiperNormalization.normalizeText(it) }
+            .toSet()
+
+        val newYear = event.track.releaseYear?.takeIf { it in 1900..2100 }
+        val resolvedYear = existing.releaseYear ?: newYear
+        if (newTags.isEmpty() && resolvedYear == existing.releaseYear) return profile
+
+        val weight = if (existing.isLiked) config.likeTagDelta else config.completionTagDelta
+        val nowMs = event.timestampMs
+        val seq = profile.totalInteractions
+
+        val updatedTags = if (newTags.isNotEmpty()) {
+            applyRawTagDelta(
+                map = profile.tags,
+                rawTags = newTags,
+                nowMs = nowMs,
+                nextSeq = seq,
+                delta = weight,
+                likeDelta = if (existing.isLiked) 1 else 0,
+                config = config
+            )
+        } else {
+            profile.tags
+        }
+
+        val updatedContextTags = if (newTags.isNotEmpty()) {
+            updateBucketAffinity(
+                current = profile.contextTagAffinity,
+                bucket = config.timeBucketAt(nowMs),
+                keys = newTags.map { PiperNormalization.tagKey(it) },
+                delta = weight,
+                config = config
+            )
+        } else {
+            profile.contextTagAffinity
+        }
+
+        val updatedEra = if (existing.releaseYear == null && resolvedYear != null) {
+            updateEraAffinity(profile.eraAffinity, resolvedYear, weight, config)
+        } else {
+            profile.eraAffinity
+        }
+
+        val updatedTrack = existing.copy(
+            tags = existing.tags + newTags,
+            releaseYear = resolvedYear
+        )
+        return profile.copy(
+            tracks = profile.tracks + (existing.trackId to updatedTrack),
+            tags = updatedTags,
+            contextTagAffinity = updatedContextTags,
+            eraAffinity = updatedEra
+        )
     }
 
     private fun handleRecommendationsShown(
@@ -625,6 +704,55 @@ internal object PiperProfileUpdater {
             profile.trackIdsBySignature + (sig to track.id)
         } ?: profile.trackIdsBySignature
 
+        val updatedTinyMl = if (outcome != PlaybackOutcome.BRIEF_INTERRUPT && config.tinyMl.enabled) {
+            val preFeatures = PiperRecommender.extractPreEventFeatures(
+                profile = profile,
+                track = track,
+                nowMs = nowMs,
+                sourceContext = event.sourceContext,
+                config = config
+            )
+            val (label, weight, isPos, embStrength) = when (outcome) {
+                PlaybackOutcome.COMPLETED -> Quad(
+                    1.0,
+                    if (isRepeat) 1.25 else 1.0,
+                    true,
+                    if (isRepeat) 1.15 else 1.0
+                )
+                PlaybackOutcome.PARTIAL_LISTEN -> Quad(0.65, 0.70, true, 0.55)
+                PlaybackOutcome.MID_SKIP -> Quad(0.25, 0.75, false, 0.35)
+                PlaybackOutcome.EARLY_SKIP -> Quad(
+                    0.0,
+                    if (event.sourceContext == InteractionContext.RADIO_AUTOPLAY) 1.30 else 1.10,
+                    false,
+                    1.0
+                )
+                PlaybackOutcome.BRIEF_INTERRUPT -> Quad(0.5, 0.0, true, 0.0)
+            }
+            val afterRanker = PiperTinyMl.trainOnline(
+                state = profile.tinyMl,
+                features = preFeatures,
+                targetLabel = label,
+                sampleWeight = weight,
+                config = config
+            )
+            PiperTinyMl.trainEmbeddingsAndDurations(
+                state = afterRanker,
+                profile = profile,
+                track = track,
+                artistKeys = artistKeys,
+                tagKeys = tagKeys,
+                trackLanguage = trackLanguage,
+                bucket = timeBucket,
+                nowMs = nowMs,
+                isPositive = isPos,
+                strength = embStrength,
+                config = config
+            )
+        } else {
+            profile.tinyMl
+        }
+
         return profile.copy(
             tracks = profile.tracks + (track.id to updatedTrack),
             trackIdsBySignature = updatedSignatures,
@@ -641,9 +769,12 @@ internal object PiperProfileUpdater {
             contextTagAffinity = updatedContextTags,
             contextLanguageAffinity = updatedContextLanguages,
             artistCoOccurrence = updatedCoOccurrence,
-            recentHistory = (profile.recentHistory + historyEntry).takeLast(config.maxRecentHistory)
+            recentHistory = (profile.recentHistory + historyEntry).takeLast(config.maxRecentHistory),
+            tinyMl = updatedTinyMl
         )
     }
+
+    private data class Quad(val label: Double, val weight: Double, val isPositive: Boolean, val embStrength: Double)
 
     private fun handleSearchSelected(
         profile: PiperProfile,
@@ -1010,6 +1141,39 @@ internal object PiperProfileUpdater {
             profile.trackIdsBySignature + (sig to track.id)
         } ?: profile.trackIdsBySignature
 
+        val updatedTinyMl = if (config.tinyMl.enabled) {
+            val tagKeys = track.allTags.map { PiperNormalization.tagKey(it) }
+            val preFeatures = PiperRecommender.extractPreEventFeatures(
+                profile = profile,
+                track = track,
+                nowMs = nowMs,
+                sourceContext = InteractionContext.UNKNOWN,
+                config = config
+            )
+            val afterRanker = PiperTinyMl.trainOnline(
+                state = profile.tinyMl,
+                features = preFeatures,
+                targetLabel = 1.0,
+                sampleWeight = 1.4,
+                config = config
+            )
+            PiperTinyMl.trainEmbeddingsAndDurations(
+                state = afterRanker,
+                profile = profile,
+                track = track,
+                artistKeys = artistKeys,
+                tagKeys = tagKeys,
+                trackLanguage = trackLanguage,
+                bucket = config.timeBucketAt(nowMs),
+                nowMs = nowMs,
+                isPositive = true,
+                strength = 1.2,
+                config = config
+            )
+        } else {
+            profile.tinyMl
+        }
+
         return profile.copy(
             tracks = profile.tracks + (track.id to updatedTrack),
             trackIdsBySignature = updatedSignatures,
@@ -1021,7 +1185,8 @@ internal object PiperProfileUpdater {
             languages = updatedLanguages,
             artistLanguages = updatedArtistLanguages,
             artistLanguageCounts = updatedArtistLanguageCounts,
-            eraAffinity = updateEraAffinity(profile.eraAffinity, track.releaseYear, config.likeTagDelta, config)
+            eraAffinity = updateEraAffinity(profile.eraAffinity, track.releaseYear, config.likeTagDelta, config),
+            tinyMl = updatedTinyMl
         )
     }
 
@@ -1199,6 +1364,39 @@ internal object PiperProfileUpdater {
             profile.trackIdsBySignature + (sig to track.id)
         } ?: profile.trackIdsBySignature
 
+        val updatedTinyMl = if (config.tinyMl.enabled) {
+            val tagKeys = track.allTags.map { PiperNormalization.tagKey(it) }
+            val preFeatures = PiperRecommender.extractPreEventFeatures(
+                profile = profile,
+                track = track,
+                nowMs = nowMs,
+                sourceContext = InteractionContext.UNKNOWN,
+                config = config
+            )
+            val afterRanker = PiperTinyMl.trainOnline(
+                state = profile.tinyMl,
+                features = preFeatures,
+                targetLabel = 0.0,
+                sampleWeight = 1.5,
+                config = config
+            )
+            PiperTinyMl.trainEmbeddingsAndDurations(
+                state = afterRanker,
+                profile = profile,
+                track = track,
+                artistKeys = artistKeys,
+                tagKeys = tagKeys,
+                trackLanguage = trackLanguage,
+                bucket = config.timeBucketAt(nowMs),
+                nowMs = nowMs,
+                isPositive = false,
+                strength = 1.3,
+                config = config
+            )
+        } else {
+            profile.tinyMl
+        }
+
         return profile.copy(
             tracks = profile.tracks + (track.id to updatedTrack),
             trackIdsBySignature = updatedSignatures,
@@ -1207,7 +1405,8 @@ internal object PiperProfileUpdater {
             albums = updatedAlbums,
             albumsById = albumsById,
             tags = updatedTags,
-            languages = updatedLanguages
+            languages = updatedLanguages,
+            tinyMl = updatedTinyMl
         )
     }
 
@@ -1359,6 +1558,39 @@ internal object PiperProfileUpdater {
             config = config
         )
 
+        val updatedTinyMl = if (config.tinyMl.enabled) {
+            val tagKeys = track.allTags.map { PiperNormalization.tagKey(it) }
+            val preFeatures = PiperRecommender.extractPreEventFeatures(
+                profile = profile,
+                track = track,
+                nowMs = nowMs,
+                sourceContext = InteractionContext.PLAYLIST,
+                config = config
+            )
+            val afterRanker = PiperTinyMl.trainOnline(
+                state = profile.tinyMl,
+                features = preFeatures,
+                targetLabel = 1.0,
+                sampleWeight = 1.15,
+                config = config
+            )
+            PiperTinyMl.trainEmbeddingsAndDurations(
+                state = afterRanker,
+                profile = profile,
+                track = track,
+                artistKeys = artistKeys,
+                tagKeys = tagKeys,
+                trackLanguage = trackLanguage,
+                bucket = config.timeBucketAt(nowMs),
+                nowMs = nowMs,
+                isPositive = true,
+                strength = 0.9,
+                config = config
+            )
+        } else {
+            profile.tinyMl
+        }
+
         return profile.copy(
             tracks = profile.tracks + (track.id to updatedTrack),
             artists = updatedArtists,
@@ -1367,7 +1599,8 @@ internal object PiperProfileUpdater {
             albumsById = albumsById,
             languages = updatedLanguages,
             artistLanguages = updatedArtistLanguages,
-            artistLanguageCounts = updatedArtistLanguageCounts
+            artistLanguageCounts = updatedArtistLanguageCounts,
+            tinyMl = updatedTinyMl
         )
     }
 
@@ -1444,6 +1677,40 @@ internal object PiperProfileUpdater {
             profile.trackIdsBySignature + (sig to track.id)
         } ?: profile.trackIdsBySignature
 
+        val updatedTinyMl = if (config.tinyMl.enabled) {
+            val tagKeys = track.allTags.map { PiperNormalization.tagKey(it) }
+            val sourceCtx = if (event.fromRadio) InteractionContext.RADIO_AUTOPLAY else InteractionContext.UNKNOWN
+            val preFeatures = PiperRecommender.extractPreEventFeatures(
+                profile = profile,
+                track = track,
+                nowMs = nowMs,
+                sourceContext = sourceCtx,
+                config = config
+            )
+            val afterRanker = PiperTinyMl.trainOnline(
+                state = profile.tinyMl,
+                features = preFeatures,
+                targetLabel = 0.0,
+                sampleWeight = if (event.fromRadio) 1.25 else 1.0,
+                config = config
+            )
+            PiperTinyMl.trainEmbeddingsAndDurations(
+                state = afterRanker,
+                profile = profile,
+                track = track,
+                artistKeys = artistKeys,
+                tagKeys = tagKeys,
+                trackLanguage = trackLanguage,
+                bucket = config.timeBucketAt(nowMs),
+                nowMs = nowMs,
+                isPositive = false,
+                strength = 0.9,
+                config = config
+            )
+        } else {
+            profile.tinyMl
+        }
+
         return profile.copy(
             tracks = profile.tracks + (track.id to updatedTrack),
             trackIdsBySignature = updatedSignatures,
@@ -1451,7 +1718,8 @@ internal object PiperProfileUpdater {
             artistsById = artistsById,
             albums = updatedAlbums,
             albumsById = albumsById,
-            tags = updatedTags
+            tags = updatedTags,
+            tinyMl = updatedTinyMl
         )
     }
 
@@ -1477,11 +1745,13 @@ internal object PiperProfileUpdater {
             cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
         )
         val delta = if (followed) config.followArtistBonus else -config.followArtistBonus
+        val likeDelta = if (followed) 1 else -1
         val updated = cur.copy(
             affinityScore = applyLongDelta(decayedLong, delta, config),
             shortTermScore = applyShortDelta(decayedShort, delta, config),
+            likeCount = (cur.likeCount + likeDelta).coerceAtLeast(0),
             isFollowed = followed,
-            isBlocked = if (followed) false else cur.isBlocked,
+            isBlocked = !followed && cur.isBlocked,
             lastInteractedAtMs = nowMs,
             lastInteractionSeq = nextSeq
         )
@@ -1513,11 +1783,17 @@ internal object PiperProfileUpdater {
             cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
         )
         val delta = if (blocked) config.blockArtistPenalty else -config.blockArtistPenalty
+        val nextLikeCount = if (blocked && cur.isFollowed) {
+            (cur.likeCount - 1).coerceAtLeast(0)
+        } else {
+            cur.likeCount
+        }
         val updated = cur.copy(
             affinityScore = applyLongDelta(decayedLong, delta, config),
             shortTermScore = applyShortDelta(decayedShort, delta, config),
+            likeCount = nextLikeCount,
             isBlocked = blocked,
-            isFollowed = if (blocked) false else cur.isFollowed,
+            isFollowed = !blocked && cur.isFollowed,
             lastInteractedAtMs = nowMs,
             lastInteractionSeq = nextSeq
         )
@@ -1612,11 +1888,10 @@ internal object PiperProfileUpdater {
         config: PiperConfig
     ): Boolean {
         val last = recentHistory.lastOrNull() ?: return false
-        if (last.trackId == trackId) return true
-        return recentHistory.any { entry ->
+        return last.trackId == trackId || recentHistory.any { entry ->
             entry.trackId == trackId &&
-                entry.endReason != PlaybackEndReason.SKIPPED &&
-                (nowMs - entry.timestampMs) in 0L..config.repeatWindowMs
+                    entry.endReason != PlaybackEndReason.SKIPPED &&
+                    (nowMs - entry.timestampMs) in 0L..config.repeatWindowMs
         }
     }
 
@@ -1821,12 +2096,14 @@ internal object PiperProfileUpdater {
         // Look back at recent positive plays within the same session window
         val sessionPeers = recentHistory
             .asReversed()
+            .asSequence()
             .takeWhile { (nowMs - it.timestampMs) in 0L..config.sessionWindowMs }
             .filter { it.endReason != PlaybackEndReason.SKIPPED || it.completionRatio >= config.midSkipMaxRatio }
             .flatMap { it.artistKeys }
             .filter { it !in currentArtistKeys }
             .distinct()
             .take(5)
+            .toList()
 
         if (sessionPeers.isEmpty()) return current
 
@@ -2021,7 +2298,8 @@ internal object PiperProfileUpdater {
             artistLanguageCounts = profile.artistLanguageCounts.filterKeys { it in validArtistKeys },
             artistCoOccurrence = profile.artistCoOccurrence
                 .filterKeys { it in validArtistKeys }
-                .mapValues { (_, neighbors) -> neighbors.filterKeys { it in validArtistKeys } }
+                .mapValues { (_, neighbors) -> neighbors.filterKeys { it in validArtistKeys } },
+            tinyMl = PiperTinyMl.prune(profile.tinyMl, config)
         )
     }
 

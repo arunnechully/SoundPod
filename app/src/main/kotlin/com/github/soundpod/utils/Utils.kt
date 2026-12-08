@@ -10,6 +10,7 @@ import androidx.media3.common.MediaMetadata
 import com.github.innertube.Innertube
 import com.github.innertube.requests.playlistPageContinuation
 import com.github.innertube.utils.plus
+import com.github.soundpod.models.Album
 import com.github.soundpod.models.Song
 
 val Innertube.SongItem.asMediaItem: MediaItem
@@ -70,23 +71,33 @@ val Innertube.VideoItem.asMediaItem: MediaItem
 
 val Song.asMediaItem: MediaItem
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    get() = MediaItem.Builder()
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artistsText)
-                .setArtworkUri(thumbnailUrl?.toUri())
-                .setExtras(
-                    Bundle().apply {
-                        durationText?.let { putString("durationText", it) }
+    get() = asMediaItemWithAlbum(null)
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+fun Song.asMediaItemWithAlbum(album: Album?): MediaItem = MediaItem.Builder()
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artistsText)
+            .apply {
+                album?.title?.takeIf { it.isNotBlank() }?.let { setAlbumTitle(it) }
+            }
+            .setArtworkUri(thumbnailUrl?.toUri())
+            .setExtras(
+                Bundle().apply {
+                    durationText?.let { putString("durationText", it) }
+                    album?.id?.takeIf { it.isNotBlank() }?.let { putString("albumId", it) }
+                    album?.year?.trim()?.toIntOrNull()?.takeIf { it in 1900..2100 }?.let {
+                        putInt("releaseYear", it)
                     }
-                )
-                .build()
-        )
-        .setMediaId(id)
-        .setUri(id)
-        .setCustomCacheKey(id)
-        .build()
+                }
+            )
+            .build()
+    )
+    .setMediaId(id)
+    .setUri(id)
+    .setCustomCacheKey(id)
+    .build()
 
 fun String?.thumbnail(size: Int): String? {
     if (this == null) return null

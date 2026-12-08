@@ -9,9 +9,13 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.github.innertube.Innertube
 import com.github.innertube.models.NavigationEndpoint
+import com.github.innertube.requests.artistPage
 import com.github.innertube.requests.relatedPage
+import com.github.innertube.requests.searchPage
+import com.github.innertube.utils.from
 import com.github.piper.RecommendationMode
 import com.github.soundpod.appContext
+import com.github.soundpod.db
 import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.utils.YouTubeRadio
 import com.github.soundpod.utils.asMediaItem
@@ -24,9 +28,13 @@ import com.github.soundpod.utils.radioActiveKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class YouTubeRadioManager(
     private val player: ExoPlayer,
@@ -118,9 +126,14 @@ class YouTubeRadioManager(
                     val rawCandidates = items
                         .filter { it.mediaId.isNotBlank() && it.mediaId !in excludedIds }
                         .distinctBy { it.mediaId }
-                    val candidateItems = supplementCandidatesIfNeeded(
+                    val supplemented = supplementCandidatesIfNeeded(
                         seedId = seedItem?.mediaId ?: endpoint?.videoId,
                         primary = rawCandidates,
+                        excludedIds = excludedIds
+                    )
+                    val candidateItems = buildPiperRadioCandidates(
+                        seed = seedItem,
+                        baseItems = supplemented,
                         excludedIds = excludedIds
                     )
                     val newItems = PiperManager.rankMediaItemsAfterPending(
@@ -129,6 +142,7 @@ class YouTubeRadioManager(
                         mode = RecommendationMode.UP_NEXT_RADIO
                     ).map { it.markRadioQueued() }
 
+                    if (!isRadioActive) return@launch
                     if (player.mediaItemCount > 0) {
                         if (items.isNotEmpty() || newItems.isNotEmpty()) {
                             player.replaceMediaItems(
@@ -142,14 +156,21 @@ class YouTubeRadioManager(
                     }
                 } else {
                     val firstItem = items.firstOrNull()
-                    val candidateItems = items.drop(1)
-                        .filter { it.mediaId.isNotBlank() && it.mediaId != firstItem?.mediaId }
+                    val excludedIds = setOfNotNull(firstItem?.mediaId)
+                    val baseCandidates = items.drop(1)
+                        .filter { it.mediaId.isNotBlank() && it.mediaId !in excludedIds }
                         .distinctBy { it.mediaId }
+                    val candidateItems = buildPiperRadioCandidates(
+                        seed = firstItem,
+                        baseItems = baseCandidates,
+                        excludedIds = excludedIds
+                    )
                     val newItems = PiperManager.rankMediaItemsAfterPending(
                         items = candidateItems,
                         seed = firstItem,
                         mode = RecommendationMode.UP_NEXT_RADIO
                     ).map { it.markRadioQueued() }
+                    if (!isRadioActive) return@launch
                     val ordered = if (firstItem != null) listOf(firstItem) + newItems else emptyList()
                     player.forcePlayFromBeginning(ordered)
                 }
@@ -232,7 +253,12 @@ class YouTubeRadioManager(
                 primary = filteredFresh,
                 excludedIds = initialExcluded
             )
-            val candidateItems = supplemented
+            val piperCandidates = buildPiperRadioCandidates(
+                seed = seed,
+                baseItems = supplemented,
+                excludedIds = initialExcluded
+            )
+            val candidateItems = piperCandidates
                 .ifEmpty {
                     if (freshItems.isEmpty()) {
                         existingRadioFallback
@@ -288,12 +314,18 @@ class YouTubeRadioManager(
                 val nextBatch = radioInstance.process()
                 if (!isRadioActive) return@launch
                 val existingIds = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
-                val candidateItems = nextBatch
+                val baseCandidates = nextBatch
                     .filter { it.mediaId.isNotBlank() && it.mediaId !in existingIds }
                     .distinctBy { it.mediaId }
+                val currentSeed = player.currentMediaItem
+                val candidateItems = buildPiperRadioCandidates(
+                    seed = currentSeed,
+                    baseItems = baseCandidates,
+                    excludedIds = existingIds + sessionPlayedIds
+                )
                 val newItems = PiperManager.rankMediaItemsAfterPending(
                     items = candidateItems,
-                    seed = player.currentMediaItem,
+                    seed = currentSeed,
                     mode = RecommendationMode.UP_NEXT_RADIO
                 ).map { it.markRadioQueued() }
                 if (newItems.isNotEmpty() && isRadioActive) {
@@ -312,6 +344,91 @@ class YouTubeRadioManager(
         lastSeenMediaIndex = -1
         sessionPlayedIds.clear()
         setRadioActive(false)
+    }
+
+    private fun Innertube.SongItem.withArtistFallback(artistName: String, browseId: String?): Innertube.SongItem {
+        if (!authors.isNullOrEmpty()) return this
+        val cleanName = artistName.trim().takeIf { it.isNotEmpty() } ?: return this
+        return copy(
+            authors = listOf(
+                Innertube.Info(
+                    name = cleanName,
+                    endpoint = browseId?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
+                )
+            )
+        )
+    }
+
+    private suspend fun buildPiperRadioCandidates(
+        seed: MediaItem?,
+        baseItems: List<MediaItem>,
+        excludedIds: Set<String>
+    ): List<MediaItem> {
+        if (seed == null || !PiperManager.hasEnoughDataForCandidateGeneration()) {
+            return baseItems
+        }
+
+        val plan = PiperManager.buildRadioCandidatePlan(seed)
+        if (plan.artistTargets.isEmpty() && plan.searchQueries.isEmpty() && plan.profileTrackIds.isEmpty()) {
+            return baseItems
+        }
+
+        val generated = withContext(Dispatchers.IO) {
+            coroutineScope {
+                val artistDeferred = plan.artistTargets.take(3).map { target ->
+                    async {
+                        withTimeoutOrNull(RADIO_FETCH_TIMEOUT_MS) {
+                            val browseId = target.browseId
+                                ?.takeIf { it.isNotBlank() && !it.startsWith("local_artist:") }
+                            val artistSongs = browseId?.let {
+                                Innertube.artistPage(browseId = it)?.getOrNull()?.songs.orEmpty()
+                            }.orEmpty()
+
+                            val resolved = if (artistSongs.isNotEmpty()) {
+                                artistSongs.take(8).map { it.withArtistFallback(target.name, browseId) }
+                            } else {
+                                Innertube.searchPage(
+                                    query = target.name,
+                                    params = Innertube.SearchFilter.Song.value,
+                                    fromMusicShelfRendererContent = Innertube.SongItem.Companion::from
+                                )?.getOrNull()?.items.orEmpty().take(8)
+                            }
+                            resolved.map { it.asMediaItem }
+                        }.orEmpty()
+                    }
+                }
+
+                val queryDeferred = plan.searchQueries.take(2).map { query ->
+                    async {
+                        withTimeoutOrNull(RADIO_FETCH_TIMEOUT_MS) {
+                            Innertube.searchPage(
+                                query = query,
+                                params = Innertube.SearchFilter.Song.value,
+                                fromMusicShelfRendererContent = Innertube.SongItem.Companion::from
+                            )?.getOrNull()?.items.orEmpty().take(10).map { it.asMediaItem }
+                        }.orEmpty()
+                    }
+                }
+
+                val profileDeferred = async {
+                    plan.profileTrackIds
+                        .filter { it !in excludedIds && !it.startsWith("content://") }
+                        .mapNotNull { id ->
+                            db.getSong(id)
+                                ?.takeIf { !it.id.startsWith("content://") && it.blacklistedAt == null }
+                                ?.asMediaItem
+                        }
+                }
+
+                artistDeferred.awaitAll().flatten() +
+                    queryDeferred.awaitAll().flatten() +
+                    profileDeferred.await()
+            }
+        }
+
+        return (generated + baseItems)
+            .filter { it.mediaId.isNotBlank() && it.mediaId !in excludedIds }
+            .distinctBy { it.mediaId }
     }
 
     private suspend fun supplementCandidatesIfNeeded(
@@ -337,5 +454,6 @@ class YouTubeRadioManager(
         const val MAX_SESSION_HISTORY = 60
         const val PIPER_SETTLE_DELAY_MS = 60L
         const val MIN_HYBRID_CANDIDATES = 8
+        const val RADIO_FETCH_TIMEOUT_MS = 3_000L
     }
 }

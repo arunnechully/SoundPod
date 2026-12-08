@@ -57,7 +57,16 @@ class PiperEngine(
         val source = journal ?: return null
         val entries = source.readRecent(historyLimit)
         return synchronized(lock) {
-            val next = PiperSelfTuner.tune(baseConfig, entries, tuning)
+            val currentProfile = _profileFlow.value
+            val (next, calibratedProfile) = PiperSelfTuner.tuneAndCalibrate(
+                base = baseConfig,
+                entries = entries,
+                previous = tuning,
+                profile = currentProfile
+            )
+            if (calibratedProfile != null && calibratedProfile !== currentProfile) {
+                _profileFlow.value = calibratedProfile
+            }
             applyTuning(next)
             next
         }
@@ -203,6 +212,9 @@ class PiperEngine(
             )
         )
 
+    fun enrichTrackMetadata(track: PiperTrack, timestampMs: Long = clock()): PiperProfile =
+        record(PiperEvent.TrackMetadataEnriched(track = track, timestampMs = timestampMs))
+
     fun recommend(
         candidates: List<PiperTrack>,
         request: RecommendationRequest = RecommendationRequest(nowMs = clock())
@@ -254,11 +266,75 @@ class PiperEngine(
         return PiperRecommender.summarizeProfile(current, limit, nowMs, config)
     }
 
+    fun maturityFor(profile: PiperProfile = snapshot()): ProfileMaturity =
+        PiperRecommender.maturityForInteractions(profile.totalInteractions)
+
+    fun assessUserKnowledge(
+        nowMs: Long = clock(),
+        profile: PiperProfile = snapshot()
+    ): UserKnowledgeAssessment =
+        PiperRecommender.assessUserKnowledge(profile, nowMs, config)
+
+    fun hasEnoughDataForCandidateGeneration(
+        nowMs: Long = clock(),
+        profile: PiperProfile = snapshot()
+    ): Boolean =
+        PiperRecommender.hasEnoughDataForCandidateGeneration(profile, nowMs, config)
+
+    fun recommendHeavyRotationTrackIds(
+        limit: Int = 20,
+        nowMs: Long = clock()
+    ): List<String> =
+        PiperRecommender.recommendHeavyRotationTrackIds(
+            profile = snapshot(),
+            limit = limit,
+            nowMs = nowMs,
+            config = config
+        )
+
+    fun buildHomeCandidatePlan(
+        maxArtists: Int = 6,
+        maxQueries: Int = 4,
+        maxRediscover: Int = 8,
+        nowMs: Long = clock()
+    ): PiperHomeCandidatePlan =
+        PiperRecommender.buildHomeCandidatePlan(
+            profile = snapshot(),
+            maxArtists = maxArtists,
+            maxQueries = maxQueries,
+            maxRediscover = maxRediscover,
+            nowMs = nowMs,
+            config = config
+        )
+
+    fun buildRadioCandidatePlan(
+        seedTrack: PiperTrack,
+        maxArtists: Int = 4,
+        maxQueries: Int = 2,
+        maxProfileTracks: Int = 12,
+        nowMs: Long = clock()
+    ): PiperRadioCandidatePlan =
+        PiperRecommender.buildRadioCandidatePlan(
+            profile = snapshot(),
+            seedTrack = seedTrack,
+            maxArtists = maxArtists,
+            maxQueries = maxQueries,
+            maxProfileTracks = maxProfileTracks,
+            nowMs = nowMs,
+            config = config
+        )
+
     fun isTrackLiked(trackId: String): Boolean =
         snapshot().tracks[trackId]?.isLiked == true
 
     fun isTrackDisliked(trackId: String): Boolean =
         snapshot().tracks[trackId]?.isDisliked == true
+
+    fun isArtistFollowed(artist: PiperArtist): Boolean {
+        val current = snapshot()
+        val key = PiperNormalization.artistKey(artist, current.artistsById) ?: return false
+        return current.artists[key]?.isFollowed == true
+    }
 
     fun isArtistBlocked(artist: PiperArtist): Boolean {
         val current = snapshot()

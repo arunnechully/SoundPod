@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -754,8 +755,26 @@ class PiperEngineTest {
                 nowMs = later + 10_000L
             )
         )
-        assertEquals("oldFav", rediscoverRecs.first().track.id)
+        assertEquals(listOf("oldFav"), rediscoverRecs.map { it.track.id })
         assertTrue(rediscoverRecs.first().reasons.contains(RecommendationReason.REDISCOVER))
+
+        // Even a high-affinity recently played track must not displace or appear in REDISCOVER
+        repeat(8) { idx ->
+            engine.recordPlayback(
+                recentTrack,
+                200_000L,
+                endReason = PlaybackEndReason.COMPLETED,
+                timestampMs = later + (idx + 1) * 200_000L
+            )
+        }
+        val filteredRediscover = engine.recommend(
+            candidates = listOf(recentTrack, oldFav),
+            request = RecommendationRequest(
+                mode = RecommendationMode.REDISCOVER,
+                nowMs = later + 2_000_000L
+            )
+        )
+        assertEquals(listOf("oldFav"), filteredRediscover.map { it.track.id })
 
         // Home mix with limit 5 and 7 candidates should inject an exploration pick
         val candidates = listOf(
@@ -1353,5 +1372,534 @@ class PiperEngineTest {
         )
         assertEquals(1, albumRecs.size)
         assertEquals("alb_normal", albumRecs.first().id)
+    }
+
+    @Test
+    fun `followed artist is treated as liked artist with persistent recommendation boost`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        engine.followArtist(artistA, timestampMs = now)
+        assertTrue(engine.isArtistFollowed(artistA))
+        assertEquals(1, engine.snapshot().artists.getValue("artist:daft punk").likeCount)
+
+        // Advance far in time (120 days) so time-decayed affinity alone would fade, yet follow persists
+        now += 120.days.inWholeMilliseconds
+
+        val followedTrack = track("dp_new", "Instant Crush", artistA, albumDiscovery)
+        val neutralTrack = track("rh_new", "Creep", artistC, albumOkComputer)
+
+        val recs = engine.recommend(
+            candidates = listOf(neutralTrack, followedTrack),
+            request = RecommendationRequest(nowMs = now)
+        )
+        assertEquals("dp_new", recs.first().track.id)
+        assertTrue(recs.first().reasons.contains(RecommendationReason.FOLLOWED_ARTIST))
+        assertTrue(recs.first().reasons.contains(RecommendationReason.FAVORITE_ARTIST))
+        assertTrue(recs.first().reasons.contains(RecommendationReason.FRESH_DISCOVERY))
+
+        val summary = engine.summarizeProfile(nowMs = now)
+        assertTrue(summary.topArtists.any { it.name == "Daft Punk" })
+
+        val albumRecs = engine.recommendAlbums(
+            candidates = listOf(
+                PiperAlbumCandidate(id = "alb_c", title = "OK Computer", artists = listOf(artistC)),
+                PiperAlbumCandidate(id = "alb_a", title = "Discovery", artists = listOf(artistA))
+            ),
+            nowMs = now
+        )
+        assertEquals("alb_a", albumRecs.first().id)
+
+        // Unfollowing clears liked-artist treatment
+        engine.unfollowArtist(artistA, timestampMs = now + 1_000L)
+        assertFalse(engine.isArtistFollowed(artistA))
+        assertEquals(0, engine.snapshot().artists.getValue("artist:daft punk").likeCount)
+    }
+
+    @Test
+    fun `maxPerArtist override allows surfacing full followed artist catalog`() {
+        val now = 1_000_000_000L
+        val engine = PiperEngine(
+            config = PiperConfig(maxRecommendationsPerArtist = 3),
+            clock = { now }
+        )
+        engine.followArtist(artistA, timestampMs = now)
+
+        val dpSongs = (1..6).map { i -> track("dp_$i", "Daft Song $i", artistA) }
+        val otherSongs = (1..4).map { i -> track("other_$i", "Other Song $i", artistC) }
+
+        val recs = engine.recommend(
+            candidates = dpSongs + otherSongs,
+            request = RecommendationRequest(
+                limit = 8,
+                mode = RecommendationMode.HOME_MIX,
+                includeExplorationSlots = false,
+                maxPerArtist = 6,
+                nowMs = now + 1_000L
+            )
+        )
+        assertEquals(8, recs.size)
+        assertEquals(6, recs.count { it.track.artists.first().name == "Daft Punk" })
+    }
+
+    @Test
+    fun `maturityFor reflects interaction thresholds`() {
+        val engine = PiperEngine()
+        assertEquals(ProfileMaturity.COLD_START, engine.maturityFor())
+
+        var now = 1_000_000_000L
+        repeat(5) { idx ->
+            now += 10_000L
+            engine.recordPlayback(track("w_$idx", "Song $idx", artistA), 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        assertEquals(ProfileMaturity.WARMING_UP, engine.maturityFor())
+
+        repeat(20) { idx ->
+            now += 10_000L
+            engine.recordPlayback(track("p_$idx", "Song P$idx", artistB), 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        assertEquals(ProfileMaturity.PERSONALIZED, engine.maturityFor())
+    }
+
+    @Test
+    fun `hasEnoughDataForCandidateGeneration gates on maturity and positive artist signals`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        // Cold start -> false
+        assertFalse(engine.hasEnoughDataForCandidateGeneration(nowMs = now))
+
+        // Warming up (< 25 interactions) -> false even with a followed artist
+        engine.followArtist(artistA, timestampMs = now)
+        repeat(10) { idx ->
+            now += 10_000L
+            engine.recordPlayback(track("w_$idx", "Warmup $idx", artistA), 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        assertEquals(ProfileMaturity.WARMING_UP, engine.maturityFor())
+        assertFalse(engine.hasEnoughDataForCandidateGeneration(nowMs = now))
+
+        // Reaches PERSONALIZED (>= 25 interactions) with non-blocked positive artist -> true
+        repeat(15) { idx ->
+            now += 10_000L
+            engine.recordPlayback(track("p_$idx", "Pers $idx", artistB), 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        assertEquals(ProfileMaturity.PERSONALIZED, engine.maturityFor())
+        assertTrue(engine.hasEnoughDataForCandidateGeneration(nowMs = now))
+
+        // If the only artists are blocked -> false
+        engine.blockArtist(artistA, timestampMs = now + 1_000L)
+        engine.blockArtist(artistB, timestampMs = now + 2_000L)
+        assertFalse(engine.hasEnoughDataForCandidateGeneration(nowMs = now + 3_000L))
+    }
+
+    @Test
+    fun `buildHomeCandidatePlan selects context followed co-occurring secondary language and rediscovery candidates`() {
+        var now = 1_000_000_000L
+        var clockNow = now
+        val engine = PiperEngine(clock = { clockNow })
+
+        val sushin = PiperArtist(id = "UC_sushin", name = "Sushin Shyam")
+        val jakes = PiperArtist(id = "UC_jakes", name = "Jakes Bejoy")
+        val edSheeran = PiperArtist(id = "UC_ed", name = "Ed Sheeran")
+        val blockedArtist = PiperArtist(id = "UC_blk", name = "Blocked Band")
+
+        // Old favorite track that qualifies for rediscovery (>= 14 days old)
+        val oldMl = track("ml_old_fav", "Kumbalangi Nights", sushin, genres = setOf("Malayalam"))
+        engine.recordPlayback(oldMl, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        engine.likeTrack(oldMl, timestampMs = now + 5_000L)
+
+        // Old disliked track must NOT appear in rediscovery
+        val oldDisliked = track("ml_old_bad", "Disliked Song", sushin, genres = setOf("Malayalam"))
+        engine.recordPlayback(oldDisliked, 20_000L, endReason = PlaybackEndReason.SKIPPED, timestampMs = now + 10_000L)
+        engine.dislikeTrack(oldDisliked, timestampMs = now + 15_000L)
+
+        // Advance 20 days
+        now += 20.days.inWholeMilliseconds
+        clockNow = now
+
+        // Build primary Malayalam session history + co-occurrence Sushin -> Jakes
+        repeat(10) { idx ->
+            now += 200_000L
+            engine.recordPlayback(track("ml_s_$idx", "Sushin Track $idx", sushin, genres = setOf("Malayalam")), 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+            now += 200_000L
+            engine.recordPlayback(track("ml_j_$idx", "Jakes Track $idx", jakes, genres = setOf("Malayalam")), 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        // Secondary English listening
+        repeat(4) { idx ->
+            now += 200_000L
+            engine.recordPlayback(track("en_ed_$idx", "Ed Track $idx", edSheeran, genres = setOf("English")), 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        engine.followArtist(artistA.copy(id = "UC_daft"), timestampMs = now + 1_000L)
+        engine.blockArtist(blockedArtist, timestampMs = now + 2_000L)
+        engine.recordSearchQuery("Malayalam Chill", timestampMs = now + 3_000L)
+
+        clockNow = now + 10_000L
+        assertTrue(engine.hasEnoughDataForCandidateGeneration(nowMs = clockNow))
+
+        val plan = engine.buildHomeCandidatePlan(maxArtists = 6, maxQueries = 4, maxRediscover = 8, nowMs = clockNow)
+        val targetNames = plan.artistTargets.map { it.name }.toSet()
+        assertTrue("Expected primary artist Sushin Shyam in $targetNames", "Sushin Shyam" in targetNames)
+        assertTrue("Expected co-occurring Jakes Bejoy in $targetNames", "Jakes Bejoy" in targetNames)
+        assertTrue("Expected secondary language Ed Sheeran in $targetNames", "Ed Sheeran" in targetNames)
+        assertFalse("Blocked artist must not be targeted", "Blocked Band" in targetNames)
+
+        assertTrue(plan.searchQueries.any { it.contains("Malayalam", ignoreCase = true) })
+        assertTrue("Expected ml_old_fav in rediscovery ${plan.rediscoverTrackIds}", "ml_old_fav" in plan.rediscoverTrackIds)
+        assertFalse("Disliked track must not be in rediscovery", "ml_old_bad" in plan.rediscoverTrackIds)
+        assertTrue(plan.supplementSeedTrackIds.isNotEmpty())
+    }
+
+    @Test
+    fun `buildRadioCandidatePlan stays language-scoped and excludes disliked or cooled-down tracks`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val sushin = PiperArtist(id = "UC_sushin", name = "Sushin Shyam")
+        val jakes = PiperArtist(id = "UC_jakes", name = "Jakes Bejoy")
+        val edSheeran = PiperArtist(id = "UC_ed", name = "Ed Sheeran")
+
+        // Play Malayalam tracks across Sushin & Jakes so they co-occur in Malayalam
+        val mlOldEnough = track("ml_eligible", "Aavesham Theme", jakes, genres = setOf("Malayalam"))
+        engine.recordPlayback(mlOldEnough, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        engine.likeTrack(mlOldEnough, timestampMs = now + 5_000L)
+
+        now += 200_000L
+        val mlCoSeed = track("ml_co", "Kuthanthram", sushin, genres = setOf("Malayalam"))
+        engine.recordPlayback(mlCoSeed, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+
+        // Disliked Malayalam track
+        val mlDisliked = track("ml_disliked", "Disliked ML", jakes, genres = setOf("Malayalam"))
+        engine.dislikeTrack(mlDisliked, timestampMs = now + 5_000L)
+
+        // Advance past recentPlayCooldownMs (45m) so ml_eligible and ml_co are out of cooldown
+        now += 2.hours.inWholeMilliseconds
+
+        // English listening right before the radio seed
+        val enHit = track("en_hit", "Perfect", edSheeran, genres = setOf("English"))
+        engine.recordPlayback(enHit, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+
+        // Recently played Malayalam track (within cooldown -> excluded from profileTrackIds)
+        now += 200_000L
+        val mlJustPlayed = track("ml_recent", "Just Played ML", sushin, genres = setOf("Malayalam"))
+        engine.recordPlayback(mlJustPlayed, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+
+        val seed = track("seed_ml", "Illuminati", sushin, genres = setOf("Malayalam"))
+        val plan = engine.buildRadioCandidatePlan(
+            seedTrack = seed,
+            maxArtists = 4,
+            maxQueries = 2,
+            maxProfileTracks = 12,
+            nowMs = now + 10_000L
+        )
+
+        assertEquals("malayalam", plan.seedLanguage)
+        val targetNames = plan.artistTargets.map { it.name }.toSet()
+        assertTrue("Sushin Shyam" in targetNames)
+        assertTrue("Jakes Bejoy" in targetNames)
+        assertFalse("English artist Ed Sheeran must be excluded from Malayalam radio targets", "Ed Sheeran" in targetNames)
+
+        assertTrue("ml_eligible" in plan.profileTrackIds)
+        assertFalse("en_hit" in plan.profileTrackIds)
+        assertFalse("ml_disliked" in plan.profileTrackIds)
+        assertFalse("ml_recent" in plan.profileTrackIds)
+        assertTrue(plan.searchQueries.isNotEmpty())
+    }
+
+    @Test
+    fun `enrichTrackMetadata backfills tags and releaseYear without bumping totalInteractions and enables tag and era matching for unseen artists`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val bareLiked = track("bare_1", "Midnight Signal", artistA)
+        val bareDisliked = track("bare_bad", "Bad Signal", artistC)
+        val bareEarlySkipped = track("bare_skip", "Skipped Signal", artistC)
+
+        engine.recordPlayback(bareLiked, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        now += 10_000L
+        engine.likeTrack(bareLiked, timestampMs = now)
+
+        now += 10_000L
+        engine.recordPlayback(bareDisliked, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        engine.dislikeTrack(bareDisliked, timestampMs = now + 1_000L)
+
+        now += 10_000L
+        engine.recordPlayback(bareEarlySkipped, 5_000L, endReason = PlaybackEndReason.SKIPPED, timestampMs = now)
+
+        val interactionsBefore = engine.snapshot().totalInteractions
+
+        // Enrich the liked track
+        now += 5_000L
+        engine.enrichTrackMetadata(
+            bareLiked.copy(genres = setOf("synthpop", "melancholic"), releaseYear = 1997),
+            timestampMs = now
+        )
+        // Disliked and early-skipped-only tracks should be ignored
+        engine.enrichTrackMetadata(
+            bareDisliked.copy(genres = setOf("noise"), releaseYear = 1965),
+            timestampMs = now
+        )
+        engine.enrichTrackMetadata(
+            bareEarlySkipped.copy(genres = setOf("noise"), releaseYear = 1965),
+            timestampMs = now
+        )
+
+        val after = engine.snapshot()
+        assertEquals(interactionsBefore, after.totalInteractions)
+        val enrichedState = after.tracks.getValue("bare_1")
+        assertEquals(1997, enrichedState.releaseYear)
+        assertTrue("synthpop" in enrichedState.tags)
+        assertTrue("melancholic" in enrichedState.tags)
+        assertFalse(after.tags.containsKey("tag:noise"))
+        assertEquals(null, after.tracks.getValue("bare_bad").releaseYear)
+        assertEquals(null, after.tracks.getValue("bare_skip").releaseYear)
+
+        // Brand-new unseen artists should now be matched via tags + 1990s era!
+        val unseenMatch = track(
+            id = "unseen_match",
+            title = "Neon Dreams",
+            artist = PiperArtist(name = "Unseen Synth Act"),
+            genres = setOf("synthpop", "melancholic"),
+            releaseYear = 1998
+        )
+        val unseenMismatch = track(
+            id = "unseen_other",
+            title = "Modern Slam",
+            artist = PiperArtist(name = "Unseen Metal Act"),
+            genres = setOf("heavy metal"),
+            releaseYear = 2024
+        )
+
+        val recs = engine.recommend(
+            candidates = listOf(unseenMismatch, unseenMatch),
+            request = RecommendationRequest(
+                limit = 2,
+                mode = RecommendationMode.HOME_MIX,
+                includeExplorationSlots = false,
+                nowMs = now + 5_000L
+            )
+        )
+        assertEquals("unseen_match", recs.first().track.id)
+        assertTrue(recs.first().reasons.contains(RecommendationReason.MATCHING_TAG))
+        assertTrue((recs.first().breakdown[ScoreComponent.TAG] ?: 0.0) > 0.0)
+        assertTrue((recs.first().breakdown[ScoreComponent.ERA] ?: 0.0) > 0.0)
+    }
+
+    @Test
+    fun `enrichTrackMetadata is idempotent for already enriched tags and releaseYear`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+        val song = track("song_1", "Digital Love", artistA)
+        engine.recordPlayback(song, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        engine.likeTrack(song, timestampMs = now + 1_000L)
+
+        now += 5_000L
+        engine.enrichTrackMetadata(
+            song.copy(genres = setOf("french house", "electronic"), releaseYear = 2001),
+            timestampMs = now
+        )
+        val firstSnapshot = engine.snapshot()
+        val firstTagScore = firstSnapshot.tags.getValue("tag:french house").affinityScore
+        val firstEraScore = firstSnapshot.eraAffinity.getValue(2000)
+
+        // Second enrichment with same tags (different case) and same year must not double-count
+        now += 10_000L
+        engine.enrichTrackMetadata(
+            song.copy(genres = setOf("French House", "Electronic"), releaseYear = 2001),
+            timestampMs = now
+        )
+        val secondSnapshot = engine.snapshot()
+        assertEquals(firstSnapshot.totalInteractions, secondSnapshot.totalInteractions)
+        assertEquals(firstTagScore, secondSnapshot.tags.getValue("tag:french house").affinityScore, 1e-9)
+        assertEquals(firstEraScore, secondSnapshot.eraAffinity.getValue(2000), 1e-9)
+    }
+
+    @Test
+    fun `summarizeProfile exposes topGenresAndMoods topEras and home candidate plan uses era tag queries`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        repeat(26) { idx ->
+            now += 200_000L
+            engine.recordPlayback(
+                track(
+                    id = "synth_$idx",
+                    title = "Retro Track $idx",
+                    artist = if (idx % 2 == 0) artistA else artistB,
+                    genres = setOf("English", "synthpop", "dream pop"),
+                    releaseYear = 1995
+                ),
+                200_000L,
+                endReason = PlaybackEndReason.COMPLETED,
+                timestampMs = now
+            )
+        }
+
+        val summary = engine.summarizeProfile(limit = 5, nowMs = now + 1_000L)
+        assertEquals(listOf(1990), summary.topEras)
+        val genreNames = summary.topGenresAndMoods.map { it.name.lowercase() }
+        assertTrue("synthpop" in genreNames)
+        assertTrue("dream pop" in genreNames)
+        assertFalse("Language tags should be filtered from topGenresAndMoods", "english" in genreNames)
+
+        val plan = engine.buildHomeCandidatePlan(maxQueries = 6, nowMs = now + 1_000L)
+        assertTrue(plan.searchQueries.any { it.contains("1990s", ignoreCase = true) })
+    }
+
+    @Test
+    fun `recommendHeavyRotationTrackIds gates on maturity and ranks repeated and frequent tracks while excluding disliked or blocked`() {
+        var now = 1_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val repeatedTrack = track("t_repeat", "Instant Crush", artistA)
+        val frequentTrack = track("t_freq", "Let It Happen", artistB)
+        val singlePlayTrack = track("t_single", "One Off", artistC)
+        val dislikedRepeatTrack = track("t_disliked", "Disliked Repeat", artistA)
+        val blockedArtist = PiperArtist(id = "art_blocked", name = "Blocked Band")
+        val blockedRepeatTrack = track("t_blocked", "Blocked Repeat", blockedArtist)
+
+        // Play repeatedTrack 2 times in quick succession -> triggers repeatCount + completionCount, but < 25 interactions
+        repeat(2) {
+            now += 200_000L
+            engine.recordPlayback(repeatedTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        assertEquals(ProfileMaturity.COLD_START, engine.maturityFor())
+        assertTrue(engine.recommendHeavyRotationTrackIds(nowMs = now + 1_000L).isEmpty())
+
+        // Repeat disliked and blocked tracks as well, plus a frequent track (3 completions)
+        repeat(3) {
+            now += 250_000L
+            engine.recordPlayback(frequentTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        repeat(2) {
+            now += 200_000L
+            engine.recordPlayback(dislikedRepeatTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        engine.dislikeTrack(dislikedRepeatTrack, timestampMs = now + 1_000L)
+
+        repeat(2) {
+            now += 200_000L
+            engine.recordPlayback(blockedRepeatTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        engine.blockArtist(blockedArtist, timestampMs = now + 1_000L)
+
+        // Single-play track
+        now += 200_000L
+        engine.recordPlayback(singlePlayTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+
+        // Reach PERSONALIZED maturity (>= 25 interactions) using distinct filler tracks
+        repeat(16) { idx ->
+            now += 200_000L
+            engine.recordPlayback(
+                track("filler_$idx", "Filler $idx", artistC),
+                200_000L,
+                endReason = PlaybackEndReason.COMPLETED,
+                timestampMs = now
+            )
+        }
+        assertEquals(ProfileMaturity.PERSONALIZED, engine.maturityFor())
+
+        // Replay repeatedTrack twice more in a row to trigger another repeat + like boost
+        repeat(2) {
+            now += 200_000L
+            engine.recordPlayback(repeatedTrack, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        engine.likeTrack(repeatedTrack, timestampMs = now + 1_000L)
+
+        val heavyRotation = engine.recommendHeavyRotationTrackIds(limit = 10, nowMs = now + 2_000L)
+        assertEquals(listOf("t_repeat", "t_freq"), heavyRotation)
+        assertFalse("Single-play track should not appear in heavy rotation", "t_single" in heavyRotation)
+        assertFalse("Disliked track should not appear in heavy rotation", "t_disliked" in heavyRotation)
+        assertFalse("Blocked artist track should not appear in heavy rotation", "t_blocked" in heavyRotation)
+    }
+
+    @Test
+    fun `assessUserKnowledge evaluates taste understanding rather than raw track counts`() {
+        var now = 1_000_000_000L
+
+        // 1. Empty profile
+        val emptyEngine = PiperEngine(clock = { now })
+        val emptyKnowledge = emptyEngine.assessUserKnowledge(nowMs = now)
+        assertEquals(0f, emptyKnowledge.score)
+        assertEquals(KnowledgeLevel.DISCOVERING, emptyKnowledge.level)
+        assertFalse(emptyKnowledge.knowsUser)
+
+        // 2. 25 early skips must NOT convince Piper it knows the user
+        val skipEngine = PiperEngine(clock = { now })
+        repeat(25) { idx ->
+            now += 10_000L
+            skipEngine.recordPlayback(
+                track("skip_$idx", "Skipped $idx", PiperArtist(name = "Random $idx")),
+                listenedMs = 4_000L,
+                endReason = PlaybackEndReason.SKIPPED,
+                timestampMs = now
+            )
+        }
+        val skipKnowledge = skipEngine.assessUserKnowledge(nowMs = now + 1_000L)
+        assertFalse("Skipping 25 tracks must not mark user as known", skipKnowledge.knowsUser)
+        assertTrue("Skipping 25 tracks should keep confidence low, was ${skipKnowledge.score}", skipKnowledge.score < 0.25f)
+        assertFalse(skipEngine.hasEnoughDataForCandidateGeneration(nowMs = now + 1_000L))
+
+        // 3. Repeating a single song 25 times still lacks artist/taste breadth
+        val narrowEngine = PiperEngine(clock = { now })
+        val singleSong = track("only_one", "Only Song", artistA)
+        repeat(25) {
+            now += 200_000L
+            narrowEngine.recordPlayback(singleSong, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+        val narrowKnowledge = narrowEngine.assessUserKnowledge(nowMs = now + 1_000L)
+        assertFalse("Playing 1 song 25 times should not pretend full knowledge", narrowKnowledge.knowsUser)
+
+        // 4. Engaged multi-artist listening with anchors, tags, languages, eras, and multiple time buckets
+        val engagedEngine = PiperEngine(clock = { now })
+        val artists = (1..6).map { idx -> PiperArtist(id = "art_$idx", name = "Artist $idx") }
+        val genres = listOf(
+            setOf("English", "synthpop", "indie pop"),
+            setOf("English", "dream pop", "electronic"),
+            setOf("Malayalam", "melancholic", "acoustic"),
+            setOf("English", "chillwave", "ambient"),
+            setOf("English", "indie rock", "alt"),
+            setOf("Malayalam", "folk", "cinematic")
+        )
+        val years = listOf(1998, 2004, 2015, 2019, 1995, 2022)
+
+        // Session 1 (bucket A)
+        artists.forEachIndexed { idx, artist ->
+            repeat(2) { rep ->
+                now += 210_000L
+                val t = track(
+                    id = "eng_s1_${idx}_$rep",
+                    title = "Song $idx-$rep",
+                    artist = artist,
+                    genres = genres[idx],
+                    releaseYear = years[idx]
+                )
+                engagedEngine.recordPlayback(t, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+                if (rep == 0 && idx < 4) engagedEngine.likeTrack(t, timestampMs = now + 1_000L)
+            }
+        }
+        engagedEngine.followArtist(artists[0], timestampMs = now + 2_000L)
+        engagedEngine.followArtist(artists[1], timestampMs = now + 3_000L)
+        engagedEngine.recordSearchQuery("synthpop night drive", timestampMs = now + 4_000L)
+        engagedEngine.recordSearchQuery("malayalam acoustic", timestampMs = now + 5_000L)
+
+        // Session 2 (+8 hours -> different time bucket)
+        now += 8.hours.inWholeMilliseconds
+        artists.forEachIndexed { idx, artist ->
+            now += 210_000L
+            val t = track(
+                id = "eng_s2_$idx",
+                title = "Evening $idx",
+                artist = artist,
+                genres = genres[idx],
+                releaseYear = years[idx]
+            )
+            engagedEngine.recordPlayback(t, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        }
+
+        val engagedKnowledge = engagedEngine.assessUserKnowledge(nowMs = now + 1_000L)
+        assertTrue("Expected engaged multi-dimension listener to reach ESTABLISHED, got $engagedKnowledge", engagedKnowledge.knowsUser)
+        assertEquals(KnowledgeLevel.ESTABLISHED, engagedKnowledge.level)
+        assertTrue(engagedKnowledge.score >= 0.70f)
+        assertTrue(engagedEngine.hasEnoughDataForCandidateGeneration(nowMs = now + 1_000L))
     }
 }

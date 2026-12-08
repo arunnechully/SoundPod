@@ -104,10 +104,11 @@ data class PiperProfile(
     val contextLanguageAffinity: Map<TimeBucket, Map<String, Double>> = emptyMap(),
     val artistCoOccurrence: Map<String, Map<String, Double>> = emptyMap(),
     val recentSearches: List<SearchIntentRecord> = emptyList(),
-    val recentHistory: List<PlaybackHistoryEntry> = emptyList()
+    val recentHistory: List<PlaybackHistoryEntry> = emptyList(),
+    val tinyMl: PiperTinyMlState = PiperTinyMlState()
 ) {
     companion object {
-        const val CURRENT_VERSION: Int = 5
+        const val CURRENT_VERSION: Int = 6
     }
 }
 
@@ -195,6 +196,17 @@ object PiperProfileSerializer {
                 version = 5,
                 artistLanguages = derivedDominant,
                 artistLanguageCounts = counts.mapValues { (_, dist) -> dist.toMap() }
+            )
+        }
+        if (p.version < 6) {
+            val seededMl = if (p.tinyMl.embeddingUpdates == 0 && (p.tracks.isNotEmpty() || p.artists.isNotEmpty())) {
+                PiperTinyMl.seedFromLegacyProfile(p, PiperConfig())
+            } else {
+                p.tinyMl
+            }
+            p = p.copy(
+                version = 6,
+                tinyMl = seededMl
             )
         }
         if (p.version < PiperProfile.CURRENT_VERSION) {

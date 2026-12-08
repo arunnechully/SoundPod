@@ -32,6 +32,29 @@ data class PiperSmartConfig(
     }
 }
 
+data class PiperTinyMlConfig(
+    val enabled: Boolean = true,
+    val embeddingDim: Int = 12,
+    val hiddenUnits: Int = 10,
+    val learningRate: Double = 0.045,
+    val embeddingLearningRate: Double = 0.08,
+    val l2Decay: Double = 0.0015,
+    val rmsDecay: Double = 0.94,
+    val latentTasteWeight: Double = 1.60,
+    val neuralRankerWeight: Double = 2.20,
+    val ucbExplorationAlpha: Double = 0.65,
+    val sessionMomentumHalfLifeMs: Long = 30.minutes.inWholeMilliseconds,
+    val maxEntityEmbeddings: Int = 400
+) {
+    init {
+        require(embeddingDim in 4..64) { "embeddingDim must be within 4..64" }
+        require(hiddenUnits in 2..64) { "hiddenUnits must be within 2..64" }
+        require(learningRate > 0.0 && embeddingLearningRate > 0.0) { "Learning rates must be positive" }
+        require(rmsDecay in 0.5..0.999) { "rmsDecay must be within 0.5..0.999" }
+        require(maxEntityEmbeddings >= 10) { "maxEntityEmbeddings must be >= 10" }
+    }
+}
+
 data class PiperConfig(
     // Playback classification thresholds
     val earlySkipMaxRatio: Double = 0.25,
@@ -185,6 +208,7 @@ data class PiperConfig(
     val searchIntentScoreWeight: Double = 0.85,
     val seedSimilarityBonus: Double = 1.40,
     val likedTrackRecommendBoost: Double = 1.60,
+    val followedArtistRecommendBoost: Double = 1.60,
     val novelFavoriteArtistBonus: Double = 0.85,
 
     // Cooldown & diversity
@@ -204,7 +228,8 @@ data class PiperConfig(
     val maxRecentSearches: Int = 50,
     val maxRecentHistory: Int = 200,
 
-    val smart: PiperSmartConfig = PiperSmartConfig()
+    val smart: PiperSmartConfig = PiperSmartConfig(),
+    val tinyMl: PiperTinyMlConfig = PiperTinyMlConfig()
 ) {
     val recommendationPickMultiplier: Double get() = smart.recommendationPickMultiplier
     val radioAutoplaySkipMultiplier: Double get() = smart.radioAutoplaySkipMultiplier

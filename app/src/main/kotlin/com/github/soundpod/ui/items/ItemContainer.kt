@@ -1,7 +1,6 @@
 package com.github.soundpod.ui.items
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -51,6 +50,7 @@ fun ItemContainer(
     title: String,
     subtitle: String? = null,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     textAlign: TextAlign = TextAlign.Start,
     shape: Shape = MaterialTheme.shapes.large,
     color: Color = MaterialTheme.colorScheme.surfaceVariant,
@@ -59,9 +59,10 @@ fun ItemContainer(
     Column(
         modifier = modifier
             .clip(MaterialTheme.shapes.large)
-            .clickable(
-                enabled = onClick != null,
-                onClick = onClick ?: {}
+            .combinedClickable(
+                enabled = onClick != null || onLongClick != null,
+                onClick = onClick ?: {},
+                onLongClick = onLongClick
             )
             .padding(8.dp)
     ) {

@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,7 +31,7 @@ import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.components.SongListContent
 import com.github.soundpod.ui.styling.Dimensions
-import com.github.soundpod.utils.asMediaItem
+import com.github.soundpod.utils.asMediaItemWithAlbum
 import com.github.soundpod.utils.forcePlayAtIndex
 
 @OptIn(ExperimentalAnimationApi::class)
@@ -45,6 +46,7 @@ fun AlbumSongs(
 
     val (colorPalette) = LocalAppearance.current
 
+    val album by remember(browseId) { db.album(browseId) }.collectAsState(initial = null)
     var songs: List<Song> by remember { mutableStateOf(emptyList()) }
     var currentPlayingId by remember { mutableStateOf<String?>(null) }
     val player = binder?.player
@@ -62,7 +64,7 @@ fun AlbumSongs(
             songs = if (sortOrder.name == "Descending") sortedList.reversed() else sortedList
 
             if (songs.isNotEmpty()) {
-                binder?.preCacheManager?.preCache(songs.take(5).map(Song::asMediaItem))
+                binder?.preCacheManager?.preCache(songs.take(5).map { it.asMediaItemWithAlbum(album) })
             }
         }
     }
@@ -108,7 +110,7 @@ fun AlbumSongs(
             PiperManager.setPendingInteractionContext(InteractionContext.ALBUM_PAGE)
             binder?.stopRadio()
             binder?.player?.forcePlayAtIndex(
-                songs.map(Song::asMediaItem),
+                songs.map { it.asMediaItemWithAlbum(album) },
                 index
             )
         },
@@ -116,7 +118,7 @@ fun AlbumSongs(
             menuState.display {
                 NonQueuedMediaItemMenu(
                     onDismiss = menuState::hide,
-                    mediaItem = song.asMediaItem,
+                    mediaItem = song.asMediaItemWithAlbum(album),
                     onGoToArtist = onGoToArtist
                 )
             }
@@ -124,13 +126,13 @@ fun AlbumSongs(
         onPlayAll = {
             PiperManager.setPendingInteractionContext(InteractionContext.ALBUM_PAGE)
             binder?.stopRadio()
-            binder?.player?.forcePlayAtIndex(songs.map(Song::asMediaItem), 0)
+            binder?.player?.forcePlayAtIndex(songs.map { it.asMediaItemWithAlbum(album) }, 0)
         },
         onShuffleAll = {
             PiperManager.setPendingInteractionContext(InteractionContext.ALBUM_PAGE)
             binder?.stopRadio()
             val shuffledSongs = songs.shuffled()
-            binder?.player?.forcePlayAtIndex(shuffledSongs.map(Song::asMediaItem), 0)
+            binder?.player?.forcePlayAtIndex(shuffledSongs.map { it.asMediaItemWithAlbum(album) }, 0)
         }
     )
 }

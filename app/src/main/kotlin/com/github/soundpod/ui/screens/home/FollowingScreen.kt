@@ -1,7 +1,6 @@
 package com.github.soundpod.ui.screens.home
 
 import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,7 +55,7 @@ import com.github.soundpod.utils.forcePlay
 import com.github.soundpod.utils.forcePlayFromBeginning
 import com.github.soundpod.viewmodels.home.FollowingViewModel
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalAnimationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalAnimationApi::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun FollowingScreen(
@@ -150,7 +148,7 @@ fun FollowingScreen(
                         }
                     }
 
-                    if (popularArtists.isNotEmpty()) {
+                    if (viewModel.isPiperMature && popularArtists.isNotEmpty()) {
                         item {
                             Text(
                                 text = stringResource(R.string.you_might_also_like),
@@ -158,18 +156,18 @@ fun FollowingScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                 color = colorPalette.text
                             )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            items(items = popularArtists, key = { it.key }) { artist ->
-                                ArtistItem(
-                                    modifier = Modifier.width(116.dp),
-                                    artist = artist,
-                                    onClick = { onArtistClick(artist.key) }
-                                )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                items(items = popularArtists, key = { it.key }) { artist ->
+                                    ArtistItem(
+                                        modifier = Modifier.width(116.dp),
+                                        artist = artist,
+                                        onClick = { onArtistClick(artist.key) }
+                                    )
+                                }
                             }
-                        }
                         }
                     }
                 }
@@ -334,8 +332,8 @@ fun FollowingScreen(
                         }
                     }
 
-                    // Suggested Artists Section
-                    if (suggestedArtists.isNotEmpty()) {
+                    // Suggested Artists Section (only shown once Piper is mature)
+                    if (viewModel.isPiperMature && suggestedArtists.isNotEmpty()) {
                         item {
                             Spacer(modifier = Modifier.height(24.dp))
                             Text(

@@ -329,6 +329,16 @@ internal object PiperLanguage {
         return norm.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
     }
 
+    private val CANONICAL_LANGUAGES: Set<String> = KEYWORDS.values.toSet()
+
+    fun isLanguageTag(raw: String?): Boolean {
+        val norm = raw?.let(PiperNormalization::normalizeText) ?: return false
+        if (norm.isEmpty()) return false
+        if (norm in CANONICAL_LANGUAGES) return true
+        val baseCode = norm.substringBefore('-').substringBefore('_')
+        return norm.length <= 5 && baseCode in ISO_CODES
+    }
+
     fun canonicalizeExplicit(raw: String?): String? {
         val norm = raw?.let(PiperNormalization::normalizeText) ?: return null
         if (norm.isEmpty() || norm in IGNORED_EXPLICIT) return null

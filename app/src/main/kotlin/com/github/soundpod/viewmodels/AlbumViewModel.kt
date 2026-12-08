@@ -58,6 +58,14 @@ class AlbumViewModel : ViewModel() {
                     ) 
                 }
 
+                if (localAlbum?.year != null) {
+                    PiperManager.cacheAlbumMetadata(
+                        albumId = browseId,
+                        year = localAlbum.year,
+                        albumTitle = localAlbum.title
+                    )
+                }
+
                 if (localAlbum?.timestamp == null && !browseId.startsWith("local_album:")) {
                     fetchAlbumData(browseId)
                 }
@@ -89,6 +97,17 @@ class AlbumViewModel : ViewModel() {
                     db.clearAlbum(browseId)
 
                     val currentAlbum = _uiState.value.album
+                    val songAlbumMaps = currentAlbumPage.songsPage?.items
+                        ?.map(Innertube.SongItem::asMediaItem)
+                        ?.onEach { db.insert(it) }
+                        ?.mapIndexed { position, mediaItem ->
+                            SongAlbumMap(
+                                songId = mediaItem.mediaId,
+                                albumId = browseId,
+                                position = position
+                            )
+                        } ?: emptyList()
+
                     db.upsert(
                         Album(
                             id = browseId,
@@ -102,16 +121,14 @@ class AlbumViewModel : ViewModel() {
                             bookmarkedAt = currentAlbum?.bookmarkedAt,
                             blacklistedAt = currentAlbum?.blacklistedAt
                         ),
-                        currentAlbumPage.songsPage?.items
-                            ?.map(Innertube.SongItem::asMediaItem)
-                            ?.onEach { db.insert(it) }
-                            ?.mapIndexed { position, mediaItem ->
-                                SongAlbumMap(
-                                    songId = mediaItem.mediaId,
-                                    albumId = browseId,
-                                    position = position
-                                )
-                            } ?: emptyList()
+                        songAlbumMaps
+                    )
+
+                    PiperManager.cacheAlbumMetadata(
+                        albumId = browseId,
+                        year = currentAlbumPage.year,
+                        songIds = songAlbumMaps.map { it.songId },
+                        albumTitle = currentAlbumPage.title
                     )
                 }
         }

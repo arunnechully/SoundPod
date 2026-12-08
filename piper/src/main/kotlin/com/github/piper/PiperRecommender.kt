@@ -23,6 +23,7 @@ data class RecommendationRequest(
     val excludeBlockedArtists: Boolean = true,
     val allowRecentlyPlayed: Boolean = false,
     val includeExplorationSlots: Boolean = true,
+    val maxPerArtist: Int? = null,
     val minScore: Double = Double.NEGATIVE_INFINITY,
     val nowMs: Long = System.currentTimeMillis()
 )
@@ -44,7 +45,8 @@ enum class RecommendationReason {
     DECADE_MATCH,
     FRESH_DISCOVERY,
     REDISCOVER,
-    EXPLORATION_PICK
+    EXPLORATION_PICK,
+    TASTE_MATCH
 }
 
 /** Signed contribution of each scoring stage; the components sum to [Recommendation.score]. */
@@ -61,6 +63,8 @@ enum class ScoreComponent {
     SEARCH_INTENT,
     SEED_SIMILARITY,
     MODE,
+    LATENT_TASTE,
+    NEURAL_ML,
     COOLDOWN
 }
 
@@ -79,6 +83,19 @@ enum class ProfileMaturity {
     PERSONALIZED
 }
 
+enum class KnowledgeLevel {
+    DISCOVERING,
+    LEARNING,
+    FAMILIAR,
+    ESTABLISHED
+}
+
+data class UserKnowledgeAssessment(
+    val score: Float,
+    val level: KnowledgeLevel,
+    val knowsUser: Boolean
+)
+
 data class AffinityItem(
     val key: String,
     val name: String,
@@ -96,7 +113,9 @@ data class PiperProfileSummary(
     val topAlbums: List<AffinityItem>,
     val topTracks: List<AffinityItem>,
     val topTags: List<AffinityItem>,
+    val topGenresAndMoods: List<AffinityItem> = emptyList(),
     val topLanguages: List<AffinityItem> = emptyList(),
+    val topEras: List<Int> = emptyList(),
     val likedTrackIds: Set<String>,
     val dislikedTrackIds: Set<String>,
     val blockedArtistKeys: Set<String>,
@@ -124,6 +143,26 @@ data class PiperPlaylistCandidate(
     val id: String,
     val title: String,
     val subtitle: String? = null
+)
+
+data class PiperArtistTarget(
+    val name: String,
+    val browseId: String? = null,
+    val language: String? = null
+)
+
+data class PiperHomeCandidatePlan(
+    val artistTargets: List<PiperArtistTarget>,
+    val searchQueries: List<String>,
+    val rediscoverTrackIds: List<String>,
+    val supplementSeedTrackIds: List<String>
+)
+
+data class PiperRadioCandidatePlan(
+    val seedLanguage: String?,
+    val artistTargets: List<PiperArtistTarget>,
+    val searchQueries: List<String>,
+    val profileTrackIds: List<String>
 )
 
 /** A recent search with everything that does not depend on the candidate precomputed. */
@@ -314,7 +353,7 @@ internal object PiperRecommender {
             config.strictRadioLanguageMatch &&
             effectiveSeedLang != null
 
-        val filtered = distinctCandidates
+        val scoredWithUcb = distinctCandidates
             .asSequence()
             .filter { it.id !in excludedIds }
             .filter { track ->
@@ -335,9 +374,19 @@ internal object PiperRecommender {
                 }
                 true
             }
-            .map { track -> scoreTrack(profile, track, request, config, ctx) }
-            .filter { it.score >= request.minScore }
-            .toMutableList()
+            .map { track -> scoreTrackInternal(profile, track, request, config, ctx) }
+            .filter { detail ->
+                detail.recommendation.score >= request.minScore &&
+                    (request.mode != RecommendationMode.REDISCOVER || RecommendationReason.REDISCOVER in detail.recommendation.reasons)
+            }
+            .toList()
+
+        val ucbByTrackId = HashMap<String, Double>(scoredWithUcb.size)
+        val filtered = ArrayList<Recommendation>(scoredWithUcb.size)
+        for (detail in scoredWithUcb) {
+            ucbByTrackId[detail.recommendation.track.id] = detail.ucbExplorationScore
+            filtered.add(detail.recommendation)
+        }
 
         val ranked = rerankForDiversity(profile, filtered, request.limit, config, request, ctx)
         if (request.mode == RecommendationMode.HOME_MIX &&
@@ -345,10 +394,33 @@ internal object PiperRecommender {
             request.limit >= 5 &&
             filtered.size > ranked.size
         ) {
-            return injectExplorationSlots(profile, ranked, filtered, request, config, ctx)
+            return injectExplorationSlots(profile, ranked, filtered, ucbByTrackId, request, config, ctx)
         }
         return ranked
     }
+
+    fun extractPreEventFeatures(
+        profile: PiperProfile,
+        track: PiperTrack,
+        nowMs: Long,
+        sourceContext: InteractionContext,
+        config: PiperConfig
+    ): DoubleArray {
+        val mode = if (sourceContext == InteractionContext.RADIO_AUTOPLAY) {
+            RecommendationMode.UP_NEXT_RADIO
+        } else {
+            RecommendationMode.HOME_MIX
+        }
+        val request = RecommendationRequest(mode = mode, nowMs = nowMs)
+        val ctx = ScoringContext.create(profile, request, config)
+        return scoreTrackInternal(profile, track, request, config, ctx).features
+    }
+
+    private class ScoredTrackDetail(
+        val recommendation: Recommendation,
+        val ucbExplorationScore: Double,
+        val features: DoubleArray
+    )
 
     fun scoreTrack(
         profile: PiperProfile,
@@ -356,7 +428,15 @@ internal object PiperRecommender {
         request: RecommendationRequest,
         config: PiperConfig,
         ctx: ScoringContext = ScoringContext.create(profile, request, config)
-    ): Recommendation {
+    ): Recommendation = scoreTrackInternal(profile, track, request, config, ctx).recommendation
+
+    private fun scoreTrackInternal(
+        profile: PiperProfile,
+        track: PiperTrack,
+        request: RecommendationRequest,
+        config: PiperConfig,
+        ctx: ScoringContext = ScoringContext.create(profile, request, config)
+    ): ScoredTrackDetail {
         val nowMs = request.nowMs
         val currentSeq = ctx.currentSeq
         val bucket = ctx.bucket
@@ -407,10 +487,12 @@ internal object PiperRecommender {
         }
 
         // 1. Track-level history & explicit likes/dislikes
+        var blendedTrackScore = 0.0
+        var fatiguePenalty = 0.0
         if (trackState != null) {
-            val blendedTrack = effectiveTrackAffinity(trackState, nowMs, currentSeq, config)
-            if (allowPositiveHistory || blendedTrack < 0.0) {
-                totalScore += blendedTrack * config.trackScoreWeight
+            blendedTrackScore = effectiveTrackAffinity(trackState, nowMs, currentSeq, config)
+            if (allowPositiveHistory || blendedTrackScore < 0.0) {
+                totalScore += blendedTrackScore * config.trackScoreWeight
             }
 
             if (trackState.isLiked && allowPositiveHistory) {
@@ -438,9 +520,9 @@ internal object PiperRecommender {
                     1.0, trackState.lastRecommendedAtMs, nowMs, config.impressionFatigueHalfLifeMs
                 )
                 val effectiveMisses = trackState.ignoredImpressionCount * factor
-                val penalty = (effectiveMisses * config.impressionFatiguePenaltyPerMiss)
+                fatiguePenalty = (effectiveMisses * config.impressionFatiguePenaltyPerMiss)
                     .coerceAtMost(config.maxImpressionFatiguePenalty)
-                totalScore -= penalty
+                totalScore -= fatiguePenalty
                 mark(ScoreComponent.FATIGUE)
             }
         }
@@ -474,8 +556,13 @@ internal object PiperRecommender {
         if (allowPositiveHistory && artistShortTermScores.any { it >= 0.65 }) {
             reasons += RecommendationReason.RECENT_HABIT
         }
-        if (allowPositiveHistory && artistStates.any { it.isFollowed }) {
+        val followedStates = artistStates.filter { it.isFollowed && !it.isBlocked }
+        if (allowPositiveHistory && followedStates.isNotEmpty()) {
+            val hasActiveFollow = followedStates.any { it.consecutiveSkipCount < config.likeDecayAfterConsecutiveSkips }
+            val boost = if (hasActiveFollow) config.followedArtistRecommendBoost else config.followedArtistRecommendBoost * 0.20
+            totalScore += boost
             reasons += RecommendationReason.FOLLOWED_ARTIST
+            reasons += RecommendationReason.FAVORITE_ARTIST
         }
         if (artistStates.any { it.isBlocked }) {
             totalScore += config.blockArtistPenalty * 2.0
@@ -499,11 +586,11 @@ internal object PiperRecommender {
 
         // 4. Tag / genre affinity
         val blendedTagScores = tagStates.map { effectiveEntityAffinity(it, nowMs, currentSeq, config) }
+        val meanTagScore = if (blendedTagScores.isNotEmpty()) blendedTagScores.average() else 0.0
         if (blendedTagScores.isNotEmpty()) {
-            val meanTag = blendedTagScores.average()
-            if (allowPositiveHistory || meanTag < 0.0) {
-                totalScore += meanTag * config.tagScoreWeight
-                if (allowPositiveHistory && meanTag >= 0.35) {
+            if (allowPositiveHistory || meanTagScore < 0.0) {
+                totalScore += meanTagScore * config.tagScoreWeight
+                if (allowPositiveHistory && meanTagScore >= 0.35) {
                     reasons += RecommendationReason.MATCHING_TAG
                 }
             }
@@ -598,13 +685,13 @@ internal object PiperRecommender {
         mark(ScoreComponent.SEARCH_INTENT)
 
         // 9. Seed track similarity
-        if (ctx.seed != null) {
+        val seedBonus = if (ctx.seed != null) {
+            computeSeedSimilarityBonus(ctx.seed, track, artistKeys.toSet(), albumKey, config)
+        } else 0.0
+        if (seedBonus > 0.0) {
             val seedMult = if (request.mode == RecommendationMode.UP_NEXT_RADIO) 1.5 else 1.0
-            val seedBonus = computeSeedSimilarityBonus(ctx.seed, track, artistKeys.toSet(), albumKey, config)
-            if (seedBonus > 0.0) {
-                totalScore += seedBonus * seedMult
-                reasons += RecommendationReason.SIMILAR_TO_SEED
-            }
+            totalScore += seedBonus * seedMult
+            reasons += RecommendationReason.SIMILAR_TO_SEED
         }
         mark(ScoreComponent.SEED_SIMILARITY)
 
@@ -613,7 +700,7 @@ internal object PiperRecommender {
         when (request.mode) {
             RecommendationMode.HOME_MIX,
             RecommendationMode.UP_NEXT_RADIO -> {
-                if (allowPositiveHistory && isUnheard && (combinedArtistScore >= 0.5 || blendedAlbumScore >= 0.5 || blendedTagScores.any { it >= 0.5 } || coOccurrenceScore >= 0.4)) {
+                if (allowPositiveHistory && isUnheard && (combinedArtistScore >= 0.5 || artistStates.any { it.isFollowed && !it.isBlocked } || blendedAlbumScore >= 0.5 || blendedTagScores.any { it >= 0.5 } || coOccurrenceScore >= 0.4)) {
                     totalScore += config.novelFavoriteArtistBonus
                     reasons += RecommendationReason.FRESH_DISCOVERY
                 }
@@ -635,6 +722,83 @@ internal object PiperRecommender {
         }
         mark(ScoreComponent.MODE)
 
+        // 10b. Tiny ML: Latent 12-D taste embeddings + 2-layer neural preference ranker
+        val seedTrack = request.seedTrack
+        val seedArtistKeys = seedTrack?.artists
+            ?.mapNotNull { PiperNormalization.artistKey(it, profile.artistsById) }
+            .orEmpty()
+        val seedTagKeys = seedTrack?.allTags
+            ?.map { PiperNormalization.tagKey(it) }
+            .orEmpty()
+        val extraction = PiperTinyMl.extractFeatures(
+            state = profile.tinyMl,
+            inputs = PiperTinyMl.FeatureInputs(
+                track = track,
+                trackState = trackState,
+                artistKeys = artistKeys,
+                artistStates = artistStates,
+                albumState = albumState,
+                tagKeys = tagKeys,
+                bucket = bucket,
+                nowMs = nowMs,
+                isRadioMode = request.mode == RecommendationMode.UP_NEXT_RADIO,
+                allowGlobalHistory = allowPositiveHistory && !isRadioLangMismatch,
+                blendedTrackScore = blendedTrackScore,
+                combinedArtistScore = combinedArtistScore,
+                maxArtistShortTerm = artistShortTermScores.maxOrNull() ?: 0.0,
+                blendedAlbumScore = blendedAlbumScore,
+                meanTagScore = meanTagScore,
+                blendedLanguageScore = blendedLanguageScore,
+                eraScore = eraScore,
+                contextScore = contextScore,
+                coOccurrenceScore = coOccurrenceScore,
+                searchBonus = searchBonus,
+                seedBonus = seedBonus,
+                fatiguePenalty = fatiguePenalty,
+                trackLanguage = trackLanguage,
+                seedTrack = seedTrack,
+                seedArtistKeys = seedArtistKeys,
+                seedTagKeys = seedTagKeys,
+                seedLanguage = ctx.seed?.language
+            ),
+            config = config
+        )
+        val mlPrediction = PiperTinyMl.predict(profile.tinyMl, extraction.features, config)
+        val mlBlockedOrNegative = trackState?.isDisliked == true ||
+            artistStates.any { it.isBlocked } ||
+            albumState?.isBlocked == true ||
+            isRadioLangMismatch
+
+        if (config.tinyMl.enabled) {
+            val latentMaturity = (profile.tinyMl.embeddingUpdates / 12.0).coerceIn(0.0, 1.0)
+            if (latentMaturity > 0.0) {
+                var latentScore = extraction.latentSimilarity * config.tinyMl.latentTasteWeight * latentMaturity
+                if ((!allowPositiveHistory || mlBlockedOrNegative) && latentScore > 0.0) {
+                    latentScore = 0.0
+                }
+                if (latentScore != 0.0) {
+                    totalScore += latentScore
+                    if (allowPositiveHistory && !mlBlockedOrNegative && extraction.latentSimilarity >= 0.42 && latentMaturity >= 0.5) {
+                        reasons += RecommendationReason.TASTE_MATCH
+                    }
+                }
+            }
+            mark(ScoreComponent.LATENT_TASTE)
+
+            val mlMaturity = (profile.tinyMl.trainedSamples / 20.0).coerceIn(0.0, 1.0)
+            if (mlMaturity > 0.0) {
+                val centeredPref = (mlPrediction.probability - 0.5) * 2.0
+                var neuralDelta = (centeredPref * config.tinyMl.neuralRankerWeight + mlPrediction.mlpResidual * 0.75) * mlMaturity
+                if ((!allowPositiveHistory || mlBlockedOrNegative) && neuralDelta > 0.0) {
+                    neuralDelta = 0.0
+                }
+                if (neuralDelta != 0.0) {
+                    totalScore += neuralDelta
+                }
+            }
+            mark(ScoreComponent.NEURAL_ML)
+        }
+
         // 11. Cooldown penalties for tracks skipped or played moments ago
         if (trackState != null) {
             val lastSkipped = trackState.lastSkippedAtMs
@@ -652,14 +816,33 @@ internal object PiperRecommender {
         }
         mark(ScoreComponent.COOLDOWN)
 
-        val confidence = sigmoid(totalScore)
-        return Recommendation(
-            track = track,
-            score = totalScore,
-            confidence = confidence,
-            reasons = reasons.toList(),
-            breakdown = breakdown
+        val heuristicConf = sigmoid(totalScore)
+        val mlMaturityForConf = if (config.tinyMl.enabled) (profile.tinyMl.trainedSamples / 20.0).coerceIn(0.0, 1.0) else 0.0
+        val confidence = if (mlMaturityForConf > 0.0 && !mlBlockedOrNegative && allowPositiveHistory) {
+            ((1.0 - 0.5 * mlMaturityForConf) * heuristicConf + (0.5 * mlMaturityForConf) * mlPrediction.probability)
+                .coerceIn(0.0, 1.0)
+        } else {
+            heuristicConf
+        }
+
+        val ucbScore = totalScore + config.tinyMl.ucbExplorationAlpha * mlPrediction.ucbUncertainty
+        return ScoredTrackDetail(
+            recommendation = Recommendation(
+                track = track,
+                score = totalScore,
+                confidence = confidence,
+                reasons = reasons.toList(),
+                breakdown = breakdown
+            ),
+            ucbExplorationScore = ucbScore,
+            features = extraction.features
         )
+    }
+
+    fun maturityForInteractions(totalInteractions: Long): ProfileMaturity = when {
+        totalInteractions < 5L -> ProfileMaturity.COLD_START
+        totalInteractions < 25L -> ProfileMaturity.WARMING_UP
+        else -> ProfileMaturity.PERSONALIZED
     }
 
     fun summarizeProfile(
@@ -670,19 +853,19 @@ internal object PiperRecommender {
     ): PiperProfileSummary {
         val currentSeq = profile.totalInteractions
         val bucket = config.timeBucketAt(nowMs)
-        val maturity = when {
-            currentSeq < 5L -> ProfileMaturity.COLD_START
-            currentSeq < 25L -> ProfileMaturity.WARMING_UP
-            else -> ProfileMaturity.PERSONALIZED
-        }
+        val maturity = maturityForInteractions(currentSeq)
 
         val topArtists = profile.artists.values
             .filter { !it.isBlocked }
             .map { state ->
+                val base = effectiveEntityAffinity(state, nowMs, currentSeq, config)
+                val boosted = if (state.isFollowed && state.consecutiveSkipCount < config.likeDecayAfterConsecutiveSkips) {
+                    base + config.followedArtistRecommendBoost
+                } else base
                 AffinityItem(
                     key = state.key,
                     name = state.displayName,
-                    score = effectiveEntityAffinity(state, nowMs, currentSeq, config),
+                    score = boosted,
                     playCount = state.playCount,
                     externalIds = state.externalIds
                 )
@@ -806,6 +989,29 @@ internal object PiperRecommender {
         }.distinctBy { PiperNormalization.normalizeText(it) }.take(limit)
 
         val blockedAlbums = profile.albums.values.asSequence().filter { it.isBlocked }.map { it.key }.toSet()
+        val topEras = profile.eraAffinity.entries
+            .asSequence()
+            .filter { it.value > 0.0 }
+            .sortedByDescending { it.value }
+            .take(3)
+            .map { it.key }
+            .toList()
+
+        val topGenresAndMoods = profile.tags.values
+            .asSequence()
+            .filter { !PiperLanguage.isLanguageTag(it.displayName) }
+            .map { state ->
+                AffinityItem(
+                    key = state.key,
+                    name = state.displayName,
+                    score = effectiveEntityAffinity(state, nowMs, currentSeq, config),
+                    playCount = state.playCount
+                )
+            }
+            .filter { it.score > 0.0 }
+            .sortedByDescending { it.score }
+            .take(limit)
+            .toList()
 
         return PiperProfileSummary(
             totalInteractions = profile.totalInteractions,
@@ -816,7 +1022,9 @@ internal object PiperRecommender {
             topAlbums = topAlbums,
             topTracks = topTracks,
             topTags = topTags,
+            topGenresAndMoods = topGenresAndMoods,
             topLanguages = topLanguages,
+            topEras = topEras,
             likedTrackIds = likedIds,
             dislikedTrackIds = dislikedIds,
             blockedArtistKeys = blockedArtists,
@@ -824,6 +1032,482 @@ internal object PiperRecommender {
             recentSearchQueries = recentQueries,
             suggestedDiscoveryQueries = discoveryQueries,
             secondaryLanguageDiscoveryQuery = secondaryLangDiscovery
+        )
+    }
+
+    fun assessUserKnowledge(
+        profile: PiperProfile,
+        nowMs: Long = System.currentTimeMillis(),
+        config: PiperConfig = PiperConfig()
+    ): UserKnowledgeAssessment {
+        val currentSeq = profile.totalInteractions
+
+        // 1. Artist taste breadth & affinity strength (not raw play count)
+        val positiveArtistScores = profile.artists.values
+            .asSequence()
+            .filter { !it.isBlocked }
+            .mapNotNull { state ->
+                val affinity = effectiveEntityAffinity(state, nowMs, currentSeq, config)
+                val effective = if (state.isFollowed) maxOf(affinity, 1.5) else affinity
+                effective.takeIf { it > 0.35 }
+            }
+            .sortedDescending()
+            .toList()
+
+        if (positiveArtistScores.isEmpty() && profile.tracks.values.none { !it.isDisliked && it.completionCount > 0 }) {
+            return UserKnowledgeAssessment(
+                score = 0f,
+                level = KnowledgeLevel.DISCOVERING,
+                knowsUser = false
+            )
+        }
+
+        val artistCountScore = (positiveArtistScores.size / 6.0).coerceIn(0.0, 1.0)
+        val artistStrengthScore = (positiveArtistScores.take(5).sum() / 12.0).coerceIn(0.0, 1.0)
+        val artistScore = (artistCountScore * 0.55) + (artistStrengthScore * 0.45)
+
+        // 2. Explicit & high-confidence anchors (likes, follows, repeats, playlist adds, searches)
+        val likedTracks = profile.tracks.values.count { !it.isDisliked && it.isLiked }
+        val followedArtists = profile.artists.values.count { !it.isBlocked && it.isFollowed }
+        val repeatedTracks = profile.tracks.values.count {
+            !it.isDisliked && it.repeatCount > 0 && effectiveTrackAffinity(it, nowMs, currentSeq, config) > 0.0
+        }
+        val playlistAdds = profile.tracks.values.count { !it.isDisliked && it.addedToPlaylistCount > 0 }
+        val meaningfulSearches = profile.recentSearches.count { it.query.isNotBlank() }
+
+        val anchorPoints =
+            (likedTracks * 1.0) +
+                (followedArtists * 1.5) +
+                (repeatedTracks * 1.2) +
+                (playlistAdds * 1.0) +
+                (meaningfulSearches * 0.6)
+        val anchorScore = (anchorPoints / 8.0).coerceIn(0.0, 1.0)
+
+        // 3. Genre, mood, language & era clarity
+        val positiveTags = profile.tags.values.count {
+            effectiveEntityAffinity(it, nowMs, currentSeq, config) > 0.25
+        }
+        val positiveLanguages = profile.languages.values.count {
+            effectiveEntityAffinity(it, nowMs, currentSeq, config) > 0.30
+        }
+        val positiveEras = profile.eraAffinity.values.count { it > 0.30 }
+        val styleScore =
+            ((positiveTags / 6.0).coerceIn(0.0, 1.0) * 0.55) +
+                ((positiveLanguages / 1.5).coerceIn(0.0, 1.0) * 0.25) +
+                ((positiveEras / 2.0).coerceIn(0.0, 1.0) * 0.20)
+
+        // 4. Listening depth & completion quality
+        var qualifiedListenedMs = 0L
+        var completedTracks = 0
+        var earlySkipTracks = 0
+        for (state in profile.tracks.values) {
+            if (state.isDisliked) continue
+            val affinity = effectiveTrackAffinity(state, nowMs, currentSeq, config)
+            if (state.completionCount > 0 || affinity > 0.0) {
+                qualifiedListenedMs += state.totalListenedMs
+            }
+            if (state.completionCount > 0 && affinity > 0.0) {
+                completedTracks++
+            }
+            if (state.earlySkipCount > 0 && state.completionCount == 0) {
+                earlySkipTracks++
+            }
+        }
+        val durationScore = (qualifiedListenedMs / (60.0 * 60.0 * 1000.0)).coerceIn(0.0, 1.0)
+        val completionQuality = if (completedTracks == 0 && earlySkipTracks == 0) {
+            0.0
+        } else {
+            (completedTracks.toDouble() / (completedTracks + (earlySkipTracks * 0.5))).coerceIn(0.0, 1.0)
+        }
+        val engagementScore = (durationScore * 0.65) + (completionQuality * 0.35)
+
+        // 5. Session flow & time-of-day context connections
+        val coOccurrenceSources = profile.artistCoOccurrence.count { (_, targets) ->
+            targets.values.any { it >= 1.0 }
+        }
+        val activeTimeBuckets = profile.contextArtistAffinity.count { (_, map) ->
+            map.values.any { it > 0.3 }
+        }
+        val contextScore =
+            ((coOccurrenceSources / 5.0).coerceIn(0.0, 1.0) * 0.65) +
+                ((activeTimeBuckets / 2.0).coerceIn(0.0, 1.0) * 0.35)
+
+        val rawScore = (
+            (artistScore * 0.28) +
+                (anchorScore * 0.22) +
+                (styleScore * 0.20) +
+                (engagementScore * 0.18) +
+                (contextScore * 0.12)
+            ).toFloat().coerceIn(0f, 1f)
+
+        val hasPositiveArtist = positiveArtistScores.isNotEmpty()
+        val knowsUser = hasPositiveArtist && rawScore >= 0.70f
+        val level = when {
+            knowsUser -> KnowledgeLevel.ESTABLISHED
+            rawScore >= 0.45f -> KnowledgeLevel.FAMILIAR
+            rawScore >= 0.20f -> KnowledgeLevel.LEARNING
+            else -> KnowledgeLevel.DISCOVERING
+        }
+
+        return UserKnowledgeAssessment(
+            score = rawScore,
+            level = level,
+            knowsUser = knowsUser
+        )
+    }
+
+    fun hasEnoughDataForCandidateGeneration(
+        profile: PiperProfile,
+        nowMs: Long,
+        config: PiperConfig
+    ): Boolean {
+        val assessment = assessUserKnowledge(profile, nowMs, config)
+        if (assessment.knowsUser) return true
+        if (maturityForInteractions(profile.totalInteractions) != ProfileMaturity.PERSONALIZED) {
+            return false
+        }
+        val hasPositiveArtist = profile.artists.values.any { state ->
+            !state.isBlocked && (state.isFollowed || effectiveEntityAffinity(state, nowMs, profile.totalInteractions, config) > 0.3)
+        }
+        return hasPositiveArtist && assessment.score >= 0.35f
+    }
+
+    fun recommendHeavyRotationTrackIds(
+        profile: PiperProfile,
+        limit: Int = 20,
+        nowMs: Long = System.currentTimeMillis(),
+        config: PiperConfig = PiperConfig()
+    ): List<String> {
+        if (limit <= 0 || !hasEnoughDataForCandidateGeneration(profile, nowMs, config)) {
+            return emptyList()
+        }
+        val currentSeq = profile.totalInteractions
+        return profile.tracks.values
+            .asSequence()
+            .filter { state ->
+                if (state.isDisliked) return@filter false
+                if (state.artistKeys.any { profile.artists[it]?.isBlocked == true }) return@filter false
+                if (state.albumKey != null && profile.albums[state.albumKey]?.isBlocked == true) return@filter false
+                val hasFrequencyOrRepeat = state.repeatCount >= 1 ||
+                    state.completionCount >= 2 ||
+                    state.playCount >= 3
+                if (!hasFrequencyOrRepeat) return@filter false
+                effectiveTrackAffinity(state, nowMs, currentSeq, config) > 0.0
+            }
+            .sortedByDescending { state ->
+                val decayedAffinity = effectiveTrackAffinity(state, nowMs, currentSeq, config)
+                (state.repeatCount * 3.0) +
+                    (state.completionCount * 1.5) +
+                    state.playCount +
+                    (decayedAffinity * 0.5) +
+                    (state.shortTermScore * 0.5) +
+                    if (state.isLiked) 1.5 else 0.0
+            }
+            .take(limit)
+            .map { it.trackId }
+            .toList()
+    }
+
+    fun buildHomeCandidatePlan(
+        profile: PiperProfile,
+        maxArtists: Int,
+        maxQueries: Int,
+        maxRediscover: Int,
+        nowMs: Long,
+        config: PiperConfig
+    ): PiperHomeCandidatePlan {
+        val currentSeq = profile.totalInteractions
+        val bucket = config.timeBucketAt(nowMs)
+        val summary = summarizeProfile(profile, limit = maxOf(8, maxArtists), nowMs = nowMs, config = config)
+
+        fun toArtistTarget(state: EntityAffinityState): PiperArtistTarget = PiperArtistTarget(
+            name = state.displayName,
+            browseId = state.externalIds.firstOrNull { it.startsWith("UC") } ?: state.externalIds.firstOrNull(),
+            language = profile.artistLanguages[state.key]
+        )
+
+        val pickedKeys = LinkedHashSet<String>()
+        val artistTargets = ArrayList<PiperArtistTarget>(maxArtists)
+        fun addArtistKey(key: String) {
+            if (artistTargets.size >= maxArtists || !pickedKeys.add(key)) return
+            val state = profile.artists[key]?.takeIf { !it.isBlocked } ?: return
+            artistTargets += toArtistTarget(state)
+        }
+
+        // 1. Time-of-day context artists
+        summary.topArtistsInCurrentContext.take(2).forEach { addArtistKey(it.key) }
+
+        // 2. Top overall / followed artists
+        summary.topArtists.take(4).forEach { addArtistKey(it.key) }
+
+        // 3. Co-occurrence neighbors of top/recent artists so Piper discovers adjacent artists itself
+        val anchorKeys = (summary.topArtistsInCurrentContext.take(2).map { it.key } +
+            summary.topArtists.take(3).map { it.key }).distinct()
+        val coNeighbors = anchorKeys
+            .flatMap { anchor ->
+                profile.artistCoOccurrence[anchor]?.entries.orEmpty().map { it.key to it.value }
+            }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, scores) -> scores.max() }
+            .entries
+            .sortedByDescending { it.value }
+        for ((neighborKey, _) in coNeighbors) {
+            if (artistTargets.size >= maxArtists) break
+            addArtistKey(neighborKey)
+        }
+
+        // 3b. Latent embedding neighbors (discovers stylistically aligned artists via Tiny ML)
+        if (artistTargets.size < maxArtists && profile.tinyMl.embeddingUpdates >= 5) {
+            val latentNeighbors = profile.artists.values
+                .asSequence()
+                .filter { !it.isBlocked && it.key !in pickedKeys }
+                .map { state ->
+                    val align = PiperTinyMl.entityTasteAlignment(profile, state.key, bucket, nowMs, config)
+                    state.key to align
+                }
+                .filter { it.second >= 0.35 }
+                .sortedByDescending { it.second }
+            for ((latentKey, _) in latentNeighbors) {
+                if (artistTargets.size >= maxArtists) break
+                addArtistKey(latentKey)
+            }
+        }
+
+        // 4. Secondary language representation so multi-language balance starts at candidate generation
+        val secondaryLang = summary.topLanguages.getOrNull(1)?.let { PiperLanguage.canonicalizeExplicit(it.name) }
+        if (secondaryLang != null && artistTargets.none { it.language == secondaryLang }) {
+            val secArtistKey = profile.artists.values
+                .asSequence()
+                .filter { !it.isBlocked && profile.artistLanguages[it.key] == secondaryLang }
+                .sortedByDescending { state ->
+                    effectiveEntityAffinity(state, nowMs, currentSeq, config) +
+                        if (state.isFollowed) config.followedArtistRecommendBoost else 0.0
+                }
+                .firstOrNull()
+                ?.key
+            if (secArtistKey != null) {
+                if (artistTargets.size >= maxArtists && artistTargets.isNotEmpty()) {
+                    artistTargets.removeAt(artistTargets.lastIndex)
+                }
+                addArtistKey(secArtistKey)
+            }
+        }
+
+        val searchQueries = buildList {
+            summary.recentSearchQueries.take(2).forEach { add(it) }
+            val primaryLang = summary.topLanguages.firstOrNull()?.name
+            val nonLangTags = summary.topTags.filter { !PiperLanguage.isLanguageTag(it.name) }
+            val primaryTag = nonLangTags.firstOrNull()?.name ?: summary.topTags.firstOrNull()?.name
+            val secondTag = nonLangTags.getOrNull(1)?.name
+            val topEra = summary.topEras.firstOrNull()
+
+            if (primaryLang != null && primaryTag != null) {
+                add("$primaryLang $primaryTag songs")
+            } else if (primaryTag != null) {
+                add("$primaryTag songs")
+            }
+            if (topEra != null && primaryTag != null) {
+                add("${topEra}s $primaryTag songs")
+            } else if (topEra != null && primaryLang != null) {
+                add("${topEra}s $primaryLang songs")
+            } else if (topEra != null) {
+                add("${topEra}s hits songs")
+            }
+            if (secondTag != null) {
+                add(if (primaryLang != null) "$primaryLang $secondTag songs" else "$secondTag songs")
+            }
+            summary.secondaryLanguageDiscoveryQuery?.let(::add)
+            summary.topAlbums.take(1).forEach { add(it.name) }
+        }
+            .map { it.trim() }
+            .filter { it.length >= 2 }
+            .distinctBy { PiperNormalization.normalizeText(it) }
+            .take(maxQueries)
+
+        val rediscoverTrackIds = profile.tracks.values
+            .asSequence()
+            .filter { state ->
+                if (state.isDisliked || state.playCount <= 0) return@filter false
+                val lastPlayed = state.lastPlayedAtMs ?: return@filter false
+                if ((nowMs - lastPlayed) < config.rediscoverMinAgeMs) return@filter false
+                if (state.affinityScore <= config.rediscoverMinAffinity) return@filter false
+                if (state.artistKeys.any { profile.artists[it]?.isBlocked == true }) return@filter false
+                if (state.albumKey != null && profile.albums[state.albumKey]?.isBlocked == true) return@filter false
+                true
+            }
+            .sortedByDescending { config.rediscoverBonusBase + it.affinityScore * config.rediscoverAffinityFactor }
+            .take(maxRediscover)
+            .map { it.trackId }
+            .toList()
+
+        val supplementSeedTrackIds = (summary.topTracks.take(2).map { it.key } +
+            profile.contextArtistAffinity[bucket].orEmpty().keys.take(1).mapNotNull { ctxArtist ->
+                profile.tracks.values.firstOrNull { !it.isDisliked && ctxArtist in it.artistKeys }?.trackId
+            })
+            .distinct()
+            .take(2)
+
+        return PiperHomeCandidatePlan(
+            artistTargets = artistTargets,
+            searchQueries = searchQueries,
+            rediscoverTrackIds = rediscoverTrackIds,
+            supplementSeedTrackIds = supplementSeedTrackIds
+        )
+    }
+
+    fun buildRadioCandidatePlan(
+        profile: PiperProfile,
+        seedTrack: PiperTrack,
+        maxArtists: Int,
+        maxQueries: Int,
+        maxProfileTracks: Int,
+        nowMs: Long,
+        config: PiperConfig
+    ): PiperRadioCandidatePlan {
+        val currentSeq = profile.totalInteractions
+        val seedArtistKeys = seedTrack.artists.mapNotNull { PiperNormalization.artistKey(it, profile.artistsById) }
+        val seedState = PiperProfileUpdater.resolveTrackState(profile, seedTrack)
+        val seedLanguage = PiperLanguage.inferTrackLanguage(
+            track = seedTrack,
+            artistKeys = seedArtistKeys,
+            artistLanguages = profile.artistLanguages,
+            existingTrackLanguage = seedState?.language,
+            artistLanguageCounts = profile.artistLanguageCounts
+        )
+
+        val pickedNormNames = HashSet<String>()
+        val artistTargets = ArrayList<PiperArtistTarget>(maxArtists)
+        fun addTarget(name: String, browseId: String?, lang: String?) {
+            if (artistTargets.size >= maxArtists) return
+            val norm = PiperNormalization.normalizeText(name)
+            if (norm.isEmpty() || !pickedNormNames.add(norm)) return
+            artistTargets += PiperArtistTarget(name = name, browseId = browseId, language = lang)
+        }
+
+        // 1. Seed artist(s)
+        for (artist in seedTrack.artists) {
+            val key = PiperNormalization.artistKey(artist, profile.artistsById)
+            val state = key?.let { profile.artists[it] }
+            if (state?.isBlocked == true) continue
+            val browseId = artist.id?.takeIf { it.isNotBlank() }
+                ?: state?.externalIds?.firstOrNull { it.startsWith("UC") }
+                ?: state?.externalIds?.firstOrNull()
+            addTarget(
+                name = state?.displayName ?: artist.name,
+                browseId = browseId,
+                lang = key?.let { profile.artistLanguages[it] } ?: seedLanguage
+            )
+        }
+
+        // 2. Co-occurrence neighbors of seed artist(s)
+        val coOccurringKeys = seedArtistKeys
+            .flatMap { anchor ->
+                profile.artistCoOccurrence[anchor]?.entries.orEmpty().map { it.key to it.value }
+            }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, scores) -> scores.max() }
+            .entries
+            .sortedByDescending { it.value }
+            .map { it.key }
+        for (neighborKey in coOccurringKeys) {
+            if (artistTargets.size >= maxArtists) break
+            val state = profile.artists[neighborKey]?.takeIf { !it.isBlocked } ?: continue
+            val neighborLang = profile.artistLanguages[neighborKey]
+            if (config.strictRadioLanguageMatch && seedLanguage != null && neighborLang != null && neighborLang != seedLanguage) {
+                continue
+            }
+            addTarget(
+                name = state.displayName,
+                browseId = state.externalIds.firstOrNull { it.startsWith("UC") } ?: state.externalIds.firstOrNull(),
+                lang = neighborLang
+            )
+        }
+
+        // 3. Same-language liked/followed artists from profile
+        val sameLanguageStates = profile.artists.values
+            .asSequence()
+            .filter { state ->
+                if (state.isBlocked) return@filter false
+                val lang = profile.artistLanguages[state.key]
+                if (seedLanguage != null) lang == seedLanguage else true
+            }
+            .sortedByDescending { state ->
+                effectiveEntityAffinity(state, nowMs, currentSeq, config) +
+                    if (state.isFollowed) config.followedArtistRecommendBoost else 0.0
+            }
+        for (state in sameLanguageStates) {
+            if (artistTargets.size >= maxArtists) break
+            addTarget(
+                name = state.displayName,
+                browseId = state.externalIds.firstOrNull { it.startsWith("UC") } ?: state.externalIds.firstOrNull(),
+                lang = profile.artistLanguages[state.key]
+            )
+        }
+
+        val searchQueries = buildList {
+            val seedTag = seedTrack.allTags.firstOrNull()
+            if (seedLanguage != null && seedTag != null) {
+                add("$seedLanguage $seedTag songs")
+            }
+            seedTrack.artists.firstOrNull()?.name?.takeIf { it.isNotBlank() }?.let { artistName ->
+                add("$artistName songs")
+            }
+            if (seedLanguage != null) {
+                add("${PiperLanguage.displayName(seedLanguage)} songs")
+            }
+        }
+            .distinctBy { PiperNormalization.normalizeText(it) }
+            .take(maxQueries)
+
+        val coOccurringSet = coOccurringKeys.toSet()
+        val seedArtistSet = seedArtistKeys.toSet()
+        val request = RecommendationRequest(
+            limit = maxProfileTracks,
+            mode = RecommendationMode.UP_NEXT_RADIO,
+            seedTrack = seedTrack,
+            nowMs = nowMs
+        )
+        val ctx = ScoringContext.create(profile, request, config)
+
+        val profileTrackIds = profile.tracks.values
+            .asSequence()
+            .filter { state ->
+                if (state.trackId == seedTrack.id || state.isDisliked) return@filter false
+                if (state.artistKeys.any { profile.artists[it]?.isBlocked == true }) return@filter false
+                if (state.albumKey != null && profile.albums[state.albumKey]?.isBlocked == true) return@filter false
+                val lastPlayed = state.lastPlayedAtMs
+                if (lastPlayed != null && (nowMs - lastPlayed) in 0L..config.recentPlayCooldownMs) return@filter false
+                val lastSkipped = state.lastSkippedAtMs
+                if (lastSkipped != null && (nowMs - lastSkipped) in 0L..config.recentSkipCooldownMs) return@filter false
+
+                val sharesArtist = state.artistKeys.any { it in seedArtistSet || it in coOccurringSet }
+                val matchesLang = seedLanguage != null && state.language == seedLanguage
+                sharesArtist || matchesLang
+            }
+            .map { state ->
+                val syntheticTrack = PiperTrack(
+                    id = state.trackId,
+                    title = state.title,
+                    artists = state.artistKeys.mapNotNull { key ->
+                        profile.artists[key]?.let { a -> PiperArtist(id = a.externalIds.firstOrNull(), name = a.displayName) }
+                    },
+                    album = state.albumKey?.let { ak -> profile.albums[ak]?.let { PiperAlbum(title = it.displayName) } },
+                    tags = state.tags,
+                    releaseYear = state.releaseYear,
+                    language = state.language
+                )
+                state.trackId to scoreTrack(profile, syntheticTrack, request, config, ctx).score
+            }
+            .sortedByDescending { it.second }
+            .take(maxProfileTracks)
+            .map { it.first }
+            .toList()
+
+        return PiperRadioCandidatePlan(
+            seedLanguage = seedLanguage,
+            artistTargets = artistTargets,
+            searchQueries = searchQueries,
+            profileTrackIds = profileTrackIds
         )
     }
 
@@ -1128,12 +1812,13 @@ internal object PiperRecommender {
 
         val preferSeedLanguage = request.mode == RecommendationMode.UP_NEXT_RADIO && ctx.seed?.language != null
         val seedLanguage = ctx.seed?.language
+        val maxPerArtist = (request.maxPerArtist ?: config.maxRecommendationsPerArtist).coerceAtLeast(1)
 
         while (remaining.isNotEmpty() && selected.size < limit) {
             val hasRemainingSeedLang = preferSeedLanguage &&
                 remaining.any { entry ->
                     entry.language == seedLanguage &&
-                        (entry.primaryKey == null || (artistCounts[entry.primaryKey] ?: 0) < config.maxRecommendationsPerArtist) &&
+                        (entry.primaryKey == null || (artistCounts[entry.primaryKey] ?: 0) < maxPerArtist) &&
                         entry.rec.score >= -0.5
                 }
 
@@ -1143,7 +1828,7 @@ internal object PiperRecommender {
                     entry.language != null &&
                         entry.language != ctx.primaryLanguage &&
                         entry.language in ctx.establishedLanguages &&
-                        (entry.primaryKey == null || (artistCounts[entry.primaryKey] ?: 0) < config.maxRecommendationsPerArtist) &&
+                        (entry.primaryKey == null || (artistCounts[entry.primaryKey] ?: 0) < maxPerArtist) &&
                         entry.rec.score >= -0.5
                 }
 
@@ -1160,7 +1845,7 @@ internal object PiperRecommender {
                 }
                 val count = entry.primaryKey?.let { artistCounts[it] ?: 0 } ?: 0
 
-                if (entry.primaryKey != null && count >= config.maxRecommendationsPerArtist) {
+                if (entry.primaryKey != null && count >= maxPerArtist) {
                     continue
                 }
 
@@ -1237,6 +1922,7 @@ internal object PiperRecommender {
         profile: PiperProfile,
         ranked: List<Recommendation>,
         allScored: List<Recommendation>,
+        ucbByTrackId: Map<String, Double>,
         request: RecommendationRequest,
         config: PiperConfig,
         ctx: ScoringContext
@@ -1245,21 +1931,22 @@ internal object PiperRecommender {
         val desiredSlots = (limit * config.explorationRatio).roundToInt().coerceAtLeast(1)
         val rankedIds = ranked.mapTo(mutableSetOf()) { it.track.id }
 
+        // LinUCB exploration: prioritize unheard tracks with high predicted upside + feature uncertainty
+        val random = Random(request.nowMs xor (profile.totalInteractions * 0x9E3779B97F4A7C15uL.toLong()))
         val novelCandidates = allScored
             .filter { rec ->
                 rec.track.id !in rankedIds &&
                     PiperProfileUpdater.resolveTrackState(profile, rec.track)?.let { it.playCount == 0 && !it.isDisliked } ?: true
             }
-            .sortedByDescending { it.score }
+            .sortedByDescending { rec ->
+                val baseUcb = ucbByTrackId[rec.track.id] ?: rec.score
+                baseUcb + random.nextDouble(0.0, 0.25)
+            }
             .take(desiredSlots * config.explorationPoolMultiplier)
 
         if (novelCandidates.isEmpty()) return ranked
 
-        // Sample from the wider pool so repeated refreshes don't always surface the same picks.
-        // Seeded from the request time + profile volume: stable within a request, varied across refreshes.
-        val random = Random(request.nowMs xor (profile.totalInteractions * 0x9E3779B97F4A7C15uL.toLong()))
         val novelPool = novelCandidates
-            .shuffled(random)
             .take(desiredSlots)
             .sortedByDescending { it.score }
 
@@ -1328,11 +2015,14 @@ internal object PiperRecommender {
                     ?.let { effectiveEntityAffinity(it, nowMs, currentSeq, config) * config.albumScoreWeight }
                     ?: 0.0
 
-                val artistScores = artistKeys.mapNotNull { profile.artists[it] }
-                    .map { effectiveEntityAffinity(it, nowMs, currentSeq, config) }
-                val artistScore = if (artistScores.isNotEmpty()) {
+                val artistStates = artistKeys.mapNotNull { profile.artists[it] }
+                val artistScores = artistStates.map { effectiveEntityAffinity(it, nowMs, currentSeq, config) }
+                var artistScore = if (artistScores.isNotEmpty()) {
                     (0.7 * artistScores.max() + 0.3 * artistScores.average()) * config.artistScoreWeight
                 } else 0.0
+                if (artistStates.any { it.isFollowed && !it.isBlocked }) {
+                    artistScore += config.followedArtistRecommendBoost
+                }
 
                 val ctxArtist = computeContextScore(profile, bucket, artistKeys, emptyList(), config)
                 val lang = PiperLanguage.canonicalizeExplicit(cand.language)
@@ -1386,11 +2076,13 @@ internal object PiperRecommender {
         val bucket = config.timeBucketAt(nowMs)
         val anchorArtists = profile.recentHistory
             .asReversed()
+            .asSequence()
             .takeWhile { (nowMs - it.timestampMs) in 0L..config.sessionWindowMs }
             .filter { it.endReason != PlaybackEndReason.SKIPPED || it.completionRatio >= config.midSkipMaxRatio }
             .flatMap { it.artistKeys }
             .distinct()
             .take(3)
+            .toList()
         val searches = profile.recentSearches.asReversed().map { search ->
             SearchSignal(
                 normalizedQuery = search.normalizedQuery,
@@ -1402,6 +2094,7 @@ internal object PiperRecommender {
         }
 
         return candidates
+            .asSequence()
             .distinctBy { it.id }
             .mapNotNull { cand ->
                 val artistKey = PiperNormalization.artistKey(PiperArtist(id = cand.id, name = cand.name), profile.artistsById)
@@ -1410,7 +2103,7 @@ internal object PiperRecommender {
 
                 var score = state?.let { effectiveEntityAffinity(it, nowMs, currentSeq, config) * config.artistScoreWeight } ?: 0.0
                 if (state?.isFollowed == true) {
-                    score += config.followArtistBonus * 0.5
+                    score += maxOf(config.followArtistBonus * 0.5, config.followedArtistRecommendBoost)
                 }
                 if (artistKey != null) {
                     score += computeContextScore(profile, bucket, listOf(artistKey), emptyList(), config)
@@ -1423,6 +2116,10 @@ internal object PiperRecommender {
                         respectLanguageBoundaries = false,
                         config = config
                     )
+                    val latentAlign = PiperTinyMl.entityTasteAlignment(profile, artistKey, bucket, nowMs, config)
+                    if (latentAlign != 0.0) {
+                        score += latentAlign * config.tinyMl.latentTasteWeight * 0.75
+                    }
                 }
 
                 val lang = PiperLanguage.canonicalizeExplicit(cand.language)
@@ -1451,6 +2148,7 @@ internal object PiperRecommender {
             .sortedByDescending { it.second }
             .take(limit)
             .map { it.first }
+            .toList()
     }
 
     fun recommendPlaylists(
@@ -1466,7 +2164,13 @@ internal object PiperRecommender {
         val topArtists = profile.artists.values
             .asSequence()
             .filter { !it.isBlocked }
-            .map { it to effectiveEntityAffinity(it, nowMs, currentSeq, config) }
+            .map {
+                val base = effectiveEntityAffinity(it, nowMs, currentSeq, config)
+                val boosted = if (it.isFollowed && it.consecutiveSkipCount < config.likeDecayAfterConsecutiveSkips) {
+                    base + config.followedArtistRecommendBoost
+                } else base
+                it to boosted
+            }
             .filter { it.second > 0.3 }
             .sortedByDescending { it.second }
             .take(25)
@@ -1484,6 +2188,7 @@ internal object PiperRecommender {
         }
 
         return candidates
+            .asSequence()
             .distinctBy { it.id }
             .map { cand ->
                 val combinedText = listOfNotNull(cand.title, cand.subtitle).joinToString(" ")
@@ -1525,6 +2230,7 @@ internal object PiperRecommender {
             .sortedByDescending { it.second }
             .take(limit)
             .map { it.first }
+            .toList()
     }
 
     private fun sigmoid(x: Double): Double = 1.0 / (1.0 + exp(-x.coerceIn(-20.0, 20.0)))
