@@ -55,6 +55,58 @@ data class PiperTinyMlConfig(
     }
 }
 
+data class PiperTakeoverConfig(
+    /** Minimum observation window (days) before Piper begins blending/adding its own suggestions. */
+    val minLearningDays: Int = 30,
+    /** Minimum distinct active calendar days with user activity before blending begins. */
+    val minLearningActiveDays: Int = 10,
+    /** Minimum knowledge score (0..1) required before leaving the Innertube observation phase. */
+    val minLearningKnowledgeScore: Double = 0.40,
+    /** Elapsed observation days before Piper takes full recommendation control over Innertube. */
+    val fullTakeoverDays: Int = 90,
+    /** Minimum distinct active calendar days required before full Piper takeover. */
+    val fullTakeoverActiveDays: Int = 25,
+    /** Minimum knowledge score (0..1) required for full Piper takeover. */
+    val fullTakeoverKnowledgeScore: Double = 0.65,
+
+    /** A skip at or below this listened duration (ms) counts as an instant skip. */
+    val instantSkipMaxMs: Long = 15_000L,
+    /** Base cooldown when an instant skip or dismissal moves an item to "suggest less". */
+    val suggestLessBaseCooldownMs: Long = 7.days.inWholeMilliseconds,
+    /** Maximum cooldown cap for repeated instant skips / dismissals. */
+    val suggestLessMaxCooldownMs: Long = 60.days.inWholeMilliseconds,
+    /** Ranking penalty applied to tracks/artists/albums/playlists currently in "suggest less". */
+    val suggestLessPenalty: Double = 2.50,
+    /** Extra positive reinforcement when the user plays a Piper queue suggestion to completion. */
+    val piperQueueCompletionBonus: Double = 0.55,
+    /** Multiplier applied when the user instant-skips a Piper queue suggestion. */
+    val piperQueueInstantSkipMultiplier: Double = 1.60,
+
+    // Playlist & explicit suggestion click signals
+    val playlistCompletionDelta: Double = 0.50,
+    val playlistEarlySkipDelta: Double = -0.35,
+    val playlistBookmarkBonus: Double = 1.60,
+    val playlistBlockPenalty: Double = -4.00,
+    val albumLoveBonus: Double = 1.60,
+    val artistBookmarkBonus: Double = 1.20,
+    val suggestionClickTrackDelta: Double = 0.25,
+    val suggestionClickEntityDelta: Double = 0.30,
+    val enqueueTrackBonus: Double = 0.70,
+    val enqueueEntityDelta: Double = 0.25
+) {
+    init {
+        require(minLearningDays >= 0 && fullTakeoverDays >= minLearningDays) {
+            "Takeover day thresholds must be non-negative and ascending"
+        }
+        require(minLearningActiveDays >= 0 && fullTakeoverActiveDays >= minLearningActiveDays) {
+            "Active learning day thresholds must be non-negative and ascending"
+        }
+        require(instantSkipMaxMs > 0L && suggestLessBaseCooldownMs > 0L && suggestLessMaxCooldownMs >= suggestLessBaseCooldownMs) {
+            "Suggest-less timing thresholds must be valid"
+        }
+    }
+}
+
 data class PiperConfig(
     // Playback classification thresholds
     val earlySkipMaxRatio: Double = 0.25,
@@ -223,13 +275,15 @@ data class PiperConfig(
     val maxTrackedTracks: Int = 2_000,
     val maxTrackedArtists: Int = 500,
     val maxTrackedAlbums: Int = 500,
+    val maxTrackedPlaylists: Int = 300,
     val maxTrackedTags: Int = 200,
     val maxTrackedLanguages: Int = 50,
     val maxRecentSearches: Int = 50,
     val maxRecentHistory: Int = 200,
 
     val smart: PiperSmartConfig = PiperSmartConfig(),
-    val tinyMl: PiperTinyMlConfig = PiperTinyMlConfig()
+    val tinyMl: PiperTinyMlConfig = PiperTinyMlConfig(),
+    val takeover: PiperTakeoverConfig = PiperTakeoverConfig()
 ) {
     val recommendationPickMultiplier: Double get() = smart.recommendationPickMultiplier
     val radioAutoplaySkipMultiplier: Double get() = smart.radioAutoplaySkipMultiplier
@@ -241,6 +295,29 @@ data class PiperConfig(
     val consecutiveArtistPenalty: Double get() = smart.consecutiveArtistPenalty
     val recentArtistWindowPenalty: Double get() = smart.recentArtistWindowPenalty
     val consecutiveAlbumPenalty: Double get() = smart.consecutiveAlbumPenalty
+
+    val minLearningDays: Int get() = takeover.minLearningDays
+    val minLearningActiveDays: Int get() = takeover.minLearningActiveDays
+    val minLearningKnowledgeScore: Double get() = takeover.minLearningKnowledgeScore
+    val fullTakeoverDays: Int get() = takeover.fullTakeoverDays
+    val fullTakeoverActiveDays: Int get() = takeover.fullTakeoverActiveDays
+    val fullTakeoverKnowledgeScore: Double get() = takeover.fullTakeoverKnowledgeScore
+    val instantSkipMaxMs: Long get() = takeover.instantSkipMaxMs
+    val suggestLessBaseCooldownMs: Long get() = takeover.suggestLessBaseCooldownMs
+    val suggestLessMaxCooldownMs: Long get() = takeover.suggestLessMaxCooldownMs
+    val suggestLessPenalty: Double get() = takeover.suggestLessPenalty
+    val piperQueueCompletionBonus: Double get() = takeover.piperQueueCompletionBonus
+    val piperQueueInstantSkipMultiplier: Double get() = takeover.piperQueueInstantSkipMultiplier
+    val playlistCompletionDelta: Double get() = takeover.playlistCompletionDelta
+    val playlistEarlySkipDelta: Double get() = takeover.playlistEarlySkipDelta
+    val playlistBookmarkBonus: Double get() = takeover.playlistBookmarkBonus
+    val playlistBlockPenalty: Double get() = takeover.playlistBlockPenalty
+    val albumLoveBonus: Double get() = takeover.albumLoveBonus
+    val artistBookmarkBonus: Double get() = takeover.artistBookmarkBonus
+    val suggestionClickTrackDelta: Double get() = takeover.suggestionClickTrackDelta
+    val suggestionClickEntityDelta: Double get() = takeover.suggestionClickEntityDelta
+    val enqueueTrackBonus: Double get() = takeover.enqueueTrackBonus
+    val enqueueEntityDelta: Double get() = takeover.enqueueEntityDelta
 
     init {
         require(earlySkipMaxRatio in 0.0..1.0 && midSkipMaxRatio in 0.0..1.0 && completionMinRatio in 0.0..1.0) {
@@ -270,7 +347,8 @@ data class PiperConfig(
         require(maxRecommendationsPerArtist >= 1) { "maxRecommendationsPerArtist must be >= 1" }
         require(artistRepeatRankDecay in 0.0..1.0) { "artistRepeatRankDecay must be within 0..1" }
         require(maxTrackedTracks > 0 && maxTrackedArtists > 0 && maxTrackedAlbums > 0 &&
-            maxTrackedTags > 0 && maxTrackedLanguages > 0 && maxRecentSearches >= 0 && maxRecentHistory >= 0) {
+            maxTrackedPlaylists > 0 && maxTrackedTags > 0 && maxTrackedLanguages > 0 &&
+            maxRecentSearches >= 0 && maxRecentHistory >= 0) {
             "Capacity limits must be positive"
         }
     }
@@ -279,4 +357,12 @@ data class PiperConfig(
     fun timeBucketAt(timestampMs: Long): TimeBucket =
         if (zoneId != null) TimeBucket.fromTimestamp(timestampMs, zoneId)
         else TimeBucket.fromTimestamp(timestampMs, utcOffsetSeconds)
+
+    /** Resolves the local calendar epoch day for [timestampMs]. */
+    fun epochDayAt(timestampMs: Long): Long {
+        val zone = zoneId
+            ?: utcOffsetSeconds?.let { java.time.ZoneOffset.ofTotalSeconds(it) }
+            ?: ZoneId.systemDefault()
+        return java.time.Instant.ofEpochMilli(timestampMs).atZone(zone).toLocalDate().toEpochDay()
+    }
 }

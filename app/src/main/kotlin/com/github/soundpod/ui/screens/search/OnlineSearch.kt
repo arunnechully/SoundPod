@@ -48,6 +48,7 @@ import com.github.soundpod.utils.forcePlay
 @Composable
 fun OnlineSearch(
     query: String = "",
+    fromSuggestion: Boolean = false,
     songResults: List<Innertube.SongItem>?,
     albumResults: List<Innertube.AlbumItem>?,
     artistResults: List<Innertube.ArtistItem>?,
@@ -110,7 +111,8 @@ fun OnlineSearch(
                                             albumId = song.album?.endpoint?.browseId,
                                             albumTitle = song.album?.name,
                                             artistId = song.authors?.firstOrNull()?.endpoint?.browseId,
-                                            artistName = song.authors?.firstOrNull()?.name
+                                            artistName = song.authors?.firstOrNull()?.name,
+                                            fromSuggestion = fromSuggestion
                                         )
                                         binder?.stopRadio()
                                         binder?.player?.forcePlay(mediaItem)
@@ -169,7 +171,8 @@ fun OnlineSearch(
                                         targetType = SearchTargetType.TRACK,
                                         mediaItem = mediaItem,
                                         artistId = video.authors?.firstOrNull()?.endpoint?.browseId,
-                                        artistName = video.authors?.firstOrNull()?.name
+                                        artistName = video.authors?.firstOrNull()?.name,
+                                        fromSuggestion = fromSuggestion
                                     )
                                     binder?.stopRadio()
                                     binder?.player?.forcePlay(mediaItem)
@@ -228,7 +231,8 @@ fun OnlineSearch(
                                             albumId = album.key,
                                             albumTitle = album.info?.name,
                                             artistId = album.authors?.firstOrNull()?.endpoint?.browseId,
-                                            artistName = album.authors?.firstOrNull()?.name
+                                            artistName = album.authors?.firstOrNull()?.name,
+                                            fromSuggestion = fromSuggestion
                                         )
                                         onAlbumClick(album.key)
                                     }
@@ -272,7 +276,8 @@ fun OnlineSearch(
                                             query = query,
                                             targetType = SearchTargetType.ARTIST,
                                             artistId = artist.key,
-                                            artistName = artist.info?.name
+                                            artistName = artist.info?.name,
+                                            fromSuggestion = fromSuggestion
                                         )
                                         onArtistClick(artist.key)
                                     }
@@ -313,7 +318,16 @@ fun OnlineSearch(
                                 PlaylistItem(
                                     modifier = Modifier.width(120.dp),
                                     playlist = playlist,
-                                    onClick = { onPlaylistClick(playlist.key) }
+                                    onClick = {
+                                        PiperManager.recordSearchSelection(
+                                            query = query,
+                                            targetType = SearchTargetType.PLAYLIST,
+                                            playlistId = playlist.key,
+                                            playlistTitle = playlist.info?.name,
+                                            fromSuggestion = fromSuggestion
+                                        )
+                                        onPlaylistClick(playlist.key)
+                                    }
                                 )
                             }
                         }

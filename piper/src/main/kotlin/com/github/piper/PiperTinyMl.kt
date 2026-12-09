@@ -171,9 +171,10 @@ internal object PiperTinyMl {
             0.0
         }
 
+        val sessionDecay = sessionDecayFactor(state, inputs.nowMs, config).toDouble()
         val sessionVec = decayedSessionVector(state, inputs.nowMs, config)
         val sessionMomentum = if (inputs.allowGlobalHistory && hasNorm(trackEmb) && hasNorm(sessionVec)) {
-            cosineSimilarity(trackEmb, sessionVec).coerceIn(-1.0, 1.0)
+            (cosineSimilarity(trackEmb, sessionVec) * sessionDecay).coerceIn(-1.0, 1.0)
         } else {
             0.0
         }
@@ -208,10 +209,10 @@ internal object PiperTinyMl {
         }
 
         val isDislikedOrBlocked = inputs.trackState?.isDisliked == true ||
-            inputs.artistStates.any { it.isBlocked } ||
-            inputs.albumState?.isBlocked == true
+                inputs.artistStates.any { it.isBlocked } ||
+                inputs.albumState?.isBlocked == true
         val isLikedOrFollowed = inputs.trackState?.isLiked == true ||
-            inputs.artistStates.any { it.isFollowed && !it.isBlocked }
+                inputs.artistStates.any { it.isFollowed && !it.isBlocked }
         x[F_EXPLICIT_ENDORSEMENT] = when {
             isDislikedOrBlocked -> -1.0
             isLikedOrFollowed && posMask -> 1.0
@@ -239,11 +240,13 @@ internal object PiperTinyMl {
         config: PiperConfig
     ): Prediction {
         val hiddenUnits = config.tinyMl.hiddenUnits
-        val initialized = isWeightsInitialized(state, hiddenUnits)
-        val linW = if (initialized) state.linearWeights else PRIOR_LINEAR_WEIGHTS.toList()
-        val hidW = if (initialized) state.hiddenWeights else defaultHiddenWeights(hiddenUnits)
-        val hidB = if (initialized) state.hiddenBias else defaultHiddenBias(hiddenUnits)
-        val outW = if (initialized) state.outputWeights else defaultOutputWeights(hiddenUnits)
+        val linearInit = isLinearInitialized(state)
+        val mlpInit = isMlpInitialized(state, hiddenUnits)
+
+        val linW = if (linearInit) state.linearWeights else PRIOR_LINEAR_WEIGHTS.toList()
+        val hidW = if (mlpInit) state.hiddenWeights else defaultHiddenWeights(hiddenUnits)
+        val hidB = if (mlpInit) state.hiddenBias else defaultHiddenBias(hiddenUnits)
+        val outW = if (mlpInit) state.outputWeights else defaultOutputWeights(hiddenUnits)
 
         var linear = 0.0
         for (j in 0 until FEATURE_COUNT) {
@@ -423,11 +426,13 @@ internal object PiperTinyMl {
             durationMs = track.durationMs
         )
 
-        val embeddings = state.entityEmbeddings.mapValues { it.value.toFloatArray() }.toMutableMap()
+        val dirtyEmbeddings = HashMap<String, FloatArray>()
         val lastUsed = state.entityEmbeddingLastUsedMs.toMutableMap()
 
         fun getVec(key: String): FloatArray =
-            embeddings[key] ?: baseVector(key, dim)
+            dirtyEmbeddings[key]
+                ?: state.entityEmbeddings[key]?.toFloatArray()
+                ?: baseVector(key, dim)
 
         fun composeFromMap(items: List<Pair<String, Double>>): FloatArray {
             val acc = FloatArray(dim)
@@ -462,7 +467,7 @@ internal object PiperTinyMl {
             for ((key, weight) in components) {
                 val vec = getVec(key)
                 moveToward(vec, entityAnchor, (eta * 0.55 * weight).toFloat(), maxNorm = 1.5f)
-                embeddings[key] = vec
+                dirtyEmbeddings[key] = vec
                 lastUsed[key] = nowMs
             }
         } else {
@@ -475,7 +480,7 @@ internal object PiperTinyMl {
                 for ((key, weight) in components) {
                     val vec = getVec(key)
                     moveAway(vec, sessionVec, (eta * 0.25 * weight).toFloat(), maxNorm = 1.5f)
-                    embeddings[key] = vec
+                    dirtyEmbeddings[key] = vec
                     lastUsed[key] = nowMs
                 }
             }
@@ -516,13 +521,13 @@ internal object PiperTinyMl {
                 for ((key, weight) in components) {
                     val vec = getVec(key)
                     moveToward(vec, anchorVec, (sgnsGrad * weight).toFloat(), maxNorm = 1.5f)
-                    embeddings[key] = vec
+                    dirtyEmbeddings[key] = vec
                     lastUsed[key] = nowMs
                 }
                 for ((key, weight) in anchorComps) {
                     val vec = getVec(key)
                     moveToward(vec, trackVec, (sgnsGrad * weight).toFloat(), maxNorm = 1.5f)
-                    embeddings[key] = vec
+                    dirtyEmbeddings[key] = vec
                     lastUsed[key] = nowMs
                 }
             } else {
@@ -530,7 +535,7 @@ internal object PiperTinyMl {
                 for ((key, weight) in components) {
                     val vec = getVec(key)
                     moveAway(vec, anchorVec, (negGrad * weight).toFloat(), maxNorm = 1.5f)
-                    embeddings[key] = vec
+                    dirtyEmbeddings[key] = vec
                     lastUsed[key] = nowMs
                 }
             }
@@ -545,19 +550,29 @@ internal object PiperTinyMl {
             strength = strength
         )
 
-        // Prune entity embeddings if needed
+        // Merge only dirty embeddings, then prune if needed
+        val mergedEmbeddings = if (dirtyEmbeddings.isEmpty()) {
+            state.entityEmbeddings
+        } else {
+            state.entityEmbeddings.toMutableMap().apply {
+                for ((k, v) in dirtyEmbeddings) {
+                    put(k, v.toList())
+                }
+            }
+        }
+
         val maxEnt = mlCfg.maxEntityEmbeddings
         val prunedEmbeddings: Map<String, List<Float>>
         val prunedLastUsed: Map<String, Long>
-        if (embeddings.size > maxEnt) {
+        if (mergedEmbeddings.size > maxEnt) {
             val keepKeys = lastUsed.entries
                 .sortedByDescending { it.value }
                 .take(maxEnt)
                 .mapTo(HashSet()) { it.key }
-            prunedEmbeddings = embeddings.filterKeys { it in keepKeys }.mapValues { it.value.toList() }
+            prunedEmbeddings = mergedEmbeddings.filterKeys { it in keepKeys }
             prunedLastUsed = lastUsed.filterKeys { it in keepKeys }
         } else {
-            prunedEmbeddings = embeddings.mapValues { it.value.toList() }
+            prunedEmbeddings = mergedEmbeddings
             prunedLastUsed = lastUsed
         }
 
@@ -797,44 +812,54 @@ internal object PiperTinyMl {
         return out
     }
 
+    private fun sessionDecayFactor(state: PiperTinyMlState, nowMs: Long, config: PiperConfig): Float {
+        if (state.sessionUpdatedAtMs <= 0L || nowMs <= state.sessionUpdatedAtMs) return 1.0f
+        val elapsed = (nowMs - state.sessionUpdatedAtMs).toDouble()
+        val halfLife = config.tinyMl.sessionMomentumHalfLifeMs.toDouble().coerceAtLeast(1.0)
+        return 0.5.pow(elapsed / halfLife).toFloat()
+    }
+
     private fun decayedSessionVector(state: PiperTinyMlState, nowMs: Long, config: PiperConfig): FloatArray {
         val dim = config.tinyMl.embeddingDim
         val raw = toFloatArrayOrZero(state.sessionTaste, dim)
-        if (!hasNorm(raw) || state.sessionUpdatedAtMs <= 0L || nowMs <= state.sessionUpdatedAtMs) {
-            return raw
+        if (!hasNorm(raw)) return raw
+        val decay = sessionDecayFactor(state, nowMs, config)
+        if (decay < 1.0f) {
+            for (d in 0 until dim) raw[d] *= decay
         }
-        val elapsed = (nowMs - state.sessionUpdatedAtMs).toDouble()
-        val halfLife = config.tinyMl.sessionMomentumHalfLifeMs.toDouble().coerceAtLeast(1.0)
-        val decay = 0.5.pow(elapsed / halfLife).toFloat()
-        for (d in 0 until dim) raw[d] *= decay
         return raw
     }
 
     private fun ensureWeights(state: PiperTinyMlState, hiddenUnits: Int): PiperTinyMlState {
-        if (isWeightsInitialized(state, hiddenUnits)) return state
+        val linearInit = isLinearInitialized(state)
+        val mlpInit = isMlpInitialized(state, hiddenUnits)
+        if (linearInit && mlpInit) return state
+
         return state.copy(
-            linearWeights = PRIOR_LINEAR_WEIGHTS.toList(),
-            hiddenWeights = defaultHiddenWeights(hiddenUnits),
-            hiddenBias = defaultHiddenBias(hiddenUnits),
-            outputWeights = defaultOutputWeights(hiddenUnits),
-            linearRms = List(FEATURE_COUNT) { 0.0 },
-            hiddenRms = List(hiddenUnits * FEATURE_COUNT) { 0.0 },
-            hiddenBiasRms = List(hiddenUnits) { 0.0 },
-            outputRms = List(hiddenUnits) { 0.0 },
-            featureCounts = if (state.featureCounts.size == FEATURE_COUNT) state.featureCounts else List(FEATURE_COUNT) { 0.0 }
+            linearWeights = if (linearInit) state.linearWeights else PRIOR_LINEAR_WEIGHTS.toList(),
+            linearRms = if (linearInit) state.linearRms else List(FEATURE_COUNT) { 0.0 },
+            featureCounts = if (state.featureCounts.size == FEATURE_COUNT) state.featureCounts else List(FEATURE_COUNT) { 0.0 },
+            hiddenWeights = if (mlpInit) state.hiddenWeights else defaultHiddenWeights(hiddenUnits),
+            hiddenBias = if (mlpInit) state.hiddenBias else defaultHiddenBias(hiddenUnits),
+            outputWeights = if (mlpInit) state.outputWeights else defaultOutputWeights(hiddenUnits),
+            hiddenRms = if (mlpInit) state.hiddenRms else List(hiddenUnits * FEATURE_COUNT) { 0.0 },
+            hiddenBiasRms = if (mlpInit) state.hiddenBiasRms else List(hiddenUnits) { 0.0 },
+            outputRms = if (mlpInit) state.outputRms else List(hiddenUnits) { 0.0 }
         )
     }
 
-    private fun isWeightsInitialized(state: PiperTinyMlState, hiddenUnits: Int): Boolean =
+    private fun isLinearInitialized(state: PiperTinyMlState): Boolean =
         state.linearWeights.size == FEATURE_COUNT &&
-            state.hiddenWeights.size == hiddenUnits * FEATURE_COUNT &&
-            state.hiddenBias.size == hiddenUnits &&
-            state.outputWeights.size == hiddenUnits &&
-            state.linearRms.size == FEATURE_COUNT &&
-            state.hiddenRms.size == hiddenUnits * FEATURE_COUNT &&
-            state.hiddenBiasRms.size == hiddenUnits &&
-            state.outputRms.size == hiddenUnits &&
-            state.featureCounts.size == FEATURE_COUNT
+                state.linearRms.size == FEATURE_COUNT &&
+                state.featureCounts.size == FEATURE_COUNT
+
+    private fun isMlpInitialized(state: PiperTinyMlState, hiddenUnits: Int): Boolean =
+        state.hiddenWeights.size == hiddenUnits * FEATURE_COUNT &&
+                state.hiddenBias.size == hiddenUnits &&
+                state.outputWeights.size == hiddenUnits &&
+                state.hiddenRms.size == hiddenUnits * FEATURE_COUNT &&
+                state.hiddenBiasRms.size == hiddenUnits &&
+                state.outputRms.size == hiddenUnits
 
     private fun defaultHiddenWeights(hiddenUnits: Int): List<Double> {
         var seed = 0x50495045524D4C21L

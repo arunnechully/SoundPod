@@ -303,7 +303,15 @@ fun SearchResult(
                         itemContent = { playlist, _, _ ->
                             PlaylistItem(
                                 playlist = playlist,
-                                onClick = { onPlaylistClick(playlist.key) }
+                                onClick = {
+                                    PiperManager.recordSearchSelection(
+                                        query = query,
+                                        targetType = SearchTargetType.PLAYLIST,
+                                        playlistId = playlist.key,
+                                        playlistTitle = playlist.info?.name
+                                    )
+                                    onPlaylistClick(playlist.key)
+                                }
                             )
                         },
                         itemPlaceholderContent = { ItemPlaceholder() }

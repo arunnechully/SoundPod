@@ -477,4 +477,9 @@
     <string name="personalization_status_familiar">Temel zevkini biliyor</string>
     <string name="personalization_progress_description">Sanatçılarını, ruh hallerini, dillerini ve dinleme alışkanlıklarını öğrendikçe otomatik olarak uyum sağlar.</string>
     <string name="personalization_ready_description">Hızlı Seçimler, radyo ve sık çalınanlar dinleme alışkanlıklarına göre uyarlandı.</string>
+    <string name="taste_phase_observing_days">Innertube’dan öğreniyor • Piper karışımına %1$d gün kaldı</string>
+    <string name="taste_phase_observing_ready">Innertube’dan öğreniyor • Dinleme kalıpları netleşiyor</string>
+    <string name="taste_phase_blending_days">Piper %%%1$d etkin • Tam kontrole %2$d gün kaldı</string>
+    <string name="taste_phase_blending_ready">Piper %%%1$d etkin • Tam kontrol öncesi son ayarlar</string>
+    <string name="taste_phase_piper_controlled">Tam kontrol Piper’da • Innertube yalnızca şarkı, arama ve çalma listeleri için kullanılır</string>
 </resources>

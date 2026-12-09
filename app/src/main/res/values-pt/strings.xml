@@ -477,4 +477,9 @@
     <string name="personalization_status_familiar">Conhece seus gostos principais</string>
     <string name="personalization_progress_description">Adapta-se automaticamente conforme aprende seus artistas, estilos, idiomas e hábitos de escuta.</string>
     <string name="personalization_ready_description">Escolhas rápidas, rádio e mais tocadas estão adaptadas aos seus hábitos de escuta.</string>
+    <string name="taste_phase_observing_days">Aprendendo com o Innertube • %1$d dias para mesclar com o Piper</string>
+    <string name="taste_phase_observing_ready">Aprendendo com o Innertube • Consolidando seus padrões</string>
+    <string name="taste_phase_blending_days">Piper %1$d%% ativo • %2$d dias para controle total</string>
+    <string name="taste_phase_blending_ready">Piper %1$d%% ativo • Ajustando antes do controle total</string>
+    <string name="taste_phase_piper_controlled">Piper no controle total • Innertube apenas para busca e playlists</string>
 </resources>

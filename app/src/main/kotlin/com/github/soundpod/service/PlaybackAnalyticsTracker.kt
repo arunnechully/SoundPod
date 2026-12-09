@@ -32,24 +32,25 @@ class PlaybackAnalyticsTracker : PlaybackStatsListener.Callback {
         val totalPlayTimeMs = playbackStats.totalPlayTimeMs
         val durationMs = window.durationMs.takeIf { it != C.TIME_UNSET && it > 0L }
 
-        if (totalPlayTimeMs >= 1_000L) {
-            val transitionReason = lastTransitionReason
-            val explicitRepeat = transitionReason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
-            val endReason = when (transitionReason) {
-                Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
-                Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> PlaybackEndReason.COMPLETED
-                Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> {
-                    if (lastSeekWasBackward) PlaybackEndReason.INTERRUPTED else PlaybackEndReason.SKIPPED
-                }
-                Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED -> {
-                    if (durationMs != null && totalPlayTimeMs < durationMs * 0.75) {
-                        PlaybackEndReason.SKIPPED
-                    } else {
-                        PlaybackEndReason.REPLACED
-                    }
-                }
-                else -> PlaybackEndReason.UNKNOWN
+        val transitionReason = lastTransitionReason
+        val explicitRepeat = transitionReason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+        val endReason = when (transitionReason) {
+            Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
+            Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> PlaybackEndReason.COMPLETED
+            Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> {
+                if (lastSeekWasBackward) PlaybackEndReason.INTERRUPTED else PlaybackEndReason.SKIPPED
             }
+            Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED -> {
+                if (durationMs != null && totalPlayTimeMs < durationMs * 0.75) {
+                    PlaybackEndReason.SKIPPED
+                } else {
+                    PlaybackEndReason.REPLACED
+                }
+            }
+            else -> PlaybackEndReason.UNKNOWN
+        }
+
+        if (totalPlayTimeMs >= 1_000L || endReason == PlaybackEndReason.SKIPPED) {
             PiperManager.recordPlayback(
                 mediaItem = mediaItem,
                 listenedMs = totalPlayTimeMs,

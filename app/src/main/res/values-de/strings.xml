@@ -477,4 +477,9 @@
     <string name="personalization_status_familiar">Kennt deinen Musikgeschmack</string>
     <string name="personalization_progress_description">Passt sich automatisch an, während deine Künstler, Stimmungen, Sprachen und Hörgewohnheiten gelernt werden.</string>
     <string name="personalization_ready_description">Quick Picks, Radio und Dauerbrenner sind auf deine Hörgewohnheiten abgestimmt.</string>
+    <string name="taste_phase_observing_days">Lernt von Innertube • %1$d Tage bis zur Piper-Mischung</string>
+    <string name="taste_phase_observing_ready">Lernt von Innertube • Mustererkennung wird gefestigt</string>
+    <string name="taste_phase_blending_days">Piper %1$d%% aktiv • %2$d Tage bis zur vollen Kontrolle</string>
+    <string name="taste_phase_blending_ready">Piper %1$d%% aktiv • Feinschliff vor voller Kontrolle</string>
+    <string name="taste_phase_piper_controlled">Piper übernimmt vollständig • Innertube nur für Suche &amp; Playlists</string>
 </resources>

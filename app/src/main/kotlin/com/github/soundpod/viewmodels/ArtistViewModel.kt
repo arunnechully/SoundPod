@@ -33,8 +33,10 @@ class ArtistViewModel : ViewModel() {
 
     fun toggleBookmark() {
         val currentArtist = artist ?: return
-        val bookmarkedAt = if (currentArtist.bookmarkedAt == null) System.currentTimeMillis() else null
+        val bookmarked = currentArtist.bookmarkedAt == null
+        val bookmarkedAt = if (bookmarked) System.currentTimeMillis() else null
         val updatedArtist = currentArtist.copy(bookmarkedAt = bookmarkedAt)
+        PiperManager.onArtistBookmarked(currentArtist.id, currentArtist.name, bookmarked)
         viewModelScope.launch(Dispatchers.IO) {
             db.update(updatedArtist)
         }

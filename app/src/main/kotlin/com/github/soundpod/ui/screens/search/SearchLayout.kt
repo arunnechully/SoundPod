@@ -99,24 +99,26 @@ fun NewSearchLayout(
     val currentQueryText = textFieldState.text.toString()
 
     var confirmedSearchQuery: String? by rememberSaveable { mutableStateOf(null) }
+    var searchFromSuggestion by rememberSaveable { mutableStateOf(false) }
     var history: List<SearchQuery> by remember { mutableStateOf(emptyList()) }
     var suggestionsResult: Result<List<String>?>? by remember { mutableStateOf(null) }
     var isLoadingSuggestions by remember { mutableStateOf(false) }
 
     val focusRequester = remember { FocusRequester() }
 
-    val performSearch: (String) -> Unit = { queryText ->
+    val performSearch: (String, Boolean) -> Unit = { queryText, fromSuggestion ->
         if (queryText.isNotBlank()) {
             keyboardController?.hide()
             focusManager.clearFocus()
 
             textFieldState.setTextAndPlaceCursorAtEnd(queryText)
             confirmedSearchQuery = queryText
+            searchFromSuggestion = fromSuggestion
 
             searchViewModel.performSearch(queryText)
 
             if (!context.preferences.getBoolean(pauseSearchHistoryKey, false)) {
-                PiperManager.recordSearchQuery(queryText)
+                PiperManager.recordSearchQuery(queryText, fromSuggestion = fromSuggestion)
                 query {
                     db.insert(SearchQuery(query = queryText))
                 }
@@ -126,7 +128,7 @@ fun NewSearchLayout(
 
     val launchVoiceSearch = rememberVoiceSearchLauncher(
         context = context,
-        onSpeechResult = { spokenText -> performSearch(spokenText) }
+        onSpeechResult = { spokenText -> performSearch(spokenText, false) }
     )
 
     BackHandler(enabled = confirmedSearchQuery != null) {
@@ -192,7 +194,7 @@ fun NewSearchLayout(
                 onKeyboardAction = {
                     val queryText = textFieldState.text.toString()
                     if (queryText.isNotBlank()) {
-                        performSearch(queryText)
+                        performSearch(queryText, false)
                     }
                 }
             )
@@ -233,6 +235,7 @@ fun NewSearchLayout(
             confirmedSearchQuery != null -> {
                 OnlineSearch(
                     query = confirmedSearchQuery.orEmpty(),
+                    fromSuggestion = searchFromSuggestion,
                     songResults = searchViewModel.songResults,
                     albumResults = searchViewModel.albumResults,
                     artistResults = searchViewModel.artistResults,
@@ -272,7 +275,7 @@ fun NewSearchLayout(
                                 items(items = suggestions) { suggestion ->
                                     SettingRow(
                                         title = suggestion,
-                                        onClick = { performSearch(suggestion) },
+                                        onClick = { performSearch(suggestion, true) },
                                         verticalAlignment = Alignment.CenterVertically
                                     )
                                     HorizontalDivider(
@@ -289,7 +292,7 @@ fun NewSearchLayout(
             history.isNotEmpty() -> {
                 HistorySection(
                     history = history,
-                    onHistoryClick = { performSearch(it) },
+                    onHistoryClick = { performSearch(it, false) },
                     onDeleteClick = { item ->
                         PiperManager.removeSearchQuery(item.query)
                         query { db.delete(item) }

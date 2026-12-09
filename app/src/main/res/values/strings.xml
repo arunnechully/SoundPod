@@ -489,4 +489,9 @@
     <string name="personalization_status_familiar">Knows your core taste</string>
     <string name="personalization_progress_description">Adapts automatically as it learns your artists, moods, languages, and listening patterns.</string>
     <string name="personalization_ready_description">Quick Picks, radio, and heavy rotation are tailored to your listening habits.</string>
+    <string name="taste_phase_observing_days">Learning from Innertube • %1$d days to Piper blending</string>
+    <string name="taste_phase_observing_ready">Learning from Innertube • Building pattern confidence</string>
+    <string name="taste_phase_blending_days">Piper %1$d%% active • %2$d days to full control</string>
+    <string name="taste_phase_blending_ready">Piper %1$d%% active • Refining before full control</string>
+    <string name="taste_phase_piper_controlled">Piper in full control • Innertube only fetches songs, search &amp; playlists</string>
 </resources>

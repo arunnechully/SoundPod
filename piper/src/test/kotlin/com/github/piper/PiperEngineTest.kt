@@ -1902,4 +1902,300 @@ class PiperEngineTest {
         assertTrue(engagedKnowledge.score >= 0.70f)
         assertTrue(engagedEngine.hasEnoughDataForCandidateGeneration(nowMs = now + 1_000L))
     }
+
+    private fun seedDeepTaste(
+        engine: PiperEngine,
+        startMs: Long = 1_700_000_000_000L,
+        daySpan: Int,
+        activeDays: Int
+    ): Long {
+        var now = startMs
+        val artists = (1..7).map { idx -> PiperArtist(id = "art_deep_$idx", name = "Deep Artist $idx") }
+        val genres = listOf(
+            setOf("English", "synthpop", "indie pop"),
+            setOf("English", "dream pop", "electronic"),
+            setOf("Malayalam", "melancholic", "acoustic"),
+            setOf("English", "chillwave", "ambient"),
+            setOf("English", "indie rock", "alt"),
+            setOf("Malayalam", "folk", "cinematic"),
+            setOf("English", "shoegaze", "post-rock")
+        )
+        val years = listOf(1995, 2002, 2012, 2018, 2021, 1988, 2007)
+
+        val stepDays = if (activeDays <= 1) 0.0 else daySpan.toDouble() / (activeDays - 1)
+        for (d in 0 until activeDays) {
+            val dayBase = startMs + (d * stepDays).toLong().days.inWholeMilliseconds
+            val bucketOffset = if (d % 2 == 0) 0L else 8.hours.inWholeMilliseconds
+            val a = artists[d % artists.size]
+            val t = track(
+                id = "deep_d${d}_a${d % artists.size}",
+                title = "Deep Track $d",
+                artist = a,
+                album = PiperAlbum(id = "alb_deep_${d % 3}", title = "Deep Album ${d % 3}"),
+                genres = genres[d % genres.size],
+                releaseYear = years[d % years.size]
+            )
+            now = dayBase + bucketOffset + 10_000L
+            engine.recordPlayback(
+                t,
+                200_000L,
+                endReason = PlaybackEndReason.COMPLETED,
+                suggestionSource = SuggestionSource.INNERTUBE,
+                timestampMs = now
+            )
+            if (d < 4) {
+                engine.likeTrack(t, timestampMs = now + 1_000L)
+            }
+        }
+        engine.followArtist(artists[0], timestampMs = now + 2_000L)
+        engine.followArtist(artists[1], timestampMs = now + 3_000L)
+        engine.recordSearchQuery("synthpop night drive", fromSuggestion = true, timestampMs = now + 4_000L)
+        engine.recordSearchQuery("malayalam acoustic", fromSuggestion = false, timestampMs = now + 5_000L)
+        return now + 10_000L
+    }
+
+    @Test
+    fun `takeover status locks Innertube observation for 30 days even with heavy single-day listening then ramps to full Piper control`() {
+        val day0 = 1_700_000_000_000L
+        val engine = PiperEngine(clock = { day0 })
+
+        // Warm start with ancient historical DB timestamps must still anchor learning timeline to event.timestampMs (day0)
+        engine.warmStart(
+            seeds = listOf(
+                WarmStartSeed(
+                    track = track("ws_1", "Ancient Seed", artistA, genres = setOf("English", "synthpop"), releaseYear = 2001),
+                    playCount = 10,
+                    totalListenedMs = 2_000_000L,
+                    isLiked = true,
+                    lastPlayedAtMs = day0 - 365.days.inWholeMilliseconds
+                )
+            ),
+            timestampMs = day0
+        )
+        assertEquals(day0, engine.snapshot().learningTimeline.learningStartedAtMs)
+
+        // Heavy listening across only 1 day must stay in OBSERVING_INNERTUBE
+        val afterDay0 = seedDeepTaste(engine, startMs = day0, daySpan = 0, activeDays = 1)
+        val statusDay0 = engine.assessTakeoverStatus(nowMs = afterDay0)
+        assertEquals(PiperLearningPhase.OBSERVING_INNERTUBE, statusDay0.phase)
+        assertEquals(0.0, statusDay0.piperShare, 1e-6)
+        assertEquals(1.0, statusDay0.innertubeShare, 1e-6)
+        assertTrue(statusDay0.useInnertubeForRecommendations)
+        assertFalse(statusDay0.allowAutoQueueSuggestions)
+        assertEquals(30, statusDay0.daysRemainingToHybrid)
+
+        // 15 days / 12 active days -> still observing (< 30 elapsed days)
+        val hybridEngine = PiperEngine(clock = { day0 })
+        val after15Days = seedDeepTaste(hybridEngine, startMs = day0, daySpan = 15, activeDays = 12)
+        val status15 = hybridEngine.assessTakeoverStatus(nowMs = after15Days)
+        assertEquals(PiperLearningPhase.OBSERVING_INNERTUBE, status15.phase)
+        assertTrue(status15.daysRemainingToHybrid > 0)
+
+        // 45 days / 15 active days -> HYBRID_BLENDING (~41% Piper share)
+        val blendEngine = PiperEngine(clock = { day0 })
+        val after45Days = seedDeepTaste(blendEngine, startMs = day0, daySpan = 45, activeDays = 15)
+        val status45 = blendEngine.assessTakeoverStatus(nowMs = after45Days)
+        assertEquals(PiperLearningPhase.HYBRID_BLENDING, status45.phase)
+        assertTrue(status45.piperShare in 0.25..0.90)
+        assertTrue(status45.useInnertubeForRecommendations)
+        assertTrue(status45.allowAutoQueueSuggestions)
+
+        // 95 days / 30 active days -> PIPER_CONTROLLED (Innertube only for song fetching, not recs)
+        val fullEngine = PiperEngine(clock = { day0 })
+        val after95Days = seedDeepTaste(fullEngine, startMs = day0, daySpan = 95, activeDays = 30)
+        val status95 = fullEngine.assessTakeoverStatus(nowMs = after95Days)
+        assertEquals(PiperLearningPhase.PIPER_CONTROLLED, status95.phase)
+        assertEquals(1.0, status95.piperShare, 1e-6)
+        assertEquals(0.0, status95.innertubeShare, 1e-6)
+        assertFalse(status95.useInnertubeForRecommendations)
+        assertTrue(status95.allowAutoQueueSuggestions)
+        assertEquals(0, status95.daysRemainingToFullTakeover)
+    }
+
+    @Test
+    fun `user inputs and source provenance reactions are captured across tracks albums artists playlists and searches`() {
+        var now = 1_700_000_000_000L
+        val engine = PiperEngine(clock = { now })
+
+        val song = track("s_in", "Innertube Song", artistA, albumDiscovery)
+        val playlist = PiperPlaylist(id = "VL_chill", title = "Chill Synthwave", subtitle = "Auto")
+
+        engine.recordImpressions(
+            tracks = listOf(song),
+            albums = listOf(albumDiscovery),
+            artists = listOf(artistA),
+            playlists = listOf(playlist),
+            source = SuggestionSource.INNERTUBE,
+            timestampMs = now
+        )
+        now += 1_000L
+        engine.recordSuggestionOpened(
+            targetType = SearchTargetType.PLAYLIST,
+            source = SuggestionSource.INNERTUBE,
+            playlist = playlist,
+            timestampMs = now
+        )
+        now += 1_000L
+        engine.recordPlayback(
+            track = song,
+            listenedMs = 200_000L,
+            endReason = PlaybackEndReason.COMPLETED,
+            sourceContext = InteractionContext.RECOMMENDATION,
+            suggestionSource = SuggestionSource.INNERTUBE,
+            playlist = playlist,
+            timestampMs = now
+        )
+        now += 1_000L
+        engine.enqueueTrack(song, playNext = true, timestampMs = now)
+        engine.likeAlbum(albumDiscovery, timestampMs = now + 500L)
+        engine.bookmarkArtist(artistA, timestampMs = now + 1_000L)
+        engine.bookmarkPlaylist(playlist, timestampMs = now + 1_500L)
+        engine.recordSearchSelection(
+            query = "chill synthwave",
+            targetType = SearchTargetType.PLAYLIST,
+            playlist = playlist,
+            fromSuggestion = true,
+            timestampMs = now + 2_000L
+        )
+
+        val profile = engine.snapshot()
+        val timeline = profile.learningTimeline
+        assertEquals(1, timeline.innertubeTrackStats.shownCount)
+        assertEquals(1, timeline.innertubeTrackStats.completedCount)
+        assertEquals(1, timeline.innertubeAlbumStats.shownCount)
+        assertEquals(1, timeline.innertubeArtistStats.shownCount)
+        assertEquals(1, timeline.innertubePlaylistStats.shownCount)
+        assertEquals(1, timeline.innertubePlaylistStats.openedCount)
+        assertEquals(1, timeline.innertubePlaylistStats.completedCount)
+        assertEquals(1, timeline.searchSuggestionSelections)
+
+        assertTrue(profile.tracks.getValue("s_in").affinityScore > 1.0)
+        assertEquals(1, profile.albums.getValue(PiperNormalization.albumKey(albumDiscovery, profile.albumsById)!!).likeCount)
+        assertEquals(1, profile.artists.getValue(PiperNormalization.artistKey(artistA, profile.artistsById)!!).likeCount)
+        val plKey = PiperNormalization.playlistKey(playlist, profile.playlistsById)!!
+        assertTrue(profile.playlists.getValue(plKey).isFollowed)
+
+        // Block playlist excludes it from recommendPlaylists
+        engine.blockPlaylist(playlist, timestampMs = now + 3_000L)
+        val otherPl = PiperPlaylistCandidate(id = "VL_other", title = "Evening Mix")
+        val rankedPlaylists = engine.recommendPlaylists(
+            candidates = listOf(PiperPlaylistCandidate(id = "VL_chill", title = "Chill Synthwave"), otherPl),
+            nowMs = now + 4_000L
+        )
+        assertEquals(listOf("VL_other"), rankedPlaylists.map { it.id })
+    }
+
+    @Test
+    fun `instant skip triggers suggest-less cooldown for tracks artists albums and playlists while full play reinforces Piper queue suggestions`() {
+        val day0 = 1_700_000_000_000L
+        val engine = PiperEngine(clock = { day0 })
+        var now = seedDeepTaste(engine, startMs = day0, daySpan = 45, activeDays = 15)
+
+        val goodPiperSong = track("piper_good", "Piper Gem", artistA, albumDiscovery)
+        val skipArtist = PiperArtist(id = "UC_skip", name = "Instant Skip Artist")
+        val skipAlbum = PiperAlbum(id = "alb_skip", title = "Instant Skip Album")
+        val skipSong = track("piper_bad", "Piper Skip", skipArtist, skipAlbum)
+        val skipPlaylist = PiperPlaylist(id = "VL_bad", title = "Instant Skip Playlist")
+        val skipPlaylistTrack = track("pl_bad_1", "Bad Playlist Song", PiperArtist(name = "Pl Artist"))
+
+        // Full play of a Piper queue suggestion boosts affinity & Piper stats
+        now += 10_000L
+        engine.recordPlayback(
+            track = goodPiperSong,
+            listenedMs = 200_000L,
+            endReason = PlaybackEndReason.COMPLETED,
+            sourceContext = InteractionContext.PIPER_QUEUE_SUGGESTION,
+            suggestionSource = SuggestionSource.PIPER,
+            timestampMs = now
+        )
+        assertEquals(1, engine.snapshot().learningTimeline.piperTrackStats.completedCount)
+        assertTrue(engine.snapshot().tracks.getValue("piper_good").affinityScore > 1.5)
+
+        // Instant skip (<= 15s) of a Piper queue suggestion moves track, unestablished artist, album, and playlist to suggest-less
+        now += 10_000L
+        engine.recordPlayback(
+            track = skipSong,
+            listenedMs = 4_000L,
+            endReason = PlaybackEndReason.SKIPPED,
+            sourceContext = InteractionContext.PIPER_QUEUE_SUGGESTION,
+            suggestionSource = SuggestionSource.PIPER,
+            timestampMs = now
+        )
+        now += 10_000L
+        engine.recordPlayback(
+            track = skipPlaylistTrack,
+            listenedMs = 3_000L,
+            endReason = PlaybackEndReason.SKIPPED,
+            sourceContext = InteractionContext.PLAYLIST,
+            suggestionSource = SuggestionSource.INNERTUBE,
+            playlist = skipPlaylist,
+            timestampMs = now
+        )
+
+        val afterSkip = engine.snapshot()
+        assertEquals(1, afterSkip.learningTimeline.piperTrackStats.instantSkippedCount)
+        assertTrue((afterSkip.tracks.getValue("piper_bad").suggestLessUntilMs ?: 0L) > now)
+        assertTrue((afterSkip.artists.getValue(PiperNormalization.artistKey(skipArtist, afterSkip.artistsById)!!).suggestLessUntilMs ?: 0L) > now)
+        assertTrue((afterSkip.albums.getValue(PiperNormalization.albumKey(skipAlbum, afterSkip.albumsById)!!).suggestLessUntilMs ?: 0L) > now)
+        assertTrue((afterSkip.playlists.getValue(PiperNormalization.playlistKey(skipPlaylist, afterSkip.playlistsById)!!).suggestLessUntilMs ?: 0L) > now)
+
+        // Auto-queue selection must include goodPiperSong and exclude suggest-less piper_bad
+        val queued = engine.selectQueueSuggestionTrackIds(limit = 5, nowMs = now + 50.minutes.inWholeMilliseconds)
+        assertFalse("piper_bad" in queued)
+        assertTrue("piper_good" in queued)
+
+        // Suggest-less album & artist also get penalized in recommendAlbums / recommendArtists / recommendPlaylists
+        val neutralAlbum = PiperAlbumCandidate(id = "alb_neutral", title = "Neutral Album", artists = listOf(artistB))
+        val rankedAlbums = engine.recommendAlbums(
+            candidates = listOf(PiperAlbumCandidate(id = "alb_skip", title = "Instant Skip Album", artists = listOf(skipArtist)), neutralAlbum),
+            nowMs = now + 1_000L
+        )
+        assertEquals("alb_neutral", rankedAlbums.first().id)
+
+        // EntityDismissed also puts an artist/album/playlist into suggest-less
+        val dismissedArtist = PiperArtist(id = "UC_dism", name = "Dismissed Artist")
+        engine.dismissEntity(SearchTargetType.ARTIST, source = SuggestionSource.INNERTUBE, artist = dismissedArtist, timestampMs = now + 2_000L)
+        assertTrue((engine.snapshot().artists.getValue(PiperNormalization.artistKey(dismissedArtist, engine.snapshot().artistsById)!!).suggestLessUntilMs ?: 0L) > now + 2_000L)
+
+        // Full completion clears track suggest-less
+        now += 5_000L
+        engine.recordPlayback(skipSong, 200_000L, endReason = PlaybackEndReason.COMPLETED, timestampMs = now)
+        assertEquals(null, engine.snapshot().tracks.getValue("piper_bad").suggestLessUntilMs)
+
+        // Album & Artist candidate plans produce non-empty targets & queries
+        val albumPlan = engine.buildHomeAlbumCandidatePlan(maxArtists = 4, maxQueries = 3, nowMs = now)
+        val artistPlan = engine.buildHomeArtistCandidatePlan(maxArtists = 4, maxQueries = 3, nowMs = now)
+        assertTrue(albumPlan.artistTargets.isNotEmpty() || albumPlan.searchQueries.isNotEmpty())
+        assertTrue(artistPlan.seedArtistTargets.isNotEmpty() || artistPlan.searchQueries.isNotEmpty())
+    }
+
+    @Test
+    fun `profile v6 migration backfills learningTimeline from createdAtMs and recentHistory`() {
+        val created = 1_700_000_000_000L
+        val v6 = PiperProfile(
+            version = 6,
+            createdAtMs = created,
+            recentHistory = listOf(
+                PlaybackHistoryEntry(
+                    trackId = "t1",
+                    artistKeys = listOf("artist:daft punk"),
+                    completionRatio = 1.0,
+                    endReason = PlaybackEndReason.COMPLETED,
+                    timestampMs = created + 1.days.inWholeMilliseconds
+                ),
+                PlaybackHistoryEntry(
+                    trackId = "t2",
+                    artistKeys = listOf("artist:tame impala"),
+                    completionRatio = 1.0,
+                    endReason = PlaybackEndReason.COMPLETED,
+                    timestampMs = created + 3.days.inWholeMilliseconds
+                )
+            )
+        )
+        val migrated = PiperProfileSerializer.decodeFromJson(PiperProfileSerializer.encodeToJson(v6))
+        assertEquals(PiperProfile.CURRENT_VERSION, migrated.version)
+        assertEquals(created, migrated.learningTimeline.learningStartedAtMs)
+        assertEquals(2, migrated.learningTimeline.activeDayEpochs.size)
+    }
 }
+

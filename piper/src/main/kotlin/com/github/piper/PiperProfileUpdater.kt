@@ -28,11 +28,14 @@ internal object PiperProfileUpdater {
         val createdAt = if (profile.createdAtMs == 0L) nowMs else minOf(profile.createdAtMs, nowMs)
 
         if (event is PiperEvent.RecommendationsShown) {
-            return handleRecommendationsShown(profile, event, config).copy(
-                version = PiperProfile.CURRENT_VERSION,
-                createdAtMs = createdAt,
-                updatedAtMs = maxOf(profile.updatedAtMs, nowMs)
-            )
+            return handleRecommendationsShown(profile, event, config).let { shown ->
+                shown.copy(
+                    version = PiperProfile.CURRENT_VERSION,
+                    createdAtMs = createdAt,
+                    updatedAtMs = maxOf(shown.updatedAtMs, nowMs),
+                    learningTimeline = ensureLearningStarted(shown.learningTimeline, nowMs)
+                )
+            }
         }
 
         if (event is PiperEvent.SearchHistoryRemoved) {
@@ -74,13 +77,24 @@ internal object PiperProfileUpdater {
             is PiperEvent.TrackDisliked -> handleTrackDisliked(profile, event, nextSeq, config)
             is PiperEvent.TrackUndisliked -> handleTrackUndisliked(profile, event, nextSeq, config)
             is PiperEvent.TrackAddedToPlaylist -> handleAddedToPlaylist(profile, event, nextSeq, config)
+            is PiperEvent.TrackEnqueued -> handleTrackEnqueued(profile, event, nextSeq, config)
             is PiperEvent.ArtistFollowed -> handleArtistFollow(profile, event.artist, followed = true, event.timestampMs, nextSeq, config)
             is PiperEvent.ArtistUnfollowed -> handleArtistFollow(profile, event.artist, followed = false, event.timestampMs, nextSeq, config)
+            is PiperEvent.ArtistBookmarked -> handleArtistBookmark(profile, event.artist, bookmarked = true, event.timestampMs, nextSeq, config)
+            is PiperEvent.ArtistUnbookmarked -> handleArtistBookmark(profile, event.artist, bookmarked = false, event.timestampMs, nextSeq, config)
             is PiperEvent.ArtistDisliked -> handleArtistBlock(profile, event.artist, blocked = true, event.timestampMs, nextSeq, config)
             is PiperEvent.ArtistUndisliked -> handleArtistBlock(profile, event.artist, blocked = false, event.timestampMs, nextSeq, config)
+            is PiperEvent.AlbumLiked -> handleAlbumLike(profile, event.album, liked = true, event.timestampMs, nextSeq, config)
+            is PiperEvent.AlbumUnliked -> handleAlbumLike(profile, event.album, liked = false, event.timestampMs, nextSeq, config)
             is PiperEvent.AlbumDisliked -> handleAlbumBlock(profile, event.album, blocked = true, event.timestampMs, nextSeq, config)
             is PiperEvent.AlbumUndisliked -> handleAlbumBlock(profile, event.album, blocked = false, event.timestampMs, nextSeq, config)
+            is PiperEvent.PlaylistBookmarked -> handlePlaylistBookmark(profile, event.playlist, bookmarked = true, event.timestampMs, nextSeq, config)
+            is PiperEvent.PlaylistUnbookmarked -> handlePlaylistBookmark(profile, event.playlist, bookmarked = false, event.timestampMs, nextSeq, config)
+            is PiperEvent.PlaylistDisliked -> handlePlaylistBlock(profile, event.playlist, blocked = true, event.timestampMs, nextSeq, config)
+            is PiperEvent.PlaylistUndisliked -> handlePlaylistBlock(profile, event.playlist, blocked = false, event.timestampMs, nextSeq, config)
+            is PiperEvent.SuggestionOpened -> handleSuggestionOpened(profile, event, nextSeq, config)
             is PiperEvent.TrackDismissed -> handleTrackDismissed(profile, event, nextSeq, config)
+            is PiperEvent.EntityDismissed -> handleEntityDismissed(profile, event, nextSeq, config)
             is PiperEvent.RecommendationsShown,
             is PiperEvent.SearchHistoryRemoved,
             is PiperEvent.SearchHistoryCleared,
@@ -88,11 +102,15 @@ internal object PiperProfileUpdater {
             is PiperEvent.TrackMetadataEnriched -> profile
         }
 
+        val withTimeline = updated.copy(
+            learningTimeline = recordTimelineActivity(updated.learningTimeline, nowMs, config)
+        )
+
         return prune(
-            updated.copy(
+            withTimeline.copy(
                 version = PiperProfile.CURRENT_VERSION,
                 createdAtMs = createdAt,
-                updatedAtMs = maxOf(updated.updatedAtMs, nowMs),
+                updatedAtMs = maxOf(withTimeline.updatedAtMs, nowMs),
                 totalInteractions = nextSeq
             ),
             config
@@ -179,6 +197,8 @@ internal object PiperProfileUpdater {
         event: PiperEvent.WarmStartBatch,
         config: PiperConfig
     ): PiperProfile {
+        val originalEpochs = profile.learningTimeline.activeDayEpochs
+        val baselineStart = profile.learningTimeline.learningStartedAtMs.takeIf { it > 0L } ?: event.timestampMs
         var current = profile
         for (artist in event.followedArtists) {
             current = apply(current, PiperEvent.ArtistFollowed(artist = artist, timestampMs = event.timestampMs), config)
@@ -226,7 +246,15 @@ internal object PiperProfileUpdater {
                 )
             }
         }
-        return current
+        val boundedEpochs = (originalEpochs + config.epochDayAt(event.timestampMs)).let { set ->
+            if (set.size > 400) set.sortedDescending().take(400).toSet() else set
+        }
+        return current.copy(
+            learningTimeline = current.learningTimeline.copy(
+                learningStartedAtMs = baselineStart,
+                activeDayEpochs = boundedEpochs
+            )
+        )
     }
 
     private fun handleSearchHistoryRemoved(
@@ -314,7 +342,9 @@ internal object PiperProfileUpdater {
         event: PiperEvent.RecommendationsShown,
         config: PiperConfig
     ): PiperProfile {
-        if (event.tracks.isEmpty()) return profile
+        if (event.tracks.isEmpty() && event.albums.isEmpty() && event.artists.isEmpty() && event.playlists.isEmpty()) {
+            return profile
+        }
         val nowMs = event.timestampMs
         val updatedTracks = profile.tracks.toMutableMap()
         val updatedSignatures = profile.trackIdsBySignature.toMutableMap()
@@ -347,7 +377,91 @@ internal object PiperProfileUpdater {
                 updatedSignatures.putIfAbsent(sig, track.id)
             }
         }
-        return profile.copy(tracks = updatedTracks, trackIdsBySignature = updatedSignatures)
+
+        val (_, artistsMap0, artistsById) = ensureArtists(profile, event.artists, nowMs, profile.totalInteractions)
+        val updatedArtists = artistsMap0.toMutableMap()
+        for (artist in event.artists) {
+            val key = PiperNormalization.artistKey(artist, artistsById) ?: continue
+            val existing = updatedArtists[key] ?: continue
+            val decayedImpressions = if (existing.ignoredImpressionCount > 0 && existing.lastRecommendedAtMs != null) {
+                val factor = decayScore(1.0, existing.lastRecommendedAtMs, nowMs, config.impressionFatigueHalfLifeMs)
+                (existing.ignoredImpressionCount * factor).toInt()
+            } else 0
+            updatedArtists[key] = existing.copy(
+                ignoredImpressionCount = (decayedImpressions + 1).coerceAtMost(20),
+                lastRecommendedAtMs = nowMs
+            )
+        }
+
+        var albumsMap = profile.albums.toMutableMap()
+        var albumsById = profile.albumsById.toMutableMap()
+        for (album in event.albums) {
+            val (key, nextMap, nextById) = ensureAlbum(
+                profile.copy(albums = albumsMap, albumsById = albumsById),
+                album, nowMs, profile.totalInteractions
+            )
+            albumsMap = nextMap.toMutableMap()
+            albumsById = nextById.toMutableMap()
+            if (key != null) {
+                val existing = albumsMap[key] ?: continue
+                val decayedImpressions = if (existing.ignoredImpressionCount > 0 && existing.lastRecommendedAtMs != null) {
+                    val factor = decayScore(1.0, existing.lastRecommendedAtMs, nowMs, config.impressionFatigueHalfLifeMs)
+                    (existing.ignoredImpressionCount * factor).toInt()
+                } else 0
+                albumsMap[key] = existing.copy(
+                    ignoredImpressionCount = (decayedImpressions + 1).coerceAtMost(20),
+                    lastRecommendedAtMs = nowMs
+                )
+            }
+        }
+
+        var playlistsMap = profile.playlists.toMutableMap()
+        var playlistsById = profile.playlistsById.toMutableMap()
+        for (playlist in event.playlists) {
+            val (key, nextMap, nextById) = ensurePlaylist(
+                profile.copy(playlists = playlistsMap, playlistsById = playlistsById),
+                playlist, nowMs, profile.totalInteractions
+            )
+            playlistsMap = nextMap.toMutableMap()
+            playlistsById = nextById.toMutableMap()
+            if (key != null) {
+                val existing = playlistsMap[key] ?: continue
+                val decayedImpressions = if (existing.ignoredImpressionCount > 0 && existing.lastRecommendedAtMs != null) {
+                    val factor = decayScore(1.0, existing.lastRecommendedAtMs, nowMs, config.impressionFatigueHalfLifeMs)
+                    (existing.ignoredImpressionCount * factor).toInt()
+                } else 0
+                playlistsMap[key] = existing.copy(
+                    ignoredImpressionCount = (decayedImpressions + 1).coerceAtMost(20),
+                    lastRecommendedAtMs = nowMs
+                )
+            }
+        }
+
+        var timeline = profile.learningTimeline
+        if (event.tracks.isNotEmpty()) {
+            timeline = updateTimelineStats(timeline, SearchTargetType.TRACK, event.source, shownDelta = event.tracks.size)
+        }
+        if (event.albums.isNotEmpty()) {
+            timeline = updateTimelineStats(timeline, SearchTargetType.ALBUM, event.source, shownDelta = event.albums.size)
+        }
+        if (event.artists.isNotEmpty()) {
+            timeline = updateTimelineStats(timeline, SearchTargetType.ARTIST, event.source, shownDelta = event.artists.size)
+        }
+        if (event.playlists.isNotEmpty()) {
+            timeline = updateTimelineStats(timeline, SearchTargetType.PLAYLIST, event.source, shownDelta = event.playlists.size)
+        }
+
+        return profile.copy(
+            tracks = updatedTracks,
+            trackIdsBySignature = updatedSignatures,
+            artists = updatedArtists,
+            artistsById = artistsById,
+            albums = albumsMap,
+            albumsById = albumsById,
+            playlists = playlistsMap,
+            playlistsById = playlistsById,
+            learningTimeline = timeline
+        )
     }
 
     private fun handleTrackPlayed(
@@ -398,9 +512,16 @@ internal object PiperProfileUpdater {
         }
 
         val isSkipOutcome = outcome == PlaybackOutcome.EARLY_SKIP || outcome == PlaybackOutcome.MID_SKIP
-        val radioSkipMultiplier = if (isSkipOutcome && event.sourceContext == InteractionContext.RADIO_AUTOPLAY) {
-            config.radioAutoplaySkipMultiplier
-        } else 1.0
+        val isInstantSkip = outcome == PlaybackOutcome.EARLY_SKIP ||
+            (event.endReason == PlaybackEndReason.SKIPPED && listenedMs <= config.instantSkipMaxMs)
+        val isPiperQueueSuggestion = event.sourceContext == InteractionContext.PIPER_QUEUE_SUGGESTION ||
+            (event.sourceContext == InteractionContext.RADIO_AUTOPLAY && event.suggestionSource == SuggestionSource.PIPER)
+
+        val radioSkipMultiplier = when {
+            isInstantSkip && isPiperQueueSuggestion -> config.piperQueueInstantSkipMultiplier
+            isSkipOutcome && event.sourceContext == InteractionContext.RADIO_AUTOPLAY -> config.radioAutoplaySkipMultiplier
+            else -> 1.0
+        }
 
         val trackStreakMult = when (outcome) {
             PlaybackOutcome.EARLY_SKIP, PlaybackOutcome.MID_SKIP ->
@@ -412,44 +533,48 @@ internal object PiperProfileUpdater {
             else -> 1.0
         }
 
-        var trackDelta = when (outcome) {
-            PlaybackOutcome.EARLY_SKIP -> config.earlySkipTrackDelta * trackStreakMult * radioSkipMultiplier
-            PlaybackOutcome.MID_SKIP -> config.midSkipTrackDelta * trackStreakMult * radioSkipMultiplier
-            PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptTrackDelta * intentMultiplier
-            PlaybackOutcome.COMPLETED -> config.completionTrackDelta * intentMultiplier * trackStreakMult
-            PlaybackOutcome.BRIEF_INTERRUPT -> 0.0
+        var trackDelta = when {
+            outcome == PlaybackOutcome.EARLY_SKIP -> config.earlySkipTrackDelta * trackStreakMult * radioSkipMultiplier
+            isInstantSkip -> config.earlySkipTrackDelta * trackStreakMult * radioSkipMultiplier
+            outcome == PlaybackOutcome.MID_SKIP -> config.midSkipTrackDelta * trackStreakMult * radioSkipMultiplier
+            outcome == PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptTrackDelta * intentMultiplier
+            outcome == PlaybackOutcome.COMPLETED -> {
+                val queueBonus = if (isPiperQueueSuggestion) config.piperQueueCompletionBonus else 0.0
+                (config.completionTrackDelta * intentMultiplier * trackStreakMult) + queueBonus
+            }
+            else -> 0.0
         }
 
-        val baseArtistDelta = when (outcome) {
-            PlaybackOutcome.EARLY_SKIP -> config.earlySkipArtistDelta * radioSkipMultiplier
-            PlaybackOutcome.MID_SKIP -> config.midSkipArtistDelta
-            PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptArtistDelta * intentMultiplier
-            PlaybackOutcome.COMPLETED -> config.completionArtistDelta * intentMultiplier
-            PlaybackOutcome.BRIEF_INTERRUPT -> 0.0
+        val baseArtistDelta = when {
+            outcome == PlaybackOutcome.EARLY_SKIP || isInstantSkip -> config.earlySkipArtistDelta * radioSkipMultiplier
+            outcome == PlaybackOutcome.MID_SKIP -> config.midSkipArtistDelta
+            outcome == PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptArtistDelta * intentMultiplier
+            outcome == PlaybackOutcome.COMPLETED -> config.completionArtistDelta * intentMultiplier
+            else -> 0.0
         }
 
-        val baseAlbumDelta = when (outcome) {
-            PlaybackOutcome.EARLY_SKIP -> config.earlySkipAlbumDelta * radioSkipMultiplier
-            PlaybackOutcome.MID_SKIP -> config.midSkipAlbumDelta
-            PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptAlbumDelta * intentMultiplier
-            PlaybackOutcome.COMPLETED -> config.completionAlbumDelta * intentMultiplier
-            PlaybackOutcome.BRIEF_INTERRUPT -> 0.0
+        val baseAlbumDelta = when {
+            outcome == PlaybackOutcome.EARLY_SKIP || isInstantSkip -> config.earlySkipAlbumDelta * radioSkipMultiplier
+            outcome == PlaybackOutcome.MID_SKIP -> config.midSkipAlbumDelta
+            outcome == PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptAlbumDelta * intentMultiplier
+            outcome == PlaybackOutcome.COMPLETED -> config.completionAlbumDelta * intentMultiplier
+            else -> 0.0
         }
 
-        val tagDelta = when (outcome) {
-            PlaybackOutcome.EARLY_SKIP -> config.earlySkipTagDelta * radioSkipMultiplier
-            PlaybackOutcome.MID_SKIP -> config.midSkipTagDelta
-            PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptTagDelta * intentMultiplier
-            PlaybackOutcome.COMPLETED -> config.completionTagDelta * intentMultiplier
-            PlaybackOutcome.BRIEF_INTERRUPT -> 0.0
+        val tagDelta = when {
+            outcome == PlaybackOutcome.EARLY_SKIP || isInstantSkip -> config.earlySkipTagDelta * radioSkipMultiplier
+            outcome == PlaybackOutcome.MID_SKIP -> config.midSkipTagDelta
+            outcome == PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptTagDelta * intentMultiplier
+            outcome == PlaybackOutcome.COMPLETED -> config.completionTagDelta * intentMultiplier
+            else -> 0.0
         }
 
-        val languageDelta = when (outcome) {
-            PlaybackOutcome.EARLY_SKIP -> config.earlySkipLanguageDelta * radioSkipMultiplier
-            PlaybackOutcome.MID_SKIP -> config.midSkipLanguageDelta
-            PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptLanguageDelta * intentMultiplier
-            PlaybackOutcome.COMPLETED -> config.completionLanguageDelta * intentMultiplier
-            PlaybackOutcome.BRIEF_INTERRUPT -> 0.0
+        val languageDelta = when {
+            outcome == PlaybackOutcome.EARLY_SKIP || isInstantSkip -> config.earlySkipLanguageDelta * radioSkipMultiplier
+            outcome == PlaybackOutcome.MID_SKIP -> config.midSkipLanguageDelta
+            outcome == PlaybackOutcome.PARTIAL_LISTEN -> config.partialInterruptLanguageDelta * intentMultiplier
+            outcome == PlaybackOutcome.COMPLETED -> config.completionLanguageDelta * intentMultiplier
+            else -> 0.0
         }
 
         var repeatArtistBonus = 0.0
@@ -475,8 +600,13 @@ internal object PiperProfileUpdater {
             )
         } ?: 0.0
 
-        val nextTrackSkipStreak = if (isSkipOutcome) (existingTrack?.consecutiveSkipCount ?: 0) + 1 else if (outcome == PlaybackOutcome.COMPLETED) 0 else (existingTrack?.consecutiveSkipCount ?: 0)
-        val nextTrackCompletionStreak = if (outcome == PlaybackOutcome.COMPLETED) (existingTrack?.consecutiveCompletionCount ?: 0) + 1 else if (isSkipOutcome) 0 else (existingTrack?.consecutiveCompletionCount ?: 0)
+        val nextTrackSkipStreak = if (isSkipOutcome || isInstantSkip) (existingTrack?.consecutiveSkipCount ?: 0) + 1 else if (outcome == PlaybackOutcome.COMPLETED) 0 else (existingTrack?.consecutiveSkipCount ?: 0)
+        val nextTrackCompletionStreak = if (outcome == PlaybackOutcome.COMPLETED) (existingTrack?.consecutiveCompletionCount ?: 0) + 1 else if (isSkipOutcome || isInstantSkip) 0 else (existingTrack?.consecutiveCompletionCount ?: 0)
+        val (trackSuggestLessUntil, trackSuggestLessCount) = when {
+            isInstantSkip -> computeSuggestLessUntil(existingTrack?.suggestLessCount ?: 0, nowMs, config)
+            outcome == PlaybackOutcome.COMPLETED -> null to 0
+            else -> existingTrack?.suggestLessUntilMs to (existingTrack?.suggestLessCount ?: 0)
+        }
         val normTitle = PiperNormalization.normalizeTrackTitle(track.title)
 
         val updatedTrack = TrackAffinityState(
@@ -507,15 +637,17 @@ internal object PiperProfileUpdater {
             lastInteractedAtMs = nowMs,
             lastInteractionSeq = nextSeq,
             lastPlayedAtMs = nowMs,
-            lastSkippedAtMs = if (isSkipOutcome) nowMs else existingTrack?.lastSkippedAtMs
+            lastSkippedAtMs = if (isSkipOutcome || isInstantSkip) nowMs else existingTrack?.lastSkippedAtMs,
+            suggestLessUntilMs = trackSuggestLessUntil,
+            suggestLessCount = trackSuggestLessCount
         )
 
         val updatedArtists = artistsMap0.toMutableMap()
         for (artistKey in artistKeys) {
             val cur = updatedArtists.getValue(artistKey)
-            val artistStreakMult = when (outcome) {
-                PlaybackOutcome.EARLY_SKIP -> streakMultiplier(cur.consecutiveSkipCount, config)
-                PlaybackOutcome.COMPLETED -> if (cur.affinityScore < 0.0) streakMultiplier(cur.consecutiveCompletionCount, config) else 1.0
+            val artistStreakMult = when {
+                outcome == PlaybackOutcome.EARLY_SKIP || isInstantSkip -> streakMultiplier(cur.consecutiveSkipCount, config)
+                outcome == PlaybackOutcome.COMPLETED -> if (cur.affinityScore < 0.0) streakMultiplier(cur.consecutiveCompletionCount, config) else 1.0
                 else -> 1.0
             }
             val effectiveArtistDelta = (baseArtistDelta * artistStreakMult) + repeatArtistBonus
@@ -529,15 +661,22 @@ internal object PiperProfileUpdater {
                 cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
             )
 
-            val nextSkipStreak = when (outcome) {
-                PlaybackOutcome.EARLY_SKIP -> cur.consecutiveSkipCount + 1
-                PlaybackOutcome.MID_SKIP, PlaybackOutcome.COMPLETED -> 0
+            val nextSkipStreak = when {
+                outcome == PlaybackOutcome.EARLY_SKIP || isInstantSkip -> cur.consecutiveSkipCount + 1
+                outcome == PlaybackOutcome.MID_SKIP || outcome == PlaybackOutcome.COMPLETED -> 0
                 else -> cur.consecutiveSkipCount
             }
-            val nextCompStreak = when (outcome) {
-                PlaybackOutcome.COMPLETED -> cur.consecutiveCompletionCount + 1
-                PlaybackOutcome.EARLY_SKIP -> 0
+            val nextCompStreak = when {
+                outcome == PlaybackOutcome.COMPLETED -> cur.consecutiveCompletionCount + 1
+                outcome == PlaybackOutcome.EARLY_SKIP || isInstantSkip -> 0
                 else -> cur.consecutiveCompletionCount
+            }
+            val artistNotEstablished = cur.completionCount == 0 && !cur.isFollowed && cur.affinityScore <= 0.0
+            val (nextArtistSlUntil, nextArtistSlCount) = when {
+                isInstantSkip && (artistNotEstablished || nextSkipStreak >= 2 || event.sourceContext == InteractionContext.ARTIST_PAGE) ->
+                    computeSuggestLessUntil(cur.suggestLessCount, nowMs, config)
+                outcome == PlaybackOutcome.COMPLETED -> null to 0
+                else -> cur.suggestLessUntilMs to cur.suggestLessCount
             }
 
             updatedArtists[artistKey] = cur.copy(
@@ -549,15 +688,18 @@ internal object PiperProfileUpdater {
                 midSkipCount = cur.midSkipCount + if (outcome == PlaybackOutcome.MID_SKIP) 1 else 0,
                 consecutiveSkipCount = nextSkipStreak,
                 consecutiveCompletionCount = nextCompStreak,
+                ignoredImpressionCount = 0,
                 lastInteractedAtMs = nowMs,
-                lastInteractionSeq = nextSeq
+                lastInteractionSeq = nextSeq,
+                suggestLessUntilMs = nextArtistSlUntil,
+                suggestLessCount = nextArtistSlCount
             )
         }
 
         val updatedAlbums = albumsMap0.toMutableMap()
         if (albumKey != null) {
             val cur = updatedAlbums.getValue(albumKey)
-            val albumStreakMult = if (outcome == PlaybackOutcome.EARLY_SKIP) {
+            val albumStreakMult = if (outcome == PlaybackOutcome.EARLY_SKIP || isInstantSkip) {
                 streakMultiplier(cur.consecutiveSkipCount, config)
             } else 1.0
             val effectiveAlbumDelta = (baseAlbumDelta * albumStreakMult) + repeatAlbumBonus
@@ -570,6 +712,14 @@ internal object PiperProfileUpdater {
                 cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs,
                 cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
             )
+            val nextAlbumSkipStreak = if (outcome == PlaybackOutcome.EARLY_SKIP || isInstantSkip) cur.consecutiveSkipCount + 1 else if (outcome == PlaybackOutcome.COMPLETED) 0 else cur.consecutiveSkipCount
+            val albumNotEstablished = cur.completionCount == 0 && cur.likeCount == 0 && cur.affinityScore <= 0.0
+            val (nextAlbumSlUntil, nextAlbumSlCount) = when {
+                isInstantSkip && (albumNotEstablished || nextAlbumSkipStreak >= 2 || event.sourceContext == InteractionContext.ALBUM_PAGE) ->
+                    computeSuggestLessUntil(cur.suggestLessCount, nowMs, config)
+                outcome == PlaybackOutcome.COMPLETED -> null to 0
+                else -> cur.suggestLessUntilMs to cur.suggestLessCount
+            }
             updatedAlbums[albumKey] = cur.copy(
                 affinityScore = applyLongDelta(decayedLong, effectiveAlbumDelta, config),
                 shortTermScore = applyShortDelta(decayedShort, effectiveAlbumDelta, config),
@@ -577,10 +727,60 @@ internal object PiperProfileUpdater {
                 completionCount = cur.completionCount + if (outcome == PlaybackOutcome.COMPLETED) 1 else 0,
                 earlySkipCount = cur.earlySkipCount + if (outcome == PlaybackOutcome.EARLY_SKIP) 1 else 0,
                 midSkipCount = cur.midSkipCount + if (outcome == PlaybackOutcome.MID_SKIP) 1 else 0,
-                consecutiveSkipCount = if (outcome == PlaybackOutcome.EARLY_SKIP) cur.consecutiveSkipCount + 1 else 0,
+                consecutiveSkipCount = nextAlbumSkipStreak,
                 consecutiveCompletionCount = if (outcome == PlaybackOutcome.COMPLETED) cur.consecutiveCompletionCount + 1 else cur.consecutiveCompletionCount,
+                ignoredImpressionCount = 0,
                 lastInteractedAtMs = nowMs,
-                lastInteractionSeq = nextSeq
+                lastInteractionSeq = nextSeq,
+                suggestLessUntilMs = nextAlbumSlUntil,
+                suggestLessCount = nextAlbumSlCount
+            )
+        }
+
+        val (playlistKey, playlistsMap0, playlistsById) = ensurePlaylist(profile, event.playlist, nowMs, nextSeq)
+        val updatedPlaylists = playlistsMap0.toMutableMap()
+        if (playlistKey != null) {
+            val cur = updatedPlaylists.getValue(playlistKey)
+            val plDelta = when {
+                outcome == PlaybackOutcome.COMPLETED -> config.playlistCompletionDelta * intentMultiplier
+                outcome == PlaybackOutcome.PARTIAL_LISTEN -> config.playlistCompletionDelta * 0.45
+                outcome == PlaybackOutcome.EARLY_SKIP || isInstantSkip -> config.playlistEarlySkipDelta * radioSkipMultiplier
+                else -> 0.0
+            }
+            val decayedLong = decayScore(
+                cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs,
+                cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife
+            )
+            val decayedShort = decayScore(
+                cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs,
+                cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
+            )
+            val nextPlSkipStreak = when {
+                outcome == PlaybackOutcome.EARLY_SKIP || isInstantSkip -> cur.consecutiveSkipCount + 1
+                outcome == PlaybackOutcome.COMPLETED || outcome == PlaybackOutcome.MID_SKIP -> 0
+                else -> cur.consecutiveSkipCount
+            }
+            val plNotEstablished = cur.completionCount == 0 && !cur.isFollowed && cur.affinityScore <= 0.0
+            val (nextPlSlUntil, nextPlSlCount) = when {
+                isInstantSkip && (plNotEstablished || nextPlSkipStreak >= 2) ->
+                    computeSuggestLessUntil(cur.suggestLessCount, nowMs, config)
+                outcome == PlaybackOutcome.COMPLETED -> null to 0
+                else -> cur.suggestLessUntilMs to cur.suggestLessCount
+            }
+            updatedPlaylists[playlistKey] = cur.copy(
+                affinityScore = applyLongDelta(decayedLong, plDelta, config),
+                shortTermScore = applyShortDelta(decayedShort, plDelta, config),
+                playCount = cur.playCount + 1,
+                completionCount = cur.completionCount + if (outcome == PlaybackOutcome.COMPLETED) 1 else 0,
+                earlySkipCount = cur.earlySkipCount + if (outcome == PlaybackOutcome.EARLY_SKIP) 1 else 0,
+                midSkipCount = cur.midSkipCount + if (outcome == PlaybackOutcome.MID_SKIP) 1 else 0,
+                consecutiveSkipCount = nextPlSkipStreak,
+                consecutiveCompletionCount = if (outcome == PlaybackOutcome.COMPLETED) cur.consecutiveCompletionCount + 1 else if (isInstantSkip) 0 else cur.consecutiveCompletionCount,
+                ignoredImpressionCount = 0,
+                lastInteractedAtMs = nowMs,
+                lastInteractionSeq = nextSeq,
+                suggestLessUntilMs = nextPlSlUntil,
+                suggestLessCount = nextPlSlCount
             )
         }
 
@@ -753,6 +953,30 @@ internal object PiperProfileUpdater {
             profile.tinyMl
         }
 
+        val effectiveSource = when {
+            event.suggestionSource != SuggestionSource.UNKNOWN -> event.suggestionSource
+            event.sourceContext == InteractionContext.PIPER_QUEUE_SUGGESTION -> SuggestionSource.PIPER
+            else -> SuggestionSource.UNKNOWN
+        }
+        var updatedTimeline = updateTimelineStats(
+            timeline = profile.learningTimeline,
+            targetType = SearchTargetType.TRACK,
+            source = effectiveSource,
+            playedDelta = 1,
+            completedDelta = if (outcome == PlaybackOutcome.COMPLETED) 1 else 0,
+            instantSkippedDelta = if (isInstantSkip) 1 else 0
+        )
+        if (playlistKey != null && effectiveSource != SuggestionSource.UNKNOWN) {
+            updatedTimeline = updateTimelineStats(
+                timeline = updatedTimeline,
+                targetType = SearchTargetType.PLAYLIST,
+                source = effectiveSource,
+                playedDelta = 1,
+                completedDelta = if (outcome == PlaybackOutcome.COMPLETED) 1 else 0,
+                instantSkippedDelta = if (isInstantSkip) 1 else 0
+            )
+        }
+
         return profile.copy(
             tracks = profile.tracks + (track.id to updatedTrack),
             trackIdsBySignature = updatedSignatures,
@@ -760,6 +984,8 @@ internal object PiperProfileUpdater {
             artistsById = artistsById,
             albums = updatedAlbums,
             albumsById = albumsById,
+            playlists = updatedPlaylists,
+            playlistsById = playlistsById,
             tags = updatedTags,
             languages = updatedLanguages,
             artistLanguages = updatedArtistLanguages,
@@ -770,6 +996,7 @@ internal object PiperProfileUpdater {
             contextLanguageAffinity = updatedContextLanguages,
             artistCoOccurrence = updatedCoOccurrence,
             recentHistory = (profile.recentHistory + historyEntry).takeLast(config.maxRecentHistory),
+            learningTimeline = updatedTimeline,
             tinyMl = updatedTinyMl
         )
     }
@@ -885,6 +1112,27 @@ internal object PiperProfileUpdater {
             )
         }
 
+        val (playlistKey, playlistsMap0, playlistsById) = ensurePlaylist(profile, event.playlist, nowMs, nextSeq)
+        val updatedPlaylists = playlistsMap0.toMutableMap()
+        if (playlistKey != null) {
+            val cur = updatedPlaylists.getValue(playlistKey)
+            val decayedLong = decayScore(
+                cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs,
+                cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife
+            )
+            val decayedShort = decayScore(
+                cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs,
+                cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
+            )
+            updatedPlaylists[playlistKey] = cur.copy(
+                affinityScore = applyLongDelta(decayedLong, config.searchSelectAlbumDelta, config),
+                shortTermScore = applyShortDelta(decayedShort, config.searchSelectAlbumDelta, config),
+                searchSelectionCount = cur.searchSelectionCount + 1,
+                lastInteractedAtMs = nowMs,
+                lastInteractionSeq = nextSeq
+            )
+        }
+
         val normalizedQuery = PiperNormalization.normalizeText(event.query)
         val searchRecord = if (normalizedQuery.isNotEmpty()) {
             SearchIntentRecord(
@@ -894,6 +1142,8 @@ internal object PiperProfileUpdater {
                 selectedTrackId = event.track?.id,
                 selectedAlbumKey = albumKey,
                 selectedArtistKeys = artistKeys,
+                selectedPlaylistKey = playlistKey,
+                fromSuggestion = event.fromSuggestion,
                 timestampMs = nowMs
             )
         } else null
@@ -905,6 +1155,7 @@ internal object PiperProfileUpdater {
                     prev.selectedTrackId == null &&
                     prev.selectedAlbumKey == null &&
                     prev.selectedArtistKeys.isEmpty() &&
+                    prev.selectedPlaylistKey == null &&
                     (nowMs - prev.timestampMs) in 0L..config.searchMergeWindowMs
             }
             if (mergeIdx >= 0) {
@@ -933,6 +1184,11 @@ internal object PiperProfileUpdater {
             config = config
         )
 
+        val updatedTimeline = profile.learningTimeline.copy(
+            searchResultSelections = profile.learningTimeline.searchResultSelections + 1,
+            searchSuggestionSelections = profile.learningTimeline.searchSuggestionSelections + if (event.fromSuggestion) 1 else 0
+        )
+
         return profile.copy(
             tracks = updatedTracks,
             trackIdsBySignature = updatedSignatures,
@@ -940,10 +1196,13 @@ internal object PiperProfileUpdater {
             artistsById = artistsById,
             albums = updatedAlbums,
             albumsById = albumsById,
+            playlists = updatedPlaylists,
+            playlistsById = playlistsById,
             languages = updatedLanguages,
             artistLanguages = updatedArtistLanguages,
             artistLanguageCounts = updatedArtistLanguageCounts,
-            recentSearches = updatedSearches
+            recentSearches = updatedSearches,
+            learningTimeline = updatedTimeline
         )
     }
 
@@ -965,15 +1224,21 @@ internal object PiperProfileUpdater {
             last.selectedTrackId == null &&
             last.selectedAlbumKey == null &&
             last.selectedArtistKeys.isEmpty() &&
+            last.selectedPlaylistKey == null &&
             (nowMs - last.timestampMs) in 0L..config.searchMergeWindowMs
         ) {
-            baseList[baseList.lastIndex] = last.copy(query = trimmed, timestampMs = nowMs)
+            baseList[baseList.lastIndex] = last.copy(
+                query = trimmed,
+                fromSuggestion = last.fromSuggestion || event.fromSuggestion,
+                timestampMs = nowMs
+            )
         } else {
             baseList.add(
                 SearchIntentRecord(
                     query = trimmed,
                     normalizedQuery = normalizedQuery,
                     targetType = SearchTargetType.GENERAL,
+                    fromSuggestion = event.fromSuggestion,
                     timestampMs = nowMs
                 )
             )
@@ -1018,11 +1283,20 @@ internal object PiperProfileUpdater {
             config = config
         )
 
+        val updatedTimeline = if (event.fromSuggestion) {
+            profile.learningTimeline.copy(
+                searchSuggestionSelections = profile.learningTimeline.searchSuggestionSelections + 1
+            )
+        } else {
+            profile.learningTimeline
+        }
+
         return profile.copy(
             artists = updatedArtists,
             albums = updatedAlbums,
             languages = updatedLanguages,
-            recentSearches = baseList.takeLast(config.maxRecentSearches)
+            recentSearches = baseList.takeLast(config.maxRecentSearches),
+            learningTimeline = updatedTimeline
         )
     }
 
@@ -1087,7 +1361,9 @@ internal object PiperProfileUpdater {
             isLiked = true,
             isDisliked = false,
             lastInteractedAtMs = nowMs,
-            lastInteractionSeq = nextSeq
+            lastInteractionSeq = nextSeq,
+            suggestLessUntilMs = null,
+            suggestLessCount = 0
         )
 
         val undoArtistDislike = if (wasDisliked) -config.dislikeArtistDelta else 0.0
@@ -1637,6 +1913,7 @@ internal object PiperProfileUpdater {
             existingTrackLanguage = existing?.language,
             artistLanguageCounts = profile.artistLanguageCounts
         )
+        val (suggestUntil, suggestCount) = computeSuggestLessUntil(existing?.suggestLessCount ?: 0, nowMs, config)
         val normTitle = PiperNormalization.normalizeTrackTitle(track.title)
         val updatedTrack = (existing ?: TrackAffinityState(
             trackId = track.id,
@@ -1655,7 +1932,9 @@ internal object PiperProfileUpdater {
             consecutiveCompletionCount = 0,
             lastInteractedAtMs = nowMs,
             lastInteractionSeq = nextSeq,
-            lastSkippedAtMs = nowMs
+            lastSkippedAtMs = nowMs,
+            suggestLessUntilMs = suggestUntil,
+            suggestLessCount = suggestCount
         )
 
         val updatedArtists = applyEntityDelta(
@@ -1711,6 +1990,13 @@ internal object PiperProfileUpdater {
             profile.tinyMl
         }
 
+        val updatedTimeline = updateTimelineStats(
+            timeline = profile.learningTimeline,
+            targetType = SearchTargetType.TRACK,
+            source = event.suggestionSource,
+            dismissedDelta = 1
+        )
+
         return profile.copy(
             tracks = profile.tracks + (track.id to updatedTrack),
             trackIdsBySignature = updatedSignatures,
@@ -1719,7 +2005,461 @@ internal object PiperProfileUpdater {
             albums = updatedAlbums,
             albumsById = albumsById,
             tags = updatedTags,
+            learningTimeline = updatedTimeline,
             tinyMl = updatedTinyMl
+        )
+    }
+
+    private fun handleTrackEnqueued(
+        profile: PiperProfile,
+        event: PiperEvent.TrackEnqueued,
+        nextSeq: Long,
+        config: PiperConfig
+    ): PiperProfile {
+        val nowMs = event.timestampMs
+        val track = event.track
+        val existing = profile.tracks[track.id] ?: resolveTrackState(profile, track)
+        val (artistKeys, artistsMap0, artistsById) = ensureArtists(profile, track.artists, nowMs, nextSeq)
+        val (albumKey, albumsMap0, albumsById) = ensureAlbum(profile, track.album, nowMs, nextSeq)
+        val trackLanguage = PiperLanguage.inferTrackLanguage(
+            track = track,
+            artistKeys = artistKeys,
+            artistLanguages = profile.artistLanguages,
+            existingTrackLanguage = existing?.language,
+            artistLanguageCounts = profile.artistLanguageCounts
+        )
+        val decayedLong = existing?.let {
+            decayScore(
+                it.affinityScore, it.lastInteractedAtMs, nowMs, config.trackHalfLifeMs,
+                it.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife
+            )
+        } ?: 0.0
+        val decayedShort = existing?.let {
+            decayScore(
+                it.shortTermScore, it.lastInteractedAtMs, nowMs, config.shortTermTrackHalfLifeMs,
+                it.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
+            )
+        } ?: 0.0
+        val bonus = if (event.playNext) config.enqueueTrackBonus * 1.15 else config.enqueueTrackBonus
+        val normTitle = PiperNormalization.normalizeTrackTitle(track.title)
+        val updatedTrack = (existing ?: TrackAffinityState(
+            trackId = track.id,
+            title = track.title,
+            normalizedTitle = normTitle,
+            artistKeys = artistKeys,
+            albumKey = albumKey,
+            tags = track.allTags,
+            releaseYear = track.releaseYear,
+            language = trackLanguage,
+            firstInteractedAtMs = nowMs
+        )).copy(
+            language = trackLanguage ?: existing?.language,
+            affinityScore = applyLongDelta(decayedLong, bonus, config),
+            shortTermScore = applyShortDelta(decayedShort, bonus, config),
+            ignoredImpressionCount = 0,
+            lastInteractedAtMs = nowMs,
+            lastInteractionSeq = nextSeq,
+            suggestLessUntilMs = null,
+            suggestLessCount = 0
+        )
+        val updatedArtists = applyEntityDelta(
+            artistsMap0, artistKeys, nowMs, nextSeq,
+            delta = config.enqueueEntityDelta,
+            config = config
+        )
+        val updatedAlbums = applyEntityDelta(
+            albumsMap0, listOfNotNull(albumKey), nowMs, nextSeq,
+            delta = config.enqueueEntityDelta,
+            config = config
+        )
+        val updatedSignatures = trackSignature(track.title, artistKeys)?.let { sig ->
+            profile.trackIdsBySignature + (sig to track.id)
+        } ?: profile.trackIdsBySignature
+
+        return profile.copy(
+            tracks = profile.tracks + (track.id to updatedTrack),
+            trackIdsBySignature = updatedSignatures,
+            artists = updatedArtists,
+            artistsById = artistsById,
+            albums = updatedAlbums,
+            albumsById = albumsById
+        )
+    }
+
+    private fun handleSuggestionOpened(
+        profile: PiperProfile,
+        event: PiperEvent.SuggestionOpened,
+        nextSeq: Long,
+        config: PiperConfig
+    ): PiperProfile {
+        val nowMs = event.timestampMs
+        var current = profile
+        if (event.track != null) {
+            val track = event.track
+            val existing = current.tracks[track.id] ?: resolveTrackState(current, track)
+            val (artistKeys, artistsMap0, artistsById) = ensureArtists(current, track.artists, nowMs, nextSeq)
+            val (albumKey, albumsMap0, albumsById) = ensureAlbum(current, track.album, nowMs, nextSeq)
+            val decayedLong = existing?.let {
+                decayScore(
+                    it.affinityScore, it.lastInteractedAtMs, nowMs, config.trackHalfLifeMs,
+                    it.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife
+                )
+            } ?: 0.0
+            val decayedShort = existing?.let {
+                decayScore(
+                    it.shortTermScore, it.lastInteractedAtMs, nowMs, config.shortTermTrackHalfLifeMs,
+                    it.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
+                )
+            } ?: 0.0
+            val updatedTrack = (existing ?: TrackAffinityState(
+                trackId = track.id,
+                title = track.title,
+                normalizedTitle = PiperNormalization.normalizeTrackTitle(track.title),
+                artistKeys = artistKeys,
+                albumKey = albumKey,
+                tags = track.allTags,
+                releaseYear = track.releaseYear,
+                firstInteractedAtMs = nowMs
+            )).copy(
+                affinityScore = applyLongDelta(decayedLong, config.suggestionClickTrackDelta, config),
+                shortTermScore = applyShortDelta(decayedShort, config.suggestionClickTrackDelta, config),
+                ignoredImpressionCount = 0,
+                lastInteractedAtMs = nowMs,
+                lastInteractionSeq = nextSeq
+            )
+            current = current.copy(
+                tracks = current.tracks + (track.id to updatedTrack),
+                artists = artistsMap0,
+                artistsById = artistsById,
+                albums = albumsMap0,
+                albumsById = albumsById
+            )
+        }
+        if (event.album != null) {
+            val (key, albumsMap0, albumsById) = ensureAlbum(current, event.album, nowMs, nextSeq)
+            if (key != null) {
+                val cur = albumsMap0.getValue(key)
+                val updated = cur.copy(
+                    affinityScore = applyLongDelta(
+                        decayScore(cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs, cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife),
+                        config.suggestionClickEntityDelta,
+                        config
+                    ),
+                    shortTermScore = applyShortDelta(
+                        decayScore(cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs, cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife),
+                        config.suggestionClickEntityDelta,
+                        config
+                    ),
+                    ignoredImpressionCount = 0,
+                    lastInteractedAtMs = nowMs,
+                    lastInteractionSeq = nextSeq
+                )
+                current = current.copy(albums = albumsMap0 + (key to updated), albumsById = albumsById)
+            }
+        }
+        if (event.artist != null) {
+            val (keys, artistsMap0, artistsById) = ensureArtists(current, listOf(event.artist), nowMs, nextSeq)
+            val key = keys.firstOrNull()
+            if (key != null) {
+                val cur = artistsMap0.getValue(key)
+                val updated = cur.copy(
+                    affinityScore = applyLongDelta(
+                        decayScore(cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs, cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife),
+                        config.suggestionClickEntityDelta,
+                        config
+                    ),
+                    shortTermScore = applyShortDelta(
+                        decayScore(cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs, cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife),
+                        config.suggestionClickEntityDelta,
+                        config
+                    ),
+                    ignoredImpressionCount = 0,
+                    lastInteractedAtMs = nowMs,
+                    lastInteractionSeq = nextSeq
+                )
+                current = current.copy(artists = artistsMap0 + (key to updated), artistsById = artistsById)
+            }
+        }
+        if (event.playlist != null) {
+            val (key, playlistsMap0, playlistsById) = ensurePlaylist(current, event.playlist, nowMs, nextSeq)
+            if (key != null) {
+                val cur = playlistsMap0.getValue(key)
+                val updated = cur.copy(
+                    affinityScore = applyLongDelta(
+                        decayScore(cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs, cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife),
+                        config.suggestionClickEntityDelta,
+                        config
+                    ),
+                    shortTermScore = applyShortDelta(
+                        decayScore(cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs, cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife),
+                        config.suggestionClickEntityDelta,
+                        config
+                    ),
+                    ignoredImpressionCount = 0,
+                    lastInteractedAtMs = nowMs,
+                    lastInteractionSeq = nextSeq
+                )
+                current = current.copy(playlists = playlistsMap0 + (key to updated), playlistsById = playlistsById)
+            }
+        }
+        return current.copy(
+            learningTimeline = updateTimelineStats(
+                timeline = current.learningTimeline,
+                targetType = event.targetType,
+                source = event.source,
+                openedDelta = 1
+            )
+        )
+    }
+
+    private fun handleEntityDismissed(
+        profile: PiperProfile,
+        event: PiperEvent.EntityDismissed,
+        nextSeq: Long,
+        config: PiperConfig
+    ): PiperProfile {
+        val nowMs = event.timestampMs
+        var current = profile
+        when (event.targetType) {
+            SearchTargetType.ALBUM -> event.album?.let { album ->
+                val (key, albumsMap0, albumsById) = ensureAlbum(current, album, nowMs, nextSeq)
+                if (key != null) {
+                    val cur = albumsMap0.getValue(key)
+                    val (slUntil, slCount) = computeSuggestLessUntil(cur.suggestLessCount, nowMs, config)
+                    val updated = cur.copy(
+                        affinityScore = applyLongDelta(
+                            decayScore(cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs, cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife),
+                            config.dismissAlbumDelta * 1.5,
+                            config
+                        ),
+                        shortTermScore = applyShortDelta(
+                            decayScore(cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs, cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife),
+                            config.dismissAlbumDelta * 1.5,
+                            config
+                        ),
+                        consecutiveSkipCount = cur.consecutiveSkipCount + 1,
+                        consecutiveCompletionCount = 0,
+                        lastInteractedAtMs = nowMs,
+                        lastInteractionSeq = nextSeq,
+                        suggestLessUntilMs = slUntil,
+                        suggestLessCount = slCount
+                    )
+                    current = current.copy(albums = albumsMap0 + (key to updated), albumsById = albumsById)
+                }
+            }
+            SearchTargetType.ARTIST -> event.artist?.let { artist ->
+                val (keys, artistsMap0, artistsById) = ensureArtists(current, listOf(artist), nowMs, nextSeq)
+                val key = keys.firstOrNull()
+                if (key != null) {
+                    val cur = artistsMap0.getValue(key)
+                    val (slUntil, slCount) = computeSuggestLessUntil(cur.suggestLessCount, nowMs, config)
+                    val updated = cur.copy(
+                        affinityScore = applyLongDelta(
+                            decayScore(cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs, cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife),
+                            config.dismissArtistDelta * 1.5,
+                            config
+                        ),
+                        shortTermScore = applyShortDelta(
+                            decayScore(cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs, cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife),
+                            config.dismissArtistDelta * 1.5,
+                            config
+                        ),
+                        consecutiveSkipCount = cur.consecutiveSkipCount + 1,
+                        consecutiveCompletionCount = 0,
+                        lastInteractedAtMs = nowMs,
+                        lastInteractionSeq = nextSeq,
+                        suggestLessUntilMs = slUntil,
+                        suggestLessCount = slCount
+                    )
+                    current = current.copy(artists = artistsMap0 + (key to updated), artistsById = artistsById)
+                }
+            }
+            SearchTargetType.PLAYLIST -> event.playlist?.let { playlist ->
+                val (key, playlistsMap0, playlistsById) = ensurePlaylist(current, playlist, nowMs, nextSeq)
+                if (key != null) {
+                    val cur = playlistsMap0.getValue(key)
+                    val (slUntil, slCount) = computeSuggestLessUntil(cur.suggestLessCount, nowMs, config)
+                    val updated = cur.copy(
+                        affinityScore = applyLongDelta(
+                            decayScore(cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs, cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife),
+                            config.playlistEarlySkipDelta * 1.5,
+                            config
+                        ),
+                        shortTermScore = applyShortDelta(
+                            decayScore(cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs, cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife),
+                            config.playlistEarlySkipDelta * 1.5,
+                            config
+                        ),
+                        consecutiveSkipCount = cur.consecutiveSkipCount + 1,
+                        consecutiveCompletionCount = 0,
+                        lastInteractedAtMs = nowMs,
+                        lastInteractionSeq = nextSeq,
+                        suggestLessUntilMs = slUntil,
+                        suggestLessCount = slCount
+                    )
+                    current = current.copy(playlists = playlistsMap0 + (key to updated), playlistsById = playlistsById)
+                }
+            }
+            else -> Unit
+        }
+        return current.copy(
+            learningTimeline = updateTimelineStats(
+                timeline = current.learningTimeline,
+                targetType = event.targetType,
+                source = event.source,
+                dismissedDelta = 1
+            )
+        )
+    }
+
+    private fun handleArtistBookmark(
+        profile: PiperProfile,
+        artist: PiperArtist,
+        bookmarked: Boolean,
+        nowMs: Long,
+        nextSeq: Long,
+        config: PiperConfig
+    ): PiperProfile {
+        val (keys, artistsMap0, artistsById) = ensureArtists(profile, listOf(artist), nowMs, nextSeq)
+        val key = keys.firstOrNull() ?: return profile
+        val cur = artistsMap0.getValue(key)
+        val decayedLong = decayScore(
+            cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs,
+            cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife
+        )
+        val decayedShort = decayScore(
+            cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs,
+            cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
+        )
+        val delta = if (bookmarked) config.artistBookmarkBonus else -config.artistBookmarkBonus
+        val likeDelta = if (bookmarked) 1 else -1
+        val updated = cur.copy(
+            affinityScore = applyLongDelta(decayedLong, delta, config),
+            shortTermScore = applyShortDelta(decayedShort, delta, config),
+            likeCount = (cur.likeCount + likeDelta).coerceAtLeast(0),
+            isBlocked = if (bookmarked) false else cur.isBlocked,
+            ignoredImpressionCount = 0,
+            lastInteractedAtMs = nowMs,
+            lastInteractionSeq = nextSeq,
+            suggestLessUntilMs = if (bookmarked) null else cur.suggestLessUntilMs,
+            suggestLessCount = if (bookmarked) 0 else cur.suggestLessCount
+        )
+        return profile.copy(
+            artists = artistsMap0 + (key to updated),
+            artistsById = artistsById
+        )
+    }
+
+    private fun handleAlbumLike(
+        profile: PiperProfile,
+        album: PiperAlbum,
+        liked: Boolean,
+        nowMs: Long,
+        nextSeq: Long,
+        config: PiperConfig
+    ): PiperProfile {
+        val (key, albumsMap0, albumsById) = ensureAlbum(profile, album, nowMs, nextSeq)
+        if (key == null) return profile
+        val cur = albumsMap0.getValue(key)
+        val decayedLong = decayScore(
+            cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs,
+            cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife
+        )
+        val decayedShort = decayScore(
+            cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs,
+            cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
+        )
+        val delta = if (liked) config.albumLoveBonus else -config.albumLoveBonus
+        val likeDelta = if (liked) 1 else -1
+        val updated = cur.copy(
+            affinityScore = applyLongDelta(decayedLong, delta, config),
+            shortTermScore = applyShortDelta(decayedShort, delta, config),
+            likeCount = (cur.likeCount + likeDelta).coerceAtLeast(0),
+            isBlocked = if (liked) false else cur.isBlocked,
+            ignoredImpressionCount = 0,
+            lastInteractedAtMs = nowMs,
+            lastInteractionSeq = nextSeq,
+            suggestLessUntilMs = if (liked) null else cur.suggestLessUntilMs,
+            suggestLessCount = if (liked) 0 else cur.suggestLessCount
+        )
+        return profile.copy(
+            albums = albumsMap0 + (key to updated),
+            albumsById = albumsById
+        )
+    }
+
+    private fun handlePlaylistBookmark(
+        profile: PiperProfile,
+        playlist: PiperPlaylist,
+        bookmarked: Boolean,
+        nowMs: Long,
+        nextSeq: Long,
+        config: PiperConfig
+    ): PiperProfile {
+        val (key, playlistsMap0, playlistsById) = ensurePlaylist(profile, playlist, nowMs, nextSeq)
+        if (key == null) return profile
+        val cur = playlistsMap0.getValue(key)
+        if (cur.isFollowed == bookmarked) return profile
+        val decayedLong = decayScore(
+            cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs,
+            cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife
+        )
+        val decayedShort = decayScore(
+            cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs,
+            cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
+        )
+        val delta = if (bookmarked) config.playlistBookmarkBonus else -config.playlistBookmarkBonus
+        val likeDelta = if (bookmarked) 1 else -1
+        val updated = cur.copy(
+            affinityScore = applyLongDelta(decayedLong, delta, config),
+            shortTermScore = applyShortDelta(decayedShort, delta, config),
+            likeCount = (cur.likeCount + likeDelta).coerceAtLeast(0),
+            isFollowed = bookmarked,
+            isBlocked = !bookmarked && cur.isBlocked,
+            ignoredImpressionCount = 0,
+            lastInteractedAtMs = nowMs,
+            lastInteractionSeq = nextSeq,
+            suggestLessUntilMs = if (bookmarked) null else cur.suggestLessUntilMs,
+            suggestLessCount = if (bookmarked) 0 else cur.suggestLessCount
+        )
+        return profile.copy(
+            playlists = playlistsMap0 + (key to updated),
+            playlistsById = playlistsById
+        )
+    }
+
+    private fun handlePlaylistBlock(
+        profile: PiperProfile,
+        playlist: PiperPlaylist,
+        blocked: Boolean,
+        nowMs: Long,
+        nextSeq: Long,
+        config: PiperConfig
+    ): PiperProfile {
+        val (key, playlistsMap0, playlistsById) = ensurePlaylist(profile, playlist, nowMs, nextSeq)
+        if (key == null) return profile
+        val cur = playlistsMap0.getValue(key)
+        if (cur.isBlocked == blocked) return profile
+        val decayedLong = decayScore(
+            cur.affinityScore, cur.lastInteractedAtMs, nowMs, config.entityHalfLifeMs,
+            cur.lastInteractionSeq, nextSeq, config.longTermInteractionHalfLife
+        )
+        val decayedShort = decayScore(
+            cur.shortTermScore, cur.lastInteractedAtMs, nowMs, config.shortTermEntityHalfLifeMs,
+            cur.lastInteractionSeq, nextSeq, config.shortTermInteractionHalfLife
+        )
+        val delta = if (blocked) config.playlistBlockPenalty else -config.playlistBlockPenalty
+        val updated = cur.copy(
+            affinityScore = applyLongDelta(decayedLong, delta, config),
+            shortTermScore = applyShortDelta(decayedShort, delta, config),
+            isBlocked = blocked,
+            isFollowed = !blocked && cur.isFollowed,
+            lastInteractedAtMs = nowMs,
+            lastInteractionSeq = nextSeq
+        )
+        return profile.copy(
+            playlists = playlistsMap0 + (key to updated),
+            playlistsById = playlistsById
         )
     }
 
@@ -1753,7 +2493,9 @@ internal object PiperProfileUpdater {
             isFollowed = followed,
             isBlocked = !followed && cur.isBlocked,
             lastInteractedAtMs = nowMs,
-            lastInteractionSeq = nextSeq
+            lastInteractionSeq = nextSeq,
+            suggestLessUntilMs = if (followed) null else cur.suggestLessUntilMs,
+            suggestLessCount = if (followed) 0 else cur.suggestLessCount
         )
         return profile.copy(
             artists = artistsMap0 + (key to updated),
@@ -1967,6 +2709,110 @@ internal object PiperProfileUpdater {
             byId[cleanId] = key
         }
         return Triple(key, albumsMap, byId)
+    }
+
+    private fun ensurePlaylist(
+        profile: PiperProfile,
+        playlist: PiperPlaylist?,
+        nowMs: Long,
+        nextSeq: Long
+    ): Triple<String?, Map<String, EntityAffinityState>, Map<String, String>> {
+        if (playlist == null) return Triple(null, profile.playlists, profile.playlistsById)
+        val cleanTitle = playlist.title.trim()
+        val cleanId = playlist.id?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanTitle.isEmpty() && cleanId == null) return Triple(null, profile.playlists, profile.playlistsById)
+
+        val playlistsMap = profile.playlists.toMutableMap()
+        val byId = profile.playlistsById.toMutableMap()
+        val key = PiperNormalization.playlistKey(playlist, byId) ?: return Triple(null, profile.playlists, profile.playlistsById)
+
+        val existing = playlistsMap[key]
+        val updatedIds = if (cleanId != null) (existing?.externalIds.orEmpty() + cleanId) else existing?.externalIds.orEmpty()
+        val display = cleanTitle.takeIf { it.isNotEmpty() && !PiperNormalization.isPlaceholderAlbum(it) }
+            ?: existing?.displayName ?: cleanId ?: "Unknown Playlist"
+        playlistsMap[key] = (existing ?: EntityAffinityState(
+            key = key,
+            displayName = display,
+            lastInteractedAtMs = nowMs,
+            lastInteractionSeq = nextSeq
+        )).copy(
+            displayName = display,
+            externalIds = updatedIds
+        )
+        if (cleanId != null) {
+            byId[cleanId] = key
+        }
+        return Triple(key, playlistsMap, byId)
+    }
+
+    private fun computeSuggestLessUntil(
+        currentCount: Int,
+        nowMs: Long,
+        config: PiperConfig
+    ): Pair<Long, Int> {
+        val nextCount = (currentCount + 1).coerceAtLeast(1)
+        val shift = (nextCount - 1).coerceIn(0, 4)
+        val duration = (config.suggestLessBaseCooldownMs * (1L shl shift)).coerceAtMost(config.suggestLessMaxCooldownMs)
+        return (nowMs + duration) to nextCount
+    }
+
+    private fun ensureLearningStarted(
+        timeline: LearningTimelineState,
+        nowMs: Long
+    ): LearningTimelineState {
+        if (nowMs <= 0L) return timeline
+        val start = if (timeline.learningStartedAtMs <= 0L) nowMs else minOf(timeline.learningStartedAtMs, nowMs)
+        return if (start == timeline.learningStartedAtMs) timeline else timeline.copy(learningStartedAtMs = start)
+    }
+
+    private fun recordTimelineActivity(
+        timeline: LearningTimelineState,
+        nowMs: Long,
+        config: PiperConfig
+    ): LearningTimelineState {
+        if (nowMs <= 0L) return timeline
+        val withStart = ensureLearningStarted(timeline, nowMs)
+        val epoch = config.epochDayAt(nowMs)
+        val epochs = if (epoch in withStart.activeDayEpochs) {
+            withStart.activeDayEpochs
+        } else {
+            val nextSet = withStart.activeDayEpochs + epoch
+            if (nextSet.size > 400) nextSet.sortedDescending().take(400).toSet() else nextSet
+        }
+        return if (epochs === withStart.activeDayEpochs) withStart else withStart.copy(activeDayEpochs = epochs)
+    }
+
+    private fun updateTimelineStats(
+        timeline: LearningTimelineState,
+        targetType: SearchTargetType,
+        source: SuggestionSource,
+        shownDelta: Int = 0,
+        openedDelta: Int = 0,
+        playedDelta: Int = 0,
+        completedDelta: Int = 0,
+        instantSkippedDelta: Int = 0,
+        dismissedDelta: Int = 0
+    ): LearningTimelineState {
+        if (source == SuggestionSource.UNKNOWN) return timeline
+        fun bump(stats: SourceReactionStats) = stats.copy(
+            shownCount = stats.shownCount + shownDelta,
+            openedCount = stats.openedCount + openedDelta,
+            playedCount = stats.playedCount + playedDelta,
+            completedCount = stats.completedCount + completedDelta,
+            instantSkippedCount = stats.instantSkippedCount + instantSkippedDelta,
+            dismissedCount = stats.dismissedCount + dismissedDelta
+        )
+        return when (targetType to source) {
+            SearchTargetType.TRACK to SuggestionSource.INNERTUBE -> timeline.copy(innertubeTrackStats = bump(timeline.innertubeTrackStats))
+            SearchTargetType.TRACK to SuggestionSource.PIPER -> timeline.copy(piperTrackStats = bump(timeline.piperTrackStats))
+            SearchTargetType.ALBUM to SuggestionSource.INNERTUBE -> timeline.copy(innertubeAlbumStats = bump(timeline.innertubeAlbumStats))
+            SearchTargetType.ALBUM to SuggestionSource.PIPER -> timeline.copy(piperAlbumStats = bump(timeline.piperAlbumStats))
+            SearchTargetType.ARTIST to SuggestionSource.INNERTUBE -> timeline.copy(innertubeArtistStats = bump(timeline.innertubeArtistStats))
+            SearchTargetType.ARTIST to SuggestionSource.PIPER -> timeline.copy(piperArtistStats = bump(timeline.piperArtistStats))
+            SearchTargetType.PLAYLIST to SuggestionSource.INNERTUBE -> timeline.copy(innertubePlaylistStats = bump(timeline.innertubePlaylistStats))
+            SearchTargetType.PLAYLIST to SuggestionSource.PIPER -> timeline.copy(piperPlaylistStats = bump(timeline.piperPlaylistStats))
+            else -> timeline
+        }
     }
 
     private fun applyEntityDelta(
@@ -2277,13 +3123,15 @@ internal object PiperProfileUpdater {
         }
 
         val prunedArtists = pruneEntities(profile.artists, config.maxTrackedArtists) { it.isFollowed || it.isBlocked }
-        val prunedAlbums = pruneEntities(profile.albums, config.maxTrackedAlbums) { false }
+        val prunedAlbums = pruneEntities(profile.albums, config.maxTrackedAlbums) { it.likeCount > 0 || it.isBlocked }
+        val prunedPlaylists = pruneEntities(profile.playlists, config.maxTrackedPlaylists) { it.isFollowed || it.isBlocked }
         val prunedTags = pruneEntities(profile.tags, config.maxTrackedTags) { false }
         val prunedLanguages = pruneEntities(profile.languages, config.maxTrackedLanguages) { false }
 
         val validTrackIds = prunedTracks.keys
         val validArtistKeys = prunedArtists.keys
         val validAlbumKeys = prunedAlbums.keys
+        val validPlaylistKeys = prunedPlaylists.keys
 
         return profile.copy(
             tracks = prunedTracks,
@@ -2292,6 +3140,8 @@ internal object PiperProfileUpdater {
             artistsById = profile.artistsById.filterValues { it in validArtistKeys },
             albums = prunedAlbums,
             albumsById = profile.albumsById.filterValues { it in validAlbumKeys },
+            playlists = prunedPlaylists,
+            playlistsById = profile.playlistsById.filterValues { it in validPlaylistKeys },
             tags = prunedTags,
             languages = prunedLanguages,
             artistLanguages = profile.artistLanguages.filterKeys { it in validArtistKeys },

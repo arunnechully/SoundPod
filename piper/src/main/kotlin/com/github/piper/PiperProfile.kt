@@ -32,7 +32,9 @@ data class TrackAffinityState(
     val lastInteractedAtMs: Long = 0L,
     val lastInteractionSeq: Long = 0L,
     val lastPlayedAtMs: Long? = null,
-    val lastSkippedAtMs: Long? = null
+    val lastSkippedAtMs: Long? = null,
+    val suggestLessUntilMs: Long? = null,
+    val suggestLessCount: Int = 0
 )
 
 @Serializable
@@ -53,8 +55,12 @@ data class EntityAffinityState(
     val dislikeCount: Int = 0,
     val isFollowed: Boolean = false,
     val isBlocked: Boolean = false,
+    val ignoredImpressionCount: Int = 0,
+    val lastRecommendedAtMs: Long? = null,
     val lastInteractedAtMs: Long = 0L,
-    val lastInteractionSeq: Long = 0L
+    val lastInteractionSeq: Long = 0L,
+    val suggestLessUntilMs: Long? = null,
+    val suggestLessCount: Int = 0
 )
 
 @Serializable
@@ -65,7 +71,35 @@ data class SearchIntentRecord(
     val selectedTrackId: String? = null,
     val selectedAlbumKey: String? = null,
     val selectedArtistKeys: List<String> = emptyList(),
+    val selectedPlaylistKey: String? = null,
+    val fromSuggestion: Boolean = false,
     val timestampMs: Long
+)
+
+@Serializable
+data class SourceReactionStats(
+    val shownCount: Int = 0,
+    val openedCount: Int = 0,
+    val playedCount: Int = 0,
+    val completedCount: Int = 0,
+    val instantSkippedCount: Int = 0,
+    val dismissedCount: Int = 0
+)
+
+@Serializable
+data class LearningTimelineState(
+    val learningStartedAtMs: Long = 0L,
+    val activeDayEpochs: Set<Long> = emptySet(),
+    val innertubeTrackStats: SourceReactionStats = SourceReactionStats(),
+    val piperTrackStats: SourceReactionStats = SourceReactionStats(),
+    val innertubeAlbumStats: SourceReactionStats = SourceReactionStats(),
+    val piperAlbumStats: SourceReactionStats = SourceReactionStats(),
+    val innertubeArtistStats: SourceReactionStats = SourceReactionStats(),
+    val piperArtistStats: SourceReactionStats = SourceReactionStats(),
+    val innertubePlaylistStats: SourceReactionStats = SourceReactionStats(),
+    val piperPlaylistStats: SourceReactionStats = SourceReactionStats(),
+    val searchSuggestionSelections: Int = 0,
+    val searchResultSelections: Int = 0
 )
 
 @Serializable
@@ -94,6 +128,8 @@ data class PiperProfile(
     val artistsById: Map<String, String> = emptyMap(),
     val albums: Map<String, EntityAffinityState> = emptyMap(),
     val albumsById: Map<String, String> = emptyMap(),
+    val playlists: Map<String, EntityAffinityState> = emptyMap(),
+    val playlistsById: Map<String, String> = emptyMap(),
     val tags: Map<String, EntityAffinityState> = emptyMap(),
     val languages: Map<String, EntityAffinityState> = emptyMap(),
     val artistLanguages: Map<String, String> = emptyMap(),
@@ -105,10 +141,11 @@ data class PiperProfile(
     val artistCoOccurrence: Map<String, Map<String, Double>> = emptyMap(),
     val recentSearches: List<SearchIntentRecord> = emptyList(),
     val recentHistory: List<PlaybackHistoryEntry> = emptyList(),
+    val learningTimeline: LearningTimelineState = LearningTimelineState(),
     val tinyMl: PiperTinyMlState = PiperTinyMlState()
 ) {
     companion object {
-        const val CURRENT_VERSION: Int = 6
+        const val CURRENT_VERSION: Int = 7
     }
 }
 
@@ -207,6 +244,37 @@ object PiperProfileSerializer {
             p = p.copy(
                 version = 6,
                 tinyMl = seededMl
+            )
+        }
+        if (p.version < 7) {
+            val defaultConfig = PiperConfig()
+            val existingTimeline = p.learningTimeline
+            val derivedStart = existingTimeline.learningStartedAtMs.takeIf { it > 0L }
+                ?: p.createdAtMs.takeIf { it > 0L }
+                ?: listOfNotNull(
+                    p.recentHistory.minOfOrNull { it.timestampMs },
+                    p.recentSearches.minOfOrNull { it.timestampMs },
+                    p.tracks.values.mapNotNull { it.firstInteractedAtMs.takeIf { ts -> ts > 0L } }.minOrNull()
+                ).minOrNull()
+                ?: 0L
+            val epochs = existingTimeline.activeDayEpochs.toMutableSet()
+            for (entry in p.recentHistory) {
+                if (entry.timestampMs > 0L) epochs.add(defaultConfig.epochDayAt(entry.timestampMs))
+            }
+            for (search in p.recentSearches) {
+                if (search.timestampMs > 0L) epochs.add(defaultConfig.epochDayAt(search.timestampMs))
+            }
+            for (track in p.tracks.values) {
+                if (track.firstInteractedAtMs > 0L) epochs.add(defaultConfig.epochDayAt(track.firstInteractedAtMs))
+                if (track.lastInteractedAtMs > 0L) epochs.add(defaultConfig.epochDayAt(track.lastInteractedAtMs))
+            }
+            val boundedEpochs = if (epochs.size > 400) epochs.sortedDescending().take(400).toSet() else epochs.toSet()
+            p = p.copy(
+                version = 7,
+                learningTimeline = existingTimeline.copy(
+                    learningStartedAtMs = derivedStart,
+                    activeDayEpochs = boundedEpochs
+                )
             )
         }
         if (p.version < PiperProfile.CURRENT_VERSION) {

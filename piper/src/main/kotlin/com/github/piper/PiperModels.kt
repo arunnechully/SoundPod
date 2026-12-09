@@ -67,6 +67,20 @@ data class PiperAlbum(
 )
 
 @Serializable
+data class PiperPlaylist(
+    val id: String? = null,
+    val title: String,
+    val subtitle: String? = null
+)
+
+@Serializable
+enum class SuggestionSource {
+    UNKNOWN,
+    INNERTUBE,
+    PIPER
+}
+
+@Serializable
 data class PiperTrack(
     val id: String,
     val title: String,
@@ -152,6 +166,7 @@ enum class InteractionContext {
     ARTIST_PAGE,
     RECOMMENDATION,
     RADIO_AUTOPLAY,
+    PIPER_QUEUE_SUGGESTION,
     USER_QUEUE,
     PLAYLIST
 }
@@ -161,6 +176,7 @@ enum class SearchTargetType {
     TRACK,
     ALBUM,
     ARTIST,
+    PLAYLIST,
     GENRE,
     GENERAL
 }
@@ -254,6 +270,19 @@ internal object PiperNormalization {
         return when {
             cleanTitle.isNotEmpty() && cleanTitle !in PLACEHOLDER_ALBUMS -> "album:$cleanTitle"
             cleanId != null -> "album_id:$cleanId"
+            else -> null
+        }
+    }
+
+    fun playlistKey(playlist: PiperPlaylist, existingById: Map<String, String>): String? {
+        val cleanId = playlist.id?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanId != null) {
+            existingById[cleanId]?.let { return it }
+            return "playlist_id:$cleanId"
+        }
+        val cleanTitle = normalizeText(playlist.title)
+        return when {
+            cleanTitle.isNotEmpty() && cleanTitle !in PLACEHOLDER_ALBUMS -> "playlist:$cleanTitle"
             else -> null
         }
     }

@@ -5,110 +5,103 @@ package com.github.soundpod.ui.screens.home
   import androidx.compose.animation.ExperimentalAnimationApi
   import androidx.compose.foundation.ExperimentalFoundationApi
   import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DownloadForOffline
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.times
-import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
-import com.github.core.ui.LocalAppearance
-import com.github.innertube.Innertube
-import com.github.innertube.models.NavigationEndpoint
-import com.github.piper.InteractionContext
-import com.github.piper.ProfileMaturity
-import com.github.piper.RecommendationReason
-import com.github.soundpod.LocalPlayerPadding
-import com.github.soundpod.LocalPlayerServiceBinder
-import com.github.soundpod.R
-import com.github.soundpod.db
-import com.github.soundpod.enums.QuickPicksSource
-import com.github.soundpod.models.LocalMenuState
-import com.github.soundpod.models.Song
-import com.github.soundpod.piper.PiperManager
-import com.github.soundpod.ui.components.FavoritesCard
-import com.github.soundpod.ui.components.HeavyRotationCardArtwork
-import com.github.soundpod.ui.components.HistoryCardArtwork
-import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
-import com.github.soundpod.ui.components.ShimmerHost
-import com.github.soundpod.ui.components.TextPlaceholder
-import com.github.soundpod.ui.items.AlbumItem
-import com.github.soundpod.ui.items.ArtistItem
-import com.github.soundpod.ui.items.ItemContainer
-import com.github.soundpod.ui.items.ItemPlaceholder
-import com.github.soundpod.ui.items.ListItemPlaceholder
-import com.github.soundpod.ui.items.LocalSongItem
-import com.github.soundpod.ui.items.PlaylistItem
-import com.github.soundpod.ui.items.SongItem
-import com.github.soundpod.ui.styling.Dimensions
-import com.github.soundpod.ui.styling.px
-import com.github.soundpod.utils.asMediaItem
-import com.github.soundpod.utils.forcePlay
-import com.github.soundpod.utils.forcePlayAtIndex
-import com.github.soundpod.utils.forcePlayFromBeginning
-import com.github.soundpod.utils.isLandscape
-import com.github.soundpod.utils.quickPicksCustomGenreKey
-import com.github.soundpod.utils.quickPicksSourceKey
-import com.github.soundpod.utils.rememberPreference
-import com.github.soundpod.utils.thumbnail
-import com.github.soundpod.viewmodels.home.QuickPicksViewModel
-import com.github.soundpod.viewmodels.home.TasteInsightsUiState
-import java.io.IOException
+  import androidx.compose.foundation.layout.BoxWithConstraints
+  import androidx.compose.foundation.layout.Column
+  import androidx.compose.foundation.layout.PaddingValues
+  import androidx.compose.foundation.layout.Row
+  import androidx.compose.foundation.layout.Spacer
+  import androidx.compose.foundation.layout.fillMaxSize
+  import androidx.compose.foundation.layout.fillMaxWidth
+  import androidx.compose.foundation.layout.height
+  import androidx.compose.foundation.layout.padding
+  import androidx.compose.foundation.layout.size
+  import androidx.compose.foundation.layout.width
+  import androidx.compose.foundation.layout.widthIn
+  import androidx.compose.foundation.lazy.LazyColumn
+  import androidx.compose.foundation.lazy.LazyRow
+  import androidx.compose.foundation.lazy.grid.GridCells
+  import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
+  import androidx.compose.foundation.lazy.grid.items
+  import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+  import androidx.compose.foundation.lazy.items
+  import androidx.compose.foundation.lazy.itemsIndexed
+  import androidx.compose.foundation.rememberScrollState
+  import androidx.compose.foundation.shape.CircleShape
+  import androidx.compose.foundation.verticalScroll
+  import androidx.compose.material.icons.Icons
+  import androidx.compose.material.icons.outlined.DownloadForOffline
+  import androidx.compose.material.icons.outlined.Refresh
+  import androidx.compose.material3.Button
+  import androidx.compose.material3.ButtonDefaults
+  import androidx.compose.material3.ExperimentalMaterial3Api
+  import androidx.compose.material3.FilledTonalButton
+  import androidx.compose.material3.Icon
+  import androidx.compose.material3.MaterialTheme
+  import androidx.compose.material3.ModalBottomSheet
+  import androidx.compose.material3.Text
+  import androidx.compose.material3.TextButton
+  import androidx.compose.runtime.Composable
+  import androidx.compose.runtime.LaunchedEffect
+  import androidx.compose.runtime.collectAsState
+  import androidx.compose.runtime.getValue
+  import androidx.compose.runtime.mutableStateOf
+  import androidx.compose.runtime.remember
+  import androidx.compose.runtime.setValue
+  import androidx.compose.ui.Alignment
+  import androidx.compose.ui.Modifier
+  import androidx.compose.ui.draw.clip
+  import androidx.compose.ui.layout.ContentScale
+  import androidx.compose.ui.platform.LocalConfiguration
+  import androidx.compose.ui.res.painterResource
+  import androidx.compose.ui.res.pluralStringResource
+  import androidx.compose.ui.res.stringResource
+  import androidx.compose.ui.text.font.FontWeight
+  import androidx.compose.ui.text.style.TextAlign
+  import androidx.compose.ui.unit.dp
+  import androidx.compose.ui.unit.times
+  import androidx.lifecycle.viewmodel.compose.viewModel
+  import coil3.compose.AsyncImage
+  import com.github.core.ui.LocalAppearance
+  import com.github.innertube.Innertube
+  import com.github.innertube.models.NavigationEndpoint
+  import com.github.piper.InteractionContext
+  import com.github.piper.RecommendationReason
+  import com.github.piper.SearchTargetType
+  import com.github.soundpod.LocalPlayerPadding
+  import com.github.soundpod.LocalPlayerServiceBinder
+  import com.github.soundpod.R
+  import com.github.soundpod.db
+  import com.github.soundpod.enums.QuickPicksSource
+  import com.github.soundpod.models.LocalMenuState
+  import com.github.soundpod.models.Song
+  import com.github.soundpod.piper.PiperManager
+  import com.github.soundpod.ui.components.FavoritesCard
+  import com.github.soundpod.ui.components.HeavyRotationCardArtwork
+  import com.github.soundpod.ui.components.HistoryCardArtwork
+  import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
+  import com.github.soundpod.ui.components.ShimmerHost
+  import com.github.soundpod.ui.components.TextPlaceholder
+  import com.github.soundpod.ui.items.AlbumItem
+  import com.github.soundpod.ui.items.ArtistItem
+  import com.github.soundpod.ui.items.ItemContainer
+  import com.github.soundpod.ui.items.ItemPlaceholder
+  import com.github.soundpod.ui.items.ListItemPlaceholder
+  import com.github.soundpod.ui.items.LocalSongItem
+  import com.github.soundpod.ui.items.PlaylistItem
+  import com.github.soundpod.ui.items.SongItem
+  import com.github.soundpod.ui.styling.Dimensions
+  import com.github.soundpod.ui.styling.px
+  import com.github.soundpod.utils.asMediaItem
+  import com.github.soundpod.utils.forcePlay
+  import com.github.soundpod.utils.forcePlayAtIndex
+  import com.github.soundpod.utils.forcePlayFromBeginning
+  import com.github.soundpod.utils.isLandscape
+  import com.github.soundpod.utils.quickPicksCustomGenreKey
+  import com.github.soundpod.utils.quickPicksSourceKey
+  import com.github.soundpod.utils.rememberPreference
+  import com.github.soundpod.utils.thumbnail
+  import com.github.soundpod.viewmodels.home.QuickPicksViewModel
+  import java.io.IOException
 
 @SuppressLint("ConfigurationScreenWidthHeight")
 @ExperimentalFoundationApi
@@ -174,17 +167,7 @@ fun QuickPicks(
 
         val blacklistedSongIds by remember { db.blacklistedSongIds() }.collectAsState(initial = emptyList())
         val blacklistedSet = remember(blacklistedSongIds) { blacklistedSongIds.toSet() }
-        var showTasteDialog by remember { mutableStateOf(false) }
         var showHeavyRotationSheet by remember { mutableStateOf(false) }
-
-        if (showTasteDialog) {
-            viewModel.tasteInsights?.let { insights ->
-                TasteInsightsDialog(
-                    insights = insights,
-                    onDismiss = { showTasteDialog = false }
-                )
-            }
-        }
 
         val visibleHeavyRotationSongs = remember(viewModel.heavyRotationSongs, blacklistedSet) {
             viewModel.heavyRotationSongs.filter { it.id !in blacklistedSet }
@@ -252,6 +235,10 @@ fun QuickPicks(
                         song = song,
                         subtitleSuffix = reasonLabel,
                         onClick = {
+                            PiperManager.onSuggestionOpened(
+                                targetType = SearchTargetType.TRACK,
+                                song = song
+                            )
                             val mediaItem = song.asMediaItem
                             PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
                             binder?.stopRadio()
@@ -273,146 +260,6 @@ fun QuickPicks(
                             }
                         }
                     )
-                }
-            }
-
-            if (quickPicksSource == QuickPicksSource.Default &&
-                (viewModel.vibeChips.isNotEmpty() || viewModel.tasteInsights != null)
-            ) {
-                Spacer(modifier = Modifier.height(Dimensions.spacer))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 8.dp)
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.your_taste),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = sectionTextModifier.weight(1f)
-                    )
-
-                    val visibleVibeSongs = remember(viewModel.activeVibeSongs, blacklistedSet) {
-                        viewModel.activeVibeSongs
-                            ?.filter { it.key.isNotEmpty() && it.key !in blacklistedSet }
-                            ?.distinctBy { it.key + it.info?.endpoint?.playlistId.orEmpty() }
-                            .orEmpty()
-                    }
-
-                    if (viewModel.selectedVibeId != null && visibleVibeSongs.isNotEmpty()) {
-                        TextButton(
-                            onClick = {
-                                PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
-                                binder?.stopRadio()
-                                binder?.player?.forcePlayFromBeginning(visibleVibeSongs.map { it.asMediaItem })
-                            }
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.play_all),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colorPalette.accent,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    if (viewModel.tasteInsights != null) {
-                        IconButton(onClick = { showTasteDialog = true }) {
-                            Icon(
-                                painter = painterResource(R.drawable.idea),
-                                contentDescription = stringResource(id = R.string.your_taste),
-                                modifier = Modifier.size(20.dp),
-                                tint = colorPalette.accent
-                            )
-                        }
-                    }
-                }
-
-                if (viewModel.vibeChips.isNotEmpty()) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    ) {
-                        items(items = viewModel.vibeChips, key = { it.id }) { chip ->
-                            FilterChip(
-                                selected = viewModel.selectedVibeId == chip.id,
-                                onClick = { viewModel.selectVibeChip(chip.id) },
-                                label = { Text(text = chip.label) }
-                            )
-                        }
-                    }
-                }
-
-                if (viewModel.selectedVibeId != null) {
-                    val visibleVibeSongs = remember(viewModel.activeVibeSongs, blacklistedSet) {
-                        viewModel.activeVibeSongs
-                            ?.filter { it.key.isNotEmpty() && it.key !in blacklistedSet }
-                            ?.distinctBy { it.key + it.info?.endpoint?.playlistId.orEmpty() }
-                            .orEmpty()
-                    }
-                    if (viewModel.isLoadingVibe && viewModel.activeVibeSongs == null) {
-                        ShimmerHost {
-                            Row(modifier = Modifier.padding(start = 8.dp)) {
-                                repeat(4) { ItemPlaceholder(modifier = Modifier.widthIn(max = itemSize)) }
-                            }
-                        }
-                    } else if (visibleVibeSongs.isNotEmpty()) {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(
-                                items = visibleVibeSongs,
-                                key = { "vibe_${it.key}_${it.info?.endpoint?.playlistId.orEmpty()}" }
-                            ) { song ->
-                                ItemContainer(
-                                    modifier = Modifier.widthIn(max = itemSize),
-                                    title = song.info?.name.orEmpty(),
-                                    subtitle = song.authors?.mapNotNull { it.name }?.joinToString(" • "),
-                                    onClick = {
-                                        val mediaItem = song.asMediaItem
-                                        PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
-                                        binder?.stopRadio()
-                                        binder?.player?.forcePlay(mediaItem)
-                                        binder?.setupRadio(
-                                            NavigationEndpoint.Endpoint.Watch(videoId = mediaItem.mediaId),
-                                            song.info?.name,
-                                            song.authors?.firstOrNull()?.name
-                                        )
-                                    },
-                                    onLongClick = {
-                                        menuState.display {
-                                            NonQueuedMediaItemMenu(
-                                                onDismiss = menuState::hide,
-                                                mediaItem = song.asMediaItem,
-                                                onGoToAlbum = onAlbumClick,
-                                                onGoToArtist = onArtistClick
-                                            )
-                                        }
-                                    }
-                                ) {
-                                    BoxWithConstraints(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.app_icon),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(this@BoxWithConstraints.maxWidth / 2),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                        )
-                                        AsyncImage(
-                                            model = song.thumbnail?.size(maxWidth.px),
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.clip(MaterialTheme.shapes.large)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
@@ -642,7 +489,17 @@ fun QuickPicks(
                 Text(text = stringResource(id = R.string.related_albums), style = MaterialTheme.typography.titleMedium, modifier = sectionTextModifier)
                 LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
                     items(items = com.github.soundpod.utils.ArtistAlbumFilter.filterUniqueInnertubeAlbums(albums), key = Innertube.AlbumItem::key) { album ->
-                        AlbumItem(modifier = Modifier.widthIn(max = itemSize), album = album, onClick = { onAlbumClick(album.key) })
+                        AlbumItem(
+                            modifier = Modifier.widthIn(max = itemSize),
+                            album = album,
+                            onClick = {
+                                PiperManager.onSuggestionOpened(
+                                    targetType = SearchTargetType.ALBUM,
+                                    album = album
+                                )
+                                onAlbumClick(album.key)
+                            }
+                        )
                     }
                 }
             }
@@ -652,7 +509,17 @@ fun QuickPicks(
                 Text(text = stringResource(id = R.string.similar_artists), style = MaterialTheme.typography.titleMedium, modifier = sectionTextModifier)
                 LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
                     items(items = com.github.soundpod.utils.ArtistAlbumFilter.filterUniqueInnertubeArtists(artists), key = Innertube.ArtistItem::key) { artist ->
-                        ArtistItem(modifier = Modifier.widthIn(max = itemSize), artist = artist, onClick = { onArtistClick(artist.key) })
+                        ArtistItem(
+                            modifier = Modifier.widthIn(max = itemSize),
+                            artist = artist,
+                            onClick = {
+                                PiperManager.onSuggestionOpened(
+                                    targetType = SearchTargetType.ARTIST,
+                                    artist = artist
+                                )
+                                onArtistClick(artist.key)
+                            }
+                        )
                     }
                 }
             }
@@ -662,7 +529,17 @@ fun QuickPicks(
                 Text(text = stringResource(id = R.string.recommended_playlists), style = MaterialTheme.typography.titleMedium, modifier = sectionTextModifier)
                 LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
                     items(items = playlists.filter { it.key.isNotEmpty() }.distinctBy { it.key }, key = Innertube.PlaylistItem::key) { playlist ->
-                        PlaylistItem(modifier = Modifier.widthIn(max = itemSize), playlist = playlist, onClick = { onPlaylistClick(playlist.key) })
+                        PlaylistItem(
+                            modifier = Modifier.widthIn(max = itemSize),
+                            playlist = playlist,
+                            onClick = {
+                                PiperManager.onSuggestionOpened(
+                                    targetType = SearchTargetType.PLAYLIST,
+                                    playlist = playlist
+                                )
+                                onPlaylistClick(playlist.key)
+                            }
+                        )
                     }
                 }
             }
@@ -772,110 +649,6 @@ private fun formatQuickPickReason(songReason: PiperManager.QuickPicksSongReason?
         RecommendationReason.EXPLORATION_PICK -> stringResource(id = R.string.reason_new_discovery)
         else -> null
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TasteInsightsDialog(
-    insights: TasteInsightsUiState,
-    onDismiss: () -> Unit
-) {
-    val statusText = when (insights.maturity) {
-        ProfileMaturity.COLD_START -> stringResource(id = R.string.taste_status_learning)
-        ProfileMaturity.WARMING_UP -> stringResource(id = R.string.taste_status_warming)
-        ProfileMaturity.PERSONALIZED -> stringResource(id = R.string.taste_status_personalized)
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(text = stringResource(id = R.string.your_taste))
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium
-                )
-
-                val hasAnyDetails = insights.topGenresAndMoods.isNotEmpty() ||
-                    insights.topEras.isNotEmpty() ||
-                    insights.topArtistsForBucket.isNotEmpty()
-
-                if (!hasAnyDetails) {
-                    Text(
-                        text = stringResource(id = R.string.taste_empty_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    if (insights.topGenresAndMoods.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = stringResource(id = R.string.taste_genres_and_moods),
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                insights.topGenresAndMoods.forEach { tag ->
-                                    AssistChip(
-                                        onClick = {},
-                                        label = { Text(text = tag) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (insights.topEras.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = stringResource(id = R.string.taste_favorite_eras),
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                insights.topEras.forEach { era ->
-                                    AssistChip(
-                                        onClick = {},
-                                        label = { Text(text = "${era}s") }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (insights.topArtistsForBucket.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = stringResource(id = R.string.taste_right_now),
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            Text(
-                                text = insights.topArtistsForBucket.joinToString(" • "),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(id = R.string.close))
-            }
-        }
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -138,14 +138,20 @@ class AlbumViewModel : ViewModel() {
         val currentAlbum = _uiState.value.album ?: return
 
         val isCurrentlyLoved = currentAlbum.bookmarkedAt != null
+        val newLoved = !isCurrentlyLoved
         val newBookmarkedAt = if (isCurrentlyLoved) null else System.currentTimeMillis()
 
         _uiState.update { state ->
             state.copy(
-                isLoved = !isCurrentlyLoved,
+                isLoved = newLoved,
                 album = currentAlbum.copy(bookmarkedAt = newBookmarkedAt)
             )
         }
+        PiperManager.onAlbumLiked(
+            albumId = currentAlbum.id,
+            albumTitle = currentAlbum.title,
+            liked = newLoved
+        )
         viewModelScope.launch(Dispatchers.IO) {
             db.update(currentAlbum.copy(bookmarkedAt = newBookmarkedAt))
         }

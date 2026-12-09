@@ -353,6 +353,9 @@ class PlayerService : InvincibleService(), Player.Listener,
             }
             if (!queueManager.isRestoring && player.shouldBePlaying) {
                 prefetchNextTrack()
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+                    radioManager.maybeAutoAddPiperSuggestionToQueue()
+                }
             }
         }
     }
@@ -361,6 +364,9 @@ class PlayerService : InvincibleService(), Player.Listener,
         positionSaveJob?.cancel()
         if (isPlaying) {
             prefetchNextTrack()
+            if (!queueManager.isRestoring) {
+                radioManager.maybeAutoAddPiperSuggestionToQueue()
+            }
             positionSaveJob = coroutineScope.launch {
                 while (isActive) {
                     delay(15.seconds)

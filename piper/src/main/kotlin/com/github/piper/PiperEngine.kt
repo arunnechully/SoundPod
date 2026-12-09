@@ -96,6 +96,8 @@ class PiperEngine(
         endReason: PlaybackEndReason = PlaybackEndReason.UNKNOWN,
         sourceContext: InteractionContext = InteractionContext.UNKNOWN,
         explicitRepeat: Boolean = false,
+        suggestionSource: SuggestionSource = SuggestionSource.UNKNOWN,
+        playlist: PiperPlaylist? = null,
         timestampMs: Long = clock()
     ): PiperProfile = record(
         PiperEvent.TrackPlayed(
@@ -105,17 +107,21 @@ class PiperEngine(
             endReason = endReason,
             sourceContext = sourceContext,
             explicitRepeat = explicitRepeat,
-            timestampMs = timestampMs
+            timestampMs = timestampMs,
+            suggestionSource = suggestionSource,
+            playlist = playlist
         )
     )
 
     fun recordSearchQuery(
         query: String,
+        fromSuggestion: Boolean = false,
         timestampMs: Long = clock()
     ): PiperProfile = record(
         PiperEvent.SearchSubmitted(
             query = query,
-            timestampMs = timestampMs
+            timestampMs = timestampMs,
+            fromSuggestion = fromSuggestion
         )
     )
 
@@ -125,6 +131,8 @@ class PiperEngine(
         track: PiperTrack? = null,
         album: PiperAlbum? = null,
         artist: PiperArtist? = null,
+        playlist: PiperPlaylist? = null,
+        fromSuggestion: Boolean = false,
         timestampMs: Long = clock()
     ): PiperProfile = record(
         PiperEvent.SearchSelected(
@@ -133,7 +141,9 @@ class PiperEngine(
             track = track,
             album = album,
             artist = artist,
-            timestampMs = timestampMs
+            timestampMs = timestampMs,
+            playlist = playlist,
+            fromSuggestion = fromSuggestion
         )
     )
 
@@ -169,11 +179,24 @@ class PiperEngine(
     ): PiperProfile =
         record(PiperEvent.TrackAddedToPlaylist(track = track, playlistName = playlistName, timestampMs = timestampMs))
 
+    fun enqueueTrack(
+        track: PiperTrack,
+        playNext: Boolean = false,
+        timestampMs: Long = clock()
+    ): PiperProfile =
+        record(PiperEvent.TrackEnqueued(track = track, playNext = playNext, timestampMs = timestampMs))
+
     fun followArtist(artist: PiperArtist, timestampMs: Long = clock()): PiperProfile =
         record(PiperEvent.ArtistFollowed(artist = artist, timestampMs = timestampMs))
 
     fun unfollowArtist(artist: PiperArtist, timestampMs: Long = clock()): PiperProfile =
         record(PiperEvent.ArtistUnfollowed(artist = artist, timestampMs = timestampMs))
+
+    fun bookmarkArtist(artist: PiperArtist, timestampMs: Long = clock()): PiperProfile =
+        record(PiperEvent.ArtistBookmarked(artist = artist, timestampMs = timestampMs))
+
+    fun unbookmarkArtist(artist: PiperArtist, timestampMs: Long = clock()): PiperProfile =
+        record(PiperEvent.ArtistUnbookmarked(artist = artist, timestampMs = timestampMs))
 
     fun blockArtist(artist: PiperArtist, timestampMs: Long = clock()): PiperProfile =
         record(PiperEvent.ArtistDisliked(artist = artist, timestampMs = timestampMs))
@@ -181,21 +204,103 @@ class PiperEngine(
     fun unblockArtist(artist: PiperArtist, timestampMs: Long = clock()): PiperProfile =
         record(PiperEvent.ArtistUndisliked(artist = artist, timestampMs = timestampMs))
 
+    fun likeAlbum(album: PiperAlbum, timestampMs: Long = clock()): PiperProfile =
+        record(PiperEvent.AlbumLiked(album = album, timestampMs = timestampMs))
+
+    fun unlikeAlbum(album: PiperAlbum, timestampMs: Long = clock()): PiperProfile =
+        record(PiperEvent.AlbumUnliked(album = album, timestampMs = timestampMs))
+
     fun blockAlbum(album: PiperAlbum, timestampMs: Long = clock()): PiperProfile =
         record(PiperEvent.AlbumDisliked(album = album, timestampMs = timestampMs))
 
     fun unblockAlbum(album: PiperAlbum, timestampMs: Long = clock()): PiperProfile =
         record(PiperEvent.AlbumUndisliked(album = album, timestampMs = timestampMs))
 
-    fun recordImpressions(tracks: List<PiperTrack>, timestampMs: Long = clock()): PiperProfile =
-        record(PiperEvent.RecommendationsShown(tracks = tracks, timestampMs = timestampMs))
+    fun bookmarkPlaylist(playlist: PiperPlaylist, timestampMs: Long = clock()): PiperProfile =
+        record(PiperEvent.PlaylistBookmarked(playlist = playlist, timestampMs = timestampMs))
+
+    fun unbookmarkPlaylist(playlist: PiperPlaylist, timestampMs: Long = clock()): PiperProfile =
+        record(PiperEvent.PlaylistUnbookmarked(playlist = playlist, timestampMs = timestampMs))
+
+    fun blockPlaylist(playlist: PiperPlaylist, timestampMs: Long = clock()): PiperProfile =
+        record(PiperEvent.PlaylistDisliked(playlist = playlist, timestampMs = timestampMs))
+
+    fun unblockPlaylist(playlist: PiperPlaylist, timestampMs: Long = clock()): PiperProfile =
+        record(PiperEvent.PlaylistUndisliked(playlist = playlist, timestampMs = timestampMs))
+
+    fun recordImpressions(
+        tracks: List<PiperTrack> = emptyList(),
+        albums: List<PiperAlbum> = emptyList(),
+        artists: List<PiperArtist> = emptyList(),
+        playlists: List<PiperPlaylist> = emptyList(),
+        source: SuggestionSource = SuggestionSource.UNKNOWN,
+        timestampMs: Long = clock()
+    ): PiperProfile =
+        record(
+            PiperEvent.RecommendationsShown(
+                tracks = tracks,
+                timestampMs = timestampMs,
+                source = source,
+                albums = albums,
+                artists = artists,
+                playlists = playlists
+            )
+        )
+
+    fun recordSuggestionOpened(
+        targetType: SearchTargetType,
+        source: SuggestionSource = SuggestionSource.UNKNOWN,
+        track: PiperTrack? = null,
+        album: PiperAlbum? = null,
+        artist: PiperArtist? = null,
+        playlist: PiperPlaylist? = null,
+        timestampMs: Long = clock()
+    ): PiperProfile =
+        record(
+            PiperEvent.SuggestionOpened(
+                targetType = targetType,
+                source = source,
+                track = track,
+                album = album,
+                artist = artist,
+                playlist = playlist,
+                timestampMs = timestampMs
+            )
+        )
 
     fun dismissTrack(
         track: PiperTrack,
         fromRadio: Boolean = false,
+        suggestionSource: SuggestionSource = SuggestionSource.UNKNOWN,
         timestampMs: Long = clock()
     ): PiperProfile =
-        record(PiperEvent.TrackDismissed(track = track, fromRadio = fromRadio, timestampMs = timestampMs))
+        record(
+            PiperEvent.TrackDismissed(
+                track = track,
+                fromRadio = fromRadio,
+                timestampMs = timestampMs,
+                suggestionSource = suggestionSource
+            )
+        )
+
+    fun dismissEntity(
+        targetType: SearchTargetType,
+        source: SuggestionSource = SuggestionSource.UNKNOWN,
+        album: PiperAlbum? = null,
+        artist: PiperArtist? = null,
+        playlist: PiperPlaylist? = null,
+        timestampMs: Long = clock()
+    ): PiperProfile =
+        record(
+            PiperEvent.EntityDismissed(
+                targetType = targetType,
+                source = source,
+                album = album,
+                artist = artist,
+                playlist = playlist,
+                timestampMs = timestampMs
+            )
+        )
 
     fun warmStart(
         seeds: List<WarmStartSeed>,
@@ -275,6 +380,12 @@ class PiperEngine(
     ): UserKnowledgeAssessment =
         PiperRecommender.assessUserKnowledge(profile, nowMs, config)
 
+    fun assessTakeoverStatus(
+        nowMs: Long = clock(),
+        profile: PiperProfile = snapshot()
+    ): PiperTakeoverStatus =
+        PiperRecommender.assessTakeoverStatus(profile, nowMs, config)
+
     fun hasEnoughDataForCandidateGeneration(
         nowMs: Long = clock(),
         profile: PiperProfile = snapshot()
@@ -292,6 +403,21 @@ class PiperEngine(
             config = config
         )
 
+    fun selectQueueSuggestionTrackIds(
+        seedTrack: PiperTrack? = null,
+        excludeTrackIds: Set<String> = emptySet(),
+        limit: Int = 1,
+        nowMs: Long = clock()
+    ): List<String> =
+        PiperRecommender.selectQueueSuggestionTrackIds(
+            profile = snapshot(),
+            seedTrack = seedTrack,
+            excludeTrackIds = excludeTrackIds,
+            limit = limit,
+            nowMs = nowMs,
+            config = config
+        )
+
     fun buildHomeCandidatePlan(
         maxArtists: Int = 6,
         maxQueries: Int = 4,
@@ -303,6 +429,32 @@ class PiperEngine(
             maxArtists = maxArtists,
             maxQueries = maxQueries,
             maxRediscover = maxRediscover,
+            nowMs = nowMs,
+            config = config
+        )
+
+    fun buildHomeAlbumCandidatePlan(
+        maxArtists: Int = 5,
+        maxQueries: Int = 4,
+        nowMs: Long = clock()
+    ): PiperAlbumCandidatePlan =
+        PiperRecommender.buildHomeAlbumCandidatePlan(
+            profile = snapshot(),
+            maxArtists = maxArtists,
+            maxQueries = maxQueries,
+            nowMs = nowMs,
+            config = config
+        )
+
+    fun buildHomeArtistCandidatePlan(
+        maxArtists: Int = 5,
+        maxQueries: Int = 4,
+        nowMs: Long = clock()
+    ): PiperArtistCandidatePlan =
+        PiperRecommender.buildHomeArtistCandidatePlan(
+            profile = snapshot(),
+            maxArtists = maxArtists,
+            maxQueries = maxQueries,
             nowMs = nowMs,
             config = config
         )
