@@ -477,9 +477,9 @@
     <string name="personalization_status_familiar">Connaît vos goûts préférés</string>
     <string name="personalization_progress_description">Il s\'adapte automatiquement à mesure qu\'il apprend à connaître vos artistes, vos humeurs, vos langues et vos habitudes d\'écoute.</string>
     <string name="personalization_ready_description">Les sélections rapides, la radio et les titres les plus diffusés sont adaptés à vos habitudes d\'écoute.</string>
-    <string name="taste_phase_observing_days">Learning from Innertube • %1$d days to Piper blending</string>
-    <string name="taste_phase_observing_ready">Learning from Innertube • Building pattern confidence</string>
-    <string name="taste_phase_blending_days">Piper %1$d%% active • %2$d days to full control</string>
-    <string name="taste_phase_blending_ready">Piper %1$d%% active • Refining before full control</string>
-    <string name="taste_phase_piper_controlled">Piper in full control • Innertube only fetches songs, search &amp; playlists</string>
+    <string name="taste_phase_observing_days">Leçons tirées d\'Innertube • %1$d jours avant le mélange Piper</string>
+    <string name="taste_phase_observing_ready">Tirer les leçons d\'Innertube • Renforcer la confiance dans les modèles</string>
+    <string name="taste_phase_blending_days">Piper %1$d%% est actif • encore %2$d jours avant de pouvoir le contrôler entièrement</string>
+    <string name="taste_phase_blending_ready">Piper %1$d%% actif • En cours de mise au point avant d\'être pleinement opérationnel</string>
+    <string name="taste_phase_piper_controlled">Piper a tout sous contrôle • Innertube se contente de récupérer des morceaux, de proposer des recherches et des playlists</string>
 </resources>
