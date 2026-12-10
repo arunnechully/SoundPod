@@ -49,6 +49,9 @@ class QueuePersistenceManager(
     @Volatile
     private var isRestoreComplete: Boolean = false
 
+    val isRestoreFinished: Boolean
+        get() = isRestoreComplete
+
     fun saveQueue(isEnabled: Boolean, immediate: Boolean = false) {
         if (!isEnabled || isRestoring) return
 
@@ -195,9 +198,10 @@ class QueuePersistenceManager(
     }
 
     @OptIn(UnstableApi::class)
-    fun restoreQueue(isEnabled: Boolean) {
+    fun restoreQueue(isEnabled: Boolean, onRestored: () -> Unit = {}) {
         if (!isEnabled) {
             isRestoreComplete = true
+            onRestored()
             return
         }
 
@@ -210,6 +214,9 @@ class QueuePersistenceManager(
                     persistedIndex = -1
                     persistedPosition = 0L
                     isRestoreComplete = true
+                    withContext(Dispatchers.Main) {
+                        onRestored()
+                    }
                     return@withLock
                 }
 
@@ -251,6 +258,7 @@ class QueuePersistenceManager(
                         isRestoring = false
                         isRestoreComplete = true
                     }
+                    onRestored()
                 }
             }
         }

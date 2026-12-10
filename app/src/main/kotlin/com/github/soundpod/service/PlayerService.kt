@@ -3,7 +3,10 @@
 package com.github.soundpod.service
 
 import android.app.Notification
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
@@ -14,6 +17,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.core.content.ContextCompat.startForegroundService
 import androidx.core.content.edit
 import androidx.media3.common.AudioAttributes
@@ -34,10 +38,13 @@ import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import com.github.innertube.models.NavigationEndpoint
+import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.query
 import com.github.soundpod.utils.InvincibleService
 import com.github.soundpod.utils.broadCastPendingIntent
+import com.github.soundpod.utils.forceSeekToNext
+import com.github.soundpod.utils.forceSeekToPrevious
 import com.github.soundpod.utils.intent
 import com.github.soundpod.utils.isAtLeastAndroid13
 import com.github.soundpod.utils.isAtLeastAndroid8
@@ -121,6 +128,17 @@ class PlayerService : InvincibleService(), Player.Listener,
     private val binder = Binder()
 
     private var isNotificationStarted = false
+    private var pendingWidgetAction: String? = null
+
+    private val widgetActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                ACTION_REPEAT -> loopAction()
+                ACTION_SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
+                ACTION_SYNC_WIDGET -> syncWidget()
+            }
+        }
+    }
 
     override val notificationId: Int
         get() = NOTIFICATION_ID
@@ -151,6 +169,7 @@ class PlayerService : InvincibleService(), Player.Listener,
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         widgetUpdater = WidgetUpdater(applicationContext, coroutineScope)
 
         bitmapProvider = BitmapProvider(
@@ -233,7 +252,10 @@ class PlayerService : InvincibleService(), Player.Listener,
             mediaSessionToken = mediaSessionManager.mediaSession.sessionToken,
             bitmapProvider = bitmapProvider,
             onPlayAction = { play() },
-            onCoverArtReady = { maybeShowSongCoverInLockScreen() }
+            onCoverArtReady = {
+                maybeShowSongCoverInLockScreen()
+                syncWidget()
+            }
         )
 
         sleepTimerManager = SleepTimerManager(this, coroutineScope, playerNotificationManager.notificationManager) {
@@ -242,9 +264,25 @@ class PlayerService : InvincibleService(), Player.Listener,
             stopSelf()
         }
 
+        ContextCompat.registerReceiver(
+            this,
+            widgetActionReceiver,
+            IntentFilter().apply {
+                addAction(ACTION_REPEAT)
+                addAction(ACTION_SHUFFLE)
+                addAction(ACTION_SYNC_WIDGET)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+
         queueManager = QueuePersistenceManager(player, coroutineScope)
 
-        queueManager.restoreQueue(isPersistentQueueEnabled)
+        queueManager.restoreQueue(isPersistentQueueEnabled) {
+            pendingWidgetAction?.let { action ->
+                pendingWidgetAction = null
+                handleWidgetPlaybackAction(action)
+            }
+        }
 
         coroutineScope.launch {
             isLikedState
@@ -254,6 +292,30 @@ class PlayerService : InvincibleService(), Player.Listener,
 
         maybeResumePlaybackWhenDeviceConnected()
         preCacheManager.cleanUp()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action
+        if (action == ACTION_PLAY || action == ACTION_NEXT || action == ACTION_PREVIOUS || action == ACTION_PAUSE) {
+            if (!isNotificationStarted) {
+                val fgNotification = notification() ?: createBootstrapNotification()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(
+                        NOTIFICATION_ID,
+                        fgNotification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                    )
+                } else {
+                    startForeground(NOTIFICATION_ID, fgNotification)
+                }
+            }
+            if (queueManager.isRestoreFinished) {
+                handleWidgetPlaybackAction(action)
+            } else {
+                pendingWidgetAction = action
+            }
+        }
+        return super.onStartCommand(intent, flags, startId)
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -267,6 +329,10 @@ class PlayerService : InvincibleService(), Player.Listener,
     }
 
     override fun onDestroy() {
+        isRunning = false
+        WidgetUpdater.markStopped(applicationContext)
+        runCatching { unregisterReceiver(widgetActionReceiver) }
+
         positionSaveJob?.cancel()
         queueManager.saveQueue(isPersistentQueueEnabled, immediate = true)
         preferences.unregisterOnSharedPreferenceChangeListener(this)
@@ -498,10 +564,13 @@ class PlayerService : InvincibleService(), Player.Listener,
         if (events.containsAny(
                 Player.EVENT_PLAYBACK_STATE_CHANGED,
                 Player.EVENT_PLAY_WHEN_READY_CHANGED,
-                Player.EVENT_MEDIA_ITEM_TRANSITION
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_MEDIA_METADATA_CHANGED,
+                Player.EVENT_REPEAT_MODE_CHANGED,
+                Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED
             )
         ) {
-            widgetUpdater.updateWidget(player, bitmapProvider.bitmap)
+            syncWidget()
         }
 
         //Notification Lifecycle
@@ -719,6 +788,54 @@ class PlayerService : InvincibleService(), Player.Listener,
     }
 
 
+    private fun syncWidget() {
+        val currentArtworkUri = player.currentMediaItem?.mediaMetadata?.artworkUri
+        val matchingBitmap = if (currentArtworkUri == bitmapProvider.lastUri) {
+            bitmapProvider.lastBitmap
+        } else {
+            null
+        }
+        widgetUpdater.updateWidget(
+            player = player,
+            currentBitmap = matchingBitmap,
+            artworkSourceKey = currentArtworkUri?.toString()
+        )
+    }
+
+    private fun handleWidgetPlaybackAction(action: String) {
+        if (player.mediaItemCount == 0) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        when (action) {
+            ACTION_PLAY -> play()
+            ACTION_PAUSE -> player.pause()
+            ACTION_NEXT -> {
+                player.forceSeekToNext()
+                play()
+            }
+            ACTION_PREVIOUS -> {
+                player.forceSeekToPrevious()
+                play()
+            }
+        }
+    }
+
+    private fun createBootstrapNotification(): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, PlayerNotificationManager.NOTIFICATION_CHANNEL_ID)
+        } else {
+            Notification.Builder(this)
+        }
+        return builder
+            .setSmallIcon(R.drawable.app_icon)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.loading_message))
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
     private fun play() {
         if (player.playerError != null) {
             player.currentMediaItem?.mediaId?.let { videoId ->
@@ -734,7 +851,18 @@ class PlayerService : InvincibleService(), Player.Listener,
         player.play()
     }
 
-    private companion object {
+    companion object {
         const val NOTIFICATION_ID = 1001
+        const val ACTION_PLAY = "com.github.soundpod.play"
+        const val ACTION_PAUSE = "com.github.soundpod.pause"
+        const val ACTION_NEXT = "com.github.soundpod.next"
+        const val ACTION_PREVIOUS = "com.github.soundpod.previous"
+        const val ACTION_REPEAT = "com.github.soundpod.repeat"
+        const val ACTION_SHUFFLE = "com.github.soundpod.shuffle"
+        const val ACTION_SYNC_WIDGET = "com.github.soundpod.SYNC_WIDGET"
+
+        @Volatile
+        var isRunning: Boolean = false
+            private set
     }
 }
