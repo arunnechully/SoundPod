@@ -58,7 +58,6 @@ import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.models.SearchQuery
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.query
 import com.github.soundpod.ui.animations.LoadingAnimation
 import com.github.soundpod.ui.components.common.SettingsCard
@@ -99,26 +98,23 @@ fun NewSearchLayout(
     val currentQueryText = textFieldState.text.toString()
 
     var confirmedSearchQuery: String? by rememberSaveable { mutableStateOf(null) }
-    var searchFromSuggestion by rememberSaveable { mutableStateOf(false) }
     var history: List<SearchQuery> by remember { mutableStateOf(emptyList()) }
     var suggestionsResult: Result<List<String>?>? by remember { mutableStateOf(null) }
     var isLoadingSuggestions by remember { mutableStateOf(false) }
 
     val focusRequester = remember { FocusRequester() }
 
-    val performSearch: (String, Boolean) -> Unit = { queryText, fromSuggestion ->
+    val performSearch: (String) -> Unit = { queryText ->
         if (queryText.isNotBlank()) {
             keyboardController?.hide()
             focusManager.clearFocus()
 
             textFieldState.setTextAndPlaceCursorAtEnd(queryText)
             confirmedSearchQuery = queryText
-            searchFromSuggestion = fromSuggestion
 
             searchViewModel.performSearch(queryText)
 
             if (!context.preferences.getBoolean(pauseSearchHistoryKey, false)) {
-                PiperManager.recordSearchQuery(queryText, fromSuggestion = fromSuggestion)
                 query {
                     db.insert(SearchQuery(query = queryText))
                 }
@@ -128,7 +124,7 @@ fun NewSearchLayout(
 
     val launchVoiceSearch = rememberVoiceSearchLauncher(
         context = context,
-        onSpeechResult = { spokenText -> performSearch(spokenText, false) }
+        onSpeechResult = { spokenText -> performSearch(spokenText) }
     )
 
     BackHandler(enabled = confirmedSearchQuery != null) {
@@ -194,7 +190,7 @@ fun NewSearchLayout(
                 onKeyboardAction = {
                     val queryText = textFieldState.text.toString()
                     if (queryText.isNotBlank()) {
-                        performSearch(queryText, false)
+                        performSearch(queryText)
                     }
                 }
             )
@@ -234,8 +230,6 @@ fun NewSearchLayout(
         when {
             confirmedSearchQuery != null -> {
                 OnlineSearch(
-                    query = confirmedSearchQuery.orEmpty(),
-                    fromSuggestion = searchFromSuggestion,
                     songResults = searchViewModel.songResults,
                     albumResults = searchViewModel.albumResults,
                     artistResults = searchViewModel.artistResults,
@@ -275,7 +269,7 @@ fun NewSearchLayout(
                                 items(items = suggestions) { suggestion ->
                                     SettingRow(
                                         title = suggestion,
-                                        onClick = { performSearch(suggestion, true) },
+                                        onClick = { performSearch(suggestion) },
                                         verticalAlignment = Alignment.CenterVertically
                                     )
                                     HorizontalDivider(
@@ -292,13 +286,11 @@ fun NewSearchLayout(
             history.isNotEmpty() -> {
                 HistorySection(
                     history = history,
-                    onHistoryClick = { performSearch(it, false) },
+                    onHistoryClick = { performSearch(it) },
                     onDeleteClick = { item ->
-                        PiperManager.removeSearchQuery(item.query)
                         query { db.delete(item) }
                     },
                     onClearAllClick = {
-                        PiperManager.clearSearchHistory()
                         query { db.clearQueries() }
                     },
                     colorPalette = colorPalette,

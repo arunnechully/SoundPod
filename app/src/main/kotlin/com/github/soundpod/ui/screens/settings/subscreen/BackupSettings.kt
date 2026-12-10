@@ -119,9 +119,6 @@ fun BackupSettingsContent() {
                             RestoreOutcome.FULL_JSON_RESTORED ->
                                 context.toast(context.getString(R.string.restore_success))
 
-                            RestoreOutcome.PIPER_PROFILE_RESTORED ->
-                                context.toast(context.getString(R.string.restore_piper_success))
-
                             RestoreOutcome.LEGACY_DB_RESTORED -> {
                                 context.stopService(context.intent<PlayerService>())
                                 exitProcess(0)

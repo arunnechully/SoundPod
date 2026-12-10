@@ -5,9 +5,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
-import com.github.piper.PiperPlaylist
-import com.github.piper.SuggestionSource
-import com.github.soundpod.piper.PiperManager
 
 val Player.currentWindow: Timeline.Window?
     get() = if (mediaItemCount == 0) null else currentTimeline.getWindow(currentMediaItemIndex, Timeline.Window())
@@ -100,10 +97,6 @@ fun Player.forceSeekToNext() =
 
 private const val EXTRA_RADIO_QUEUED = "isRadioQueued"
 private const val EXTRA_USER_QUEUED = "isUserQueued"
-private const val EXTRA_PIPER_SUGGESTED = "isPiperSuggested"
-private const val EXTRA_SUGGESTION_SOURCE = "suggestionSource"
-private const val EXTRA_SOURCE_PLAYLIST_ID = "sourcePlaylistId"
-private const val EXTRA_SOURCE_PLAYLIST_TITLE = "sourcePlaylistTitle"
 
 fun MediaItem.isRadioQueued(): Boolean =
     mediaMetadata.extras?.getBoolean(EXTRA_RADIO_QUEUED, false) == true
@@ -111,58 +104,10 @@ fun MediaItem.isRadioQueued(): Boolean =
 fun MediaItem.isUserQueued(): Boolean =
     mediaMetadata.extras?.getBoolean(EXTRA_USER_QUEUED, false) == true
 
-fun MediaItem.isPiperSuggested(): Boolean =
-    mediaMetadata.extras?.getBoolean(EXTRA_PIPER_SUGGESTED, false) == true
-
-fun MediaItem.suggestionSource(): SuggestionSource {
-    val raw = mediaMetadata.extras?.getString(EXTRA_SUGGESTION_SOURCE)
-    if (!raw.isNullOrBlank()) {
-        runCatching { return SuggestionSource.valueOf(raw) }
-    }
-    return if (isPiperSuggested()) SuggestionSource.PIPER else SuggestionSource.UNKNOWN
-}
-
-fun MediaItem.withSuggestionSource(source: SuggestionSource): MediaItem {
-    val extras = Bundle(mediaMetadata.extras ?: Bundle.EMPTY).apply {
-        if (source == SuggestionSource.UNKNOWN) {
-            remove(EXTRA_SUGGESTION_SOURCE)
-        } else {
-            putString(EXTRA_SUGGESTION_SOURCE, source.name)
-        }
-        if (source == SuggestionSource.PIPER) {
-            putBoolean(EXTRA_PIPER_SUGGESTED, true)
-        } else {
-            remove(EXTRA_PIPER_SUGGESTED)
-        }
-    }
-    return buildUpon()
-        .setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build())
-        .build()
-}
-
-fun MediaItem.markPiperSuggested(): MediaItem {
-    val extras = Bundle(mediaMetadata.extras ?: Bundle.EMPTY).apply {
-        putBoolean(EXTRA_PIPER_SUGGESTED, true)
-        putString(EXTRA_SUGGESTION_SOURCE, SuggestionSource.PIPER.name)
-        remove(EXTRA_USER_QUEUED)
-    }
-    return buildUpon()
-        .setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build())
-        .build()
-}
-
-fun MediaItem.markRadioQueued(source: SuggestionSource = SuggestionSource.UNKNOWN): MediaItem {
+fun MediaItem.markRadioQueued(): MediaItem {
     val extras = Bundle(mediaMetadata.extras ?: Bundle.EMPTY).apply {
         putBoolean(EXTRA_RADIO_QUEUED, true)
         remove(EXTRA_USER_QUEUED)
-        if (source != SuggestionSource.UNKNOWN) {
-            putString(EXTRA_SUGGESTION_SOURCE, source.name)
-        }
-        if (source == SuggestionSource.PIPER) {
-            putBoolean(EXTRA_PIPER_SUGGESTED, true)
-        } else if (source == SuggestionSource.INNERTUBE) {
-            remove(EXTRA_PIPER_SUGGESTED)
-        }
     }
     return buildUpon()
         .setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build())
@@ -179,33 +124,8 @@ fun MediaItem.markUserQueued(): MediaItem {
         .build()
 }
 
-fun MediaItem.withPlaylistContext(playlistId: String?, playlistTitle: String?): MediaItem {
-    val cleanId = playlistId?.trim()?.takeIf { it.isNotEmpty() }
-    val cleanTitle = playlistTitle?.trim()?.takeIf { it.isNotEmpty() }
-    if (cleanId == null && cleanTitle == null) return this
-    val extras = Bundle(mediaMetadata.extras ?: Bundle.EMPTY).apply {
-        if (cleanId != null) putString(EXTRA_SOURCE_PLAYLIST_ID, cleanId)
-        if (cleanTitle != null) putString(EXTRA_SOURCE_PLAYLIST_TITLE, cleanTitle)
-    }
-    return buildUpon()
-        .setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build())
-        .build()
-}
-
-fun MediaItem.sourcePlaylist(): PiperPlaylist? {
-    val extras = mediaMetadata.extras ?: return null
-    val id = extras.getString(EXTRA_SOURCE_PLAYLIST_ID)?.trim()?.takeIf { it.isNotEmpty() }
-    val title = extras.getString(EXTRA_SOURCE_PLAYLIST_TITLE)?.trim()?.takeIf { it.isNotEmpty() }
-    return when {
-        title != null -> PiperPlaylist(id = id, title = title)
-        id != null -> PiperPlaylist(id = id, title = id)
-        else -> null
-    }
-}
-
 fun Player.addNext(mediaItem: MediaItem) {
     val queuedItem = mediaItem.markUserQueued()
-    PiperManager.onTrackEnqueued(mediaItem, playNext = true)
     if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
         forcePlay(queuedItem)
     } else {
@@ -215,7 +135,6 @@ fun Player.addNext(mediaItem: MediaItem) {
 
 fun Player.enqueue(mediaItem: MediaItem) {
     val queuedItem = mediaItem.markUserQueued()
-    PiperManager.onTrackEnqueued(mediaItem, playNext = false)
     if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
         forcePlay(queuedItem)
     } else {
@@ -224,7 +143,6 @@ fun Player.enqueue(mediaItem: MediaItem) {
 }
 
 fun Player.enqueue(mediaItems: List<MediaItem>) {
-    mediaItems.forEach { PiperManager.onTrackEnqueued(it, playNext = false) }
     if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
         forcePlayFromBeginning(mediaItems)
     } else {

@@ -35,7 +35,6 @@ import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import com.github.innertube.models.NavigationEndpoint
 import com.github.soundpod.db
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.query
 import com.github.soundpod.utils.InvincibleService
 import com.github.soundpod.utils.broadCastPendingIntent
@@ -107,7 +106,6 @@ class PlayerService : InvincibleService(), Player.Listener,
     private lateinit var downloadManager: DownloadManager
     private lateinit var preCacheManager: PreCacheManager
     private lateinit var analyticsTracker: PlaybackAnalyticsTracker
-    private var lastTrackedMediaIndex: Int = -1
 
     private val coroutineScope = CoroutineScope(Dispatchers.IO) + SupervisorJob()
 
@@ -269,7 +267,6 @@ class PlayerService : InvincibleService(), Player.Listener,
     }
 
     override fun onDestroy() {
-        PiperManager.flush()
         positionSaveJob?.cancel()
         queueManager.saveQueue(isPersistentQueueEnabled, immediate = true)
         preferences.unregisterOnSharedPreferenceChangeListener(this)
@@ -302,16 +299,6 @@ class PlayerService : InvincibleService(), Player.Listener,
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-        val currentIndex = player.currentMediaItemIndex
-        val prevIndex = lastTrackedMediaIndex
-        lastTrackedMediaIndex = currentIndex
-        if (::analyticsTracker.isInitialized) {
-            analyticsTracker.lastTransitionReason = reason
-            analyticsTracker.lastSeekWasBackward =
-                reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK &&
-                    prevIndex >= 0 &&
-                    currentIndex < prevIndex
-        }
         mediaItemState.update { mediaItem }
         val isRestoringQueue = queueManager.isRestoring
         if (!isRestoringQueue) {
@@ -353,9 +340,6 @@ class PlayerService : InvincibleService(), Player.Listener,
             }
             if (!queueManager.isRestoring && player.shouldBePlaying) {
                 prefetchNextTrack()
-                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
-                    radioManager.maybeAutoAddPiperSuggestionToQueue()
-                }
             }
         }
     }
@@ -364,9 +348,6 @@ class PlayerService : InvincibleService(), Player.Listener,
         positionSaveJob?.cancel()
         if (isPlaying) {
             prefetchNextTrack()
-            if (!queueManager.isRestoring) {
-                radioManager.maybeAutoAddPiperSuggestionToQueue()
-            }
             positionSaveJob = coroutineScope.launch {
                 while (isActive) {
                     delay(15.seconds)
@@ -708,7 +689,6 @@ class PlayerService : InvincibleService(), Player.Listener,
 
     private fun likeAction() = mediaItemState.value?.let { mediaItem ->
         val newLiked = !isLikedState.value
-        PiperManager.onMediaItemLiked(mediaItem, newLiked)
         query {
             runCatching {
                 db.like(

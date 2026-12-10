@@ -12,7 +12,6 @@ import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.completed
 import com.github.soundpod.utils.isScreenCacheEnabledKey
 import com.github.soundpod.utils.preferences
-import com.github.soundpod.piper.PiperManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,14 +55,6 @@ class AlbumViewModel : ViewModel() {
                         isNotInterested = localAlbum?.blacklistedAt != null,
                         isLoading = localAlbum?.timestamp == null && !browseId.startsWith("local_album:")
                     ) 
-                }
-
-                if (localAlbum?.year != null) {
-                    PiperManager.cacheAlbumMetadata(
-                        albumId = browseId,
-                        year = localAlbum.year,
-                        albumTitle = localAlbum.title
-                    )
                 }
 
                 if (localAlbum?.timestamp == null && !browseId.startsWith("local_album:")) {
@@ -123,13 +114,6 @@ class AlbumViewModel : ViewModel() {
                         ),
                         songAlbumMaps
                     )
-
-                    PiperManager.cacheAlbumMetadata(
-                        albumId = browseId,
-                        year = currentAlbumPage.year,
-                        songIds = songAlbumMaps.map { it.songId },
-                        albumTitle = currentAlbumPage.title
-                    )
                 }
         }
     }
@@ -147,11 +131,6 @@ class AlbumViewModel : ViewModel() {
                 album = currentAlbum.copy(bookmarkedAt = newBookmarkedAt)
             )
         }
-        PiperManager.onAlbumLiked(
-            albumId = currentAlbum.id,
-            albumTitle = currentAlbum.title,
-            liked = newLoved
-        )
         viewModelScope.launch(Dispatchers.IO) {
             db.update(currentAlbum.copy(bookmarkedAt = newBookmarkedAt))
         }
@@ -185,12 +164,6 @@ class AlbumViewModel : ViewModel() {
                 blacklistedAt = newBlacklistedAt
             )
             db.upsert(albumToSave)
-
-            PiperManager.onAlbumDisliked(
-                albumId = browseId,
-                albumTitle = albumToSave.title,
-                disliked = updatedIsNotInterested
-            )
         }
     }
 }

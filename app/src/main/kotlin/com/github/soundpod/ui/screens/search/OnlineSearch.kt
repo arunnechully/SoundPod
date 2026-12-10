@@ -25,12 +25,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import com.github.innertube.Innertube
-import com.github.piper.SearchTargetType
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.models.LocalMenuState
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.ui.animations.LoadingAnimation
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.items.AlbumItem
@@ -47,8 +45,6 @@ import com.github.soundpod.utils.forcePlay
 @UnstableApi
 @Composable
 fun OnlineSearch(
-    query: String = "",
-    fromSuggestion: Boolean = false,
     songResults: List<Innertube.SongItem>?,
     albumResults: List<Innertube.AlbumItem>?,
     artistResults: List<Innertube.ArtistItem>?,
@@ -103,19 +99,8 @@ fun OnlineSearch(
                                 SongItem(
                                     song = song,
                                     onClick = {
-                                        val mediaItem = song.asMediaItem
-                                        PiperManager.recordSearchSelection(
-                                            query = query,
-                                            targetType = SearchTargetType.TRACK,
-                                            mediaItem = mediaItem,
-                                            albumId = song.album?.endpoint?.browseId,
-                                            albumTitle = song.album?.name,
-                                            artistId = song.authors?.firstOrNull()?.endpoint?.browseId,
-                                            artistName = song.authors?.firstOrNull()?.name,
-                                            fromSuggestion = fromSuggestion
-                                        )
                                         binder?.stopRadio()
-                                        binder?.player?.forcePlay(mediaItem)
+                                        binder?.player?.forcePlay(song.asMediaItem)
                                         binder?.setupRadio(
                                             song.info?.endpoint,
                                             song.info?.name,
@@ -165,17 +150,8 @@ fun OnlineSearch(
                             VideoItem(
                                 video = video,
                                 onClick = {
-                                    val mediaItem = video.asMediaItem
-                                    PiperManager.recordSearchSelection(
-                                        query = query,
-                                        targetType = SearchTargetType.TRACK,
-                                        mediaItem = mediaItem,
-                                        artistId = video.authors?.firstOrNull()?.endpoint?.browseId,
-                                        artistName = video.authors?.firstOrNull()?.name,
-                                        fromSuggestion = fromSuggestion
-                                    )
                                     binder?.stopRadio()
-                                    binder?.player?.forcePlay(mediaItem)
+                                    binder?.player?.forcePlay(video.asMediaItem)
                                     binder?.setupRadio(video.info?.endpoint)
                                 },
                                 onLongClick = {
@@ -225,15 +201,6 @@ fun OnlineSearch(
                                     modifier = Modifier.width(120.dp),
                                     album = album,
                                     onClick = {
-                                        PiperManager.recordSearchSelection(
-                                            query = query,
-                                            targetType = SearchTargetType.ALBUM,
-                                            albumId = album.key,
-                                            albumTitle = album.info?.name,
-                                            artistId = album.authors?.firstOrNull()?.endpoint?.browseId,
-                                            artistName = album.authors?.firstOrNull()?.name,
-                                            fromSuggestion = fromSuggestion
-                                        )
                                         onAlbumClick(album.key)
                                     }
                                 )
@@ -272,13 +239,6 @@ fun OnlineSearch(
                                     modifier = Modifier.width(120.dp),
                                     artist = artist,
                                     onClick = {
-                                        PiperManager.recordSearchSelection(
-                                            query = query,
-                                            targetType = SearchTargetType.ARTIST,
-                                            artistId = artist.key,
-                                            artistName = artist.info?.name,
-                                            fromSuggestion = fromSuggestion
-                                        )
                                         onArtistClick(artist.key)
                                     }
                                 )
@@ -319,13 +279,6 @@ fun OnlineSearch(
                                     modifier = Modifier.width(120.dp),
                                     playlist = playlist,
                                     onClick = {
-                                        PiperManager.recordSearchSelection(
-                                            query = query,
-                                            targetType = SearchTargetType.PLAYLIST,
-                                            playlistId = playlist.key,
-                                            playlistTitle = playlist.info?.name,
-                                            fromSuggestion = fromSuggestion
-                                        )
                                         onPlaylistClick(playlist.key)
                                     }
                                 )

@@ -33,7 +33,6 @@ import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.models.Playlist
 import com.github.soundpod.models.SongPlaylistMap
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.query
 import com.github.soundpod.withDbTransaction
 import com.github.soundpod.ui.components.common.ParallaxScreenLayout
@@ -145,17 +144,7 @@ fun OnlinePlaylistScreen(
                 val isBookmarked = localPlaylist != null
                 IconButton(
                     onClick = {
-                        val subtitle = playlistPage?.authors
-                            ?.mapNotNull { it.name?.trim()?.takeIf { n -> n.isNotEmpty() } }
-                            ?.joinToString(", ")
-                            ?.takeIf { it.isNotEmpty() }
                         if (isBookmarked) {
-                            PiperManager.onPlaylistBookmarked(
-                                playlistId = browseId,
-                                playlistTitle = playlistPage?.title ?: localPlaylist?.name,
-                                subtitle = subtitle,
-                                bookmarked = false
-                            )
                             query { localPlaylist?.let { db.delete(it) } }
                         } else {
                             isImportingPlaylist = true
@@ -203,8 +192,6 @@ fun OnlinePlaylistScreen(
         content = {
             OnlinePlaylistSongs(
                 playlistPage = playlistPage,
-                playlistId = browseId,
-                playlistTitle = playlistPage?.title,
                 isLoadingMore = isLoadingMore,
                 onLoadMore = loadMore,
                 onGoToAlbum = onGoToAlbum,
@@ -221,16 +208,6 @@ fun OnlinePlaylistScreen(
             initialTextInput = playlistPage?.title ?: "",
             onDismiss = { isImportingPlaylist = false },
             onDone = { text ->
-                val subtitle = playlistPage?.authors
-                    ?.mapNotNull { it.name?.trim()?.takeIf { n -> n.isNotEmpty() } }
-                    ?.joinToString(", ")
-                    ?.takeIf { it.isNotEmpty() }
-                PiperManager.onPlaylistBookmarked(
-                    playlistId = browseId,
-                    playlistTitle = text.ifBlank { playlistPage?.title },
-                    subtitle = subtitle,
-                    bookmarked = true
-                )
                 scope.launch(Dispatchers.IO) {
                     val fullPage = playlistPage?.let { page ->
                         Result.success(page).completed()?.getOrNull() ?: page

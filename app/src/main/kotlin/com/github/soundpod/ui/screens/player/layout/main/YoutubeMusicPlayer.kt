@@ -65,7 +65,6 @@ import com.github.soundpod.db
 import com.github.soundpod.github.DownloadProgressBar
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.models.SongLikeData
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.query
 import com.github.soundpod.ui.animations.LoadingAnimation
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
@@ -416,7 +415,6 @@ fun YoutubeMusicPlayer(
                         val songId = currentItem.mediaId
                         val newLikedAt =
                             if (likedAt == null) System.currentTimeMillis() else null
-                        PiperManager.onMediaItemLiked(currentItem, newLikedAt != null)
                         query {
                             if (db.like(songId, newLikedAt) == 0) {
                                 db.insert(currentItem) { song ->
@@ -429,7 +427,6 @@ fun YoutubeMusicPlayer(
                         val currentItem = player.currentMediaItem ?: return@PlayerTabs
                         val songId = currentItem.mediaId
                         val isCurrentlyBlacklisted = blacklistedAt != null
-                        PiperManager.onMediaItemDisliked(currentItem, !isCurrentlyBlacklisted)
                         query {
                             val newBlacklistedAt =
                                 if (isCurrentlyBlacklisted) null else System.currentTimeMillis()

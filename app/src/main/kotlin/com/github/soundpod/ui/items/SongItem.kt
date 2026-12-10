@@ -25,16 +25,12 @@ fun SongItem(
     song: Innertube.SongItem,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    subtitleSuffix: String? = null,
     showThumbnail: Boolean = true,
     thumbnailContent: @Composable (() -> Unit)? = null,
     onThumbnailContent: @Composable (BoxScope.() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null
 ) {
-    val baseSubtitle = song.authors?.mapNotNull { it.name }?.joinToString(" • ")?.takeIf { it.isNotBlank() }
-    val resolvedSubtitle = listOfNotNull(baseSubtitle, subtitleSuffix?.takeIf { it.isNotBlank() })
-        .joinToString(" • ")
-        .ifEmpty { null }
+    val resolvedSubtitle = song.authors?.mapNotNull { it.name }?.joinToString(" • ")?.takeIf { it.isNotBlank() }
 
     ListItemContainer(
         modifier = modifier,

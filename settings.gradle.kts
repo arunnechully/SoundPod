@@ -28,5 +28,4 @@ include(":core:ui")
 include(":core:visuals")
 include(":github")
 include(":better-lyrics")
-include(":piper")
 

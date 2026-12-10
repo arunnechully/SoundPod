@@ -25,11 +25,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.innertube.Innertube
-import com.github.piper.InteractionContext
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.models.LocalMenuState
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.components.ShimmerHost
 import com.github.soundpod.ui.components.TextPlaceholder
@@ -131,7 +129,6 @@ internal fun ArtistSongsSection(
         SongItem(
             song = song,
             onClick = {
-                PiperManager.setPendingInteractionContext(InteractionContext.ARTIST_PAGE)
                 binder?.stopRadio()
                 binder?.player?.forcePlayAtIndex(songs.map { it.asMediaItem }, index)
             },

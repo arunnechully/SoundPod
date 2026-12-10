@@ -1,107 +1,89 @@
 package com.github.soundpod.ui.screens.home
 
-  import android.annotation.SuppressLint
-  import androidx.compose.animation.Crossfade
-  import androidx.compose.animation.ExperimentalAnimationApi
-  import androidx.compose.foundation.ExperimentalFoundationApi
-  import androidx.compose.foundation.layout.Arrangement
-  import androidx.compose.foundation.layout.BoxWithConstraints
-  import androidx.compose.foundation.layout.Column
-  import androidx.compose.foundation.layout.PaddingValues
-  import androidx.compose.foundation.layout.Row
-  import androidx.compose.foundation.layout.Spacer
-  import androidx.compose.foundation.layout.fillMaxSize
-  import androidx.compose.foundation.layout.fillMaxWidth
-  import androidx.compose.foundation.layout.height
-  import androidx.compose.foundation.layout.padding
-  import androidx.compose.foundation.layout.size
-  import androidx.compose.foundation.layout.width
-  import androidx.compose.foundation.layout.widthIn
-  import androidx.compose.foundation.lazy.LazyColumn
-  import androidx.compose.foundation.lazy.LazyRow
-  import androidx.compose.foundation.lazy.grid.GridCells
-  import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-  import androidx.compose.foundation.lazy.grid.items
-  import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-  import androidx.compose.foundation.lazy.items
-  import androidx.compose.foundation.lazy.itemsIndexed
-  import androidx.compose.foundation.rememberScrollState
-  import androidx.compose.foundation.shape.CircleShape
-  import androidx.compose.foundation.verticalScroll
-  import androidx.compose.material.icons.Icons
-  import androidx.compose.material.icons.outlined.DownloadForOffline
-  import androidx.compose.material.icons.outlined.Refresh
-  import androidx.compose.material3.Button
-  import androidx.compose.material3.ButtonDefaults
-  import androidx.compose.material3.ExperimentalMaterial3Api
-  import androidx.compose.material3.FilledTonalButton
-  import androidx.compose.material3.Icon
-  import androidx.compose.material3.MaterialTheme
-  import androidx.compose.material3.ModalBottomSheet
-  import androidx.compose.material3.Text
-  import androidx.compose.material3.TextButton
-  import androidx.compose.runtime.Composable
-  import androidx.compose.runtime.LaunchedEffect
-  import androidx.compose.runtime.collectAsState
-  import androidx.compose.runtime.getValue
-  import androidx.compose.runtime.mutableStateOf
-  import androidx.compose.runtime.remember
-  import androidx.compose.runtime.setValue
-  import androidx.compose.ui.Alignment
-  import androidx.compose.ui.Modifier
-  import androidx.compose.ui.draw.clip
-  import androidx.compose.ui.layout.ContentScale
-  import androidx.compose.ui.platform.LocalConfiguration
-  import androidx.compose.ui.res.painterResource
-  import androidx.compose.ui.res.pluralStringResource
-  import androidx.compose.ui.res.stringResource
-  import androidx.compose.ui.text.font.FontWeight
-  import androidx.compose.ui.text.style.TextAlign
-  import androidx.compose.ui.unit.dp
-  import androidx.compose.ui.unit.times
-  import androidx.lifecycle.viewmodel.compose.viewModel
-  import coil3.compose.AsyncImage
-  import com.github.core.ui.LocalAppearance
-  import com.github.innertube.Innertube
-  import com.github.innertube.models.NavigationEndpoint
-  import com.github.piper.InteractionContext
-  import com.github.piper.RecommendationReason
-  import com.github.piper.SearchTargetType
-  import com.github.soundpod.LocalPlayerPadding
-  import com.github.soundpod.LocalPlayerServiceBinder
-  import com.github.soundpod.R
-  import com.github.soundpod.db
-  import com.github.soundpod.enums.QuickPicksSource
-  import com.github.soundpod.models.LocalMenuState
-  import com.github.soundpod.models.Song
-  import com.github.soundpod.piper.PiperManager
-  import com.github.soundpod.ui.components.FavoritesCard
-  import com.github.soundpod.ui.components.HeavyRotationCardArtwork
-  import com.github.soundpod.ui.components.HistoryCardArtwork
-  import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
-  import com.github.soundpod.ui.components.ShimmerHost
-  import com.github.soundpod.ui.components.TextPlaceholder
-  import com.github.soundpod.ui.items.AlbumItem
-  import com.github.soundpod.ui.items.ArtistItem
-  import com.github.soundpod.ui.items.ItemContainer
-  import com.github.soundpod.ui.items.ItemPlaceholder
-  import com.github.soundpod.ui.items.ListItemPlaceholder
-  import com.github.soundpod.ui.items.LocalSongItem
-  import com.github.soundpod.ui.items.PlaylistItem
-  import com.github.soundpod.ui.items.SongItem
-  import com.github.soundpod.ui.styling.Dimensions
-  import com.github.soundpod.ui.styling.px
-  import com.github.soundpod.utils.asMediaItem
-  import com.github.soundpod.utils.forcePlay
-  import com.github.soundpod.utils.forcePlayAtIndex
-  import com.github.soundpod.utils.forcePlayFromBeginning
-  import com.github.soundpod.utils.isLandscape
-  import com.github.soundpod.utils.quickPicksCustomGenreKey
-  import com.github.soundpod.utils.quickPicksSourceKey
-  import com.github.soundpod.utils.rememberPreference
-  import com.github.soundpod.utils.thumbnail
-  import com.github.soundpod.viewmodels.home.QuickPicksViewModel
-  import java.io.IOException
+import android.annotation.SuppressLint
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.times
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import com.github.core.ui.LocalAppearance
+import com.github.innertube.Innertube
+import com.github.innertube.models.NavigationEndpoint
+import com.github.soundpod.LocalPlayerPadding
+import com.github.soundpod.LocalPlayerServiceBinder
+import com.github.soundpod.R
+import com.github.soundpod.db
+import com.github.soundpod.enums.QuickPicksSource
+import com.github.soundpod.models.LocalMenuState
+import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
+import com.github.soundpod.ui.components.ShimmerHost
+import com.github.soundpod.ui.components.TextPlaceholder
+import com.github.soundpod.ui.items.AlbumItem
+import com.github.soundpod.ui.items.ArtistItem
+import com.github.soundpod.ui.items.ItemContainer
+import com.github.soundpod.ui.items.ItemPlaceholder
+import com.github.soundpod.ui.items.ListItemPlaceholder
+import com.github.soundpod.ui.items.PlaylistItem
+import com.github.soundpod.ui.items.SongItem
+import com.github.soundpod.ui.styling.Dimensions
+import com.github.soundpod.ui.styling.px
+import com.github.soundpod.utils.asMediaItem
+import com.github.soundpod.utils.forcePlay
+import com.github.soundpod.utils.isLandscape
+import com.github.soundpod.utils.quickPicksCustomGenreKey
+import com.github.soundpod.utils.quickPicksSourceKey
+import com.github.soundpod.utils.rememberPreference
+import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.viewmodels.home.QuickPicksViewModel
+import java.io.IOException
 
 @SuppressLint("ConfigurationScreenWidthHeight")
 @ExperimentalFoundationApi
@@ -167,43 +149,6 @@ fun QuickPicks(
 
         val blacklistedSongIds by remember { db.blacklistedSongIds() }.collectAsState(initial = emptyList())
         val blacklistedSet = remember(blacklistedSongIds) { blacklistedSongIds.toSet() }
-        var showHeavyRotationSheet by remember { mutableStateOf(false) }
-
-        val visibleHeavyRotationSongs = remember(viewModel.heavyRotationSongs, blacklistedSet) {
-            viewModel.heavyRotationSongs.filter { it.id !in blacklistedSet }
-        }
-
-        if (showHeavyRotationSheet && visibleHeavyRotationSongs.isNotEmpty()) {
-            HeavyRotationBottomSheet(
-                songs = visibleHeavyRotationSongs,
-                onDismiss = { showHeavyRotationSheet = false },
-                onPlayAll = {
-                    showHeavyRotationSheet = false
-                    PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
-                    binder?.stopRadio()
-                    binder?.player?.forcePlayFromBeginning(visibleHeavyRotationSongs.map { it.asMediaItem })
-                },
-                onSongClick = { index ->
-                    PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
-                    binder?.stopRadio()
-                    binder?.player?.forcePlayAtIndex(
-                        visibleHeavyRotationSongs.map { it.asMediaItem },
-                        index
-                    )
-                },
-                onSongLongClick = { song ->
-                    showHeavyRotationSheet = false
-                    menuState.display {
-                        NonQueuedMediaItemMenu(
-                            onDismiss = menuState::hide,
-                            mediaItem = song.asMediaItem,
-                            onGoToAlbum = onAlbumClick,
-                            onGoToArtist = onArtistClick
-                        )
-                    }
-                }
-            )
-        }
 
         if (related != null) {
             Text(
@@ -211,10 +156,6 @@ fun QuickPicks(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = sectionTextModifier.padding(top = 8.dp)
             )
-
-            val gridSongs = (related.songs ?: emptyList())
-                .filter { it.key.isNotEmpty() && it.key !in blacklistedSet }
-                .distinctBy { it.key + it.info?.endpoint?.playlistId.orEmpty() }
 
             LazyHorizontalGrid(
                 state = quickPicksLazyGridState,
@@ -224,23 +165,18 @@ fun QuickPicks(
                     .height((songThumbnailSizeDp + Dimensions.itemsVerticalPadding * 2) * 4)
             ) {
                 items(
-                    items = gridSongs,
+                    items = (related.songs ?: emptyList())
+                        .filter { it.key.isNotEmpty() && it.key !in blacklistedSet }
+                        .distinctBy { it.key + it.info?.endpoint?.playlistId.orEmpty() },
                     key = { it.key + it.info?.endpoint?.playlistId.orEmpty() }
                 ) { song ->
-                    val reasonLabel = formatQuickPickReason(viewModel.quickPickReasons[song.key])
                     SongItem(
                         modifier = Modifier
                             .animateItem()
                             .width(itemInHorizontalGridWidth),
                         song = song,
-                        subtitleSuffix = reasonLabel,
                         onClick = {
-                            PiperManager.onSuggestionOpened(
-                                targetType = SearchTargetType.TRACK,
-                                song = song
-                            )
                             val mediaItem = song.asMediaItem
-                            PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
                             binder?.stopRadio()
                             binder?.player?.forcePlay(mediaItem)
                             binder?.setupRadio(
@@ -266,61 +202,8 @@ fun QuickPicks(
             val visibleHistorySongs = remember(viewModel.historySongs, blacklistedSet) {
                 viewModel.historySongs.filter { it.id !in blacklistedSet }
             }
-            val showHistoryCard = visibleHistorySongs.isNotEmpty()
-            val showHeavyRotationCard =
-                quickPicksSource == QuickPicksSource.Default && visibleHeavyRotationSongs.isNotEmpty()
 
-            if (showHistoryCard || showHeavyRotationCard) {
-                Spacer(modifier = Modifier.height(Dimensions.spacer))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                ) {
-                    if (showHistoryCard) {
-                        FavoritesCard(
-                            modifier = Modifier.weight(1f),
-                            title = stringResource(id = R.string.history),
-                            subtitle = stringResource(id = R.string.view_all),
-                            artwork = { HistoryCardArtwork() },
-                            onClick = onHistoryViewAllClick,
-                            onPlayClick = {
-                                binder?.stopRadio()
-                                binder?.player?.forcePlayFromBeginning(visibleHistorySongs.map { it.asMediaItem })
-                            }
-                        )
-                    }
-
-                    if (showHeavyRotationCard) {
-                        FavoritesCard(
-                            modifier = Modifier.weight(1f),
-                            title = stringResource(id = R.string.heavy_rotation),
-                            subtitle = pluralStringResource(
-                                id = R.plurals.number_of_songs,
-                                count = visibleHeavyRotationSongs.size,
-                                visibleHeavyRotationSongs.size
-                            ),
-                            artwork = { HeavyRotationCardArtwork() },
-                            onClick = { showHeavyRotationSheet = true },
-                            onPlayClick = {
-                                PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
-                                binder?.stopRadio()
-                                binder?.player?.forcePlayFromBeginning(visibleHeavyRotationSongs.map { it.asMediaItem })
-                            }
-                        )
-                    }
-
-                    if (!showHistoryCard || !showHeavyRotationCard) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-
-            val visibleRediscoverSongs = remember(viewModel.rediscoverSongs, blacklistedSet) {
-                viewModel.rediscoverSongs.filter { it.id !in blacklistedSet }
-            }
-            if (quickPicksSource == QuickPicksSource.Default && visibleRediscoverSongs.isNotEmpty()) {
+            if (visibleHistorySongs.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(Dimensions.spacer))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -329,20 +212,14 @@ fun QuickPicks(
                         .padding(end = 8.dp)
                 ) {
                     Text(
-                        text = stringResource(id = R.string.rediscover),
+                        text = stringResource(id = R.string.history),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = sectionTextModifier.weight(1f)
                     )
 
-                    TextButton(
-                        onClick = {
-                            PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
-                            binder?.stopRadio()
-                            binder?.player?.forcePlayFromBeginning(visibleRediscoverSongs.map { it.asMediaItem })
-                        }
-                    ) {
+                    TextButton(onClick = onHistoryViewAllClick) {
                         Text(
-                            text = stringResource(id = R.string.play_all),
+                            text = stringResource(id = R.string.view_all),
                             style = MaterialTheme.typography.labelLarge,
                             color = colorPalette.accent,
                             fontWeight = FontWeight.Bold
@@ -354,100 +231,13 @@ fun QuickPicks(
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(items = visibleRediscoverSongs, key = { "rediscover_${it.id}" }) { song ->
+                    items(items = visibleHistorySongs, key = { it.id }) { song ->
                         ItemContainer(
                             modifier = Modifier.widthIn(max = itemSize),
                             title = song.title,
                             subtitle = song.artistsText,
                             onClick = {
                                 val mediaItem = song.asMediaItem
-                                PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
-                                binder?.stopRadio()
-                                binder?.player?.forcePlay(mediaItem)
-                                binder?.setupRadio(
-                                    NavigationEndpoint.Endpoint.Watch(videoId = mediaItem.mediaId),
-                                    song.title,
-                                    song.artistsText
-                                )
-                            },
-                            onLongClick = {
-                                menuState.display {
-                                    NonQueuedMediaItemMenu(
-                                        onDismiss = menuState::hide,
-                                        mediaItem = song.asMediaItem,
-                                        onGoToAlbum = onAlbumClick,
-                                        onGoToArtist = onArtistClick
-                                    )
-                                }
-                            }
-                        ) {
-                            BoxWithConstraints(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.app_icon),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(this@BoxWithConstraints.maxWidth / 2),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                )
-                                AsyncImage(
-                                    model = song.thumbnailUrl?.thumbnail(maxWidth.px),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.clip(MaterialTheme.shapes.large)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            val visibleOfflineMixSongs = remember(viewModel.offlineMixSongs, blacklistedSet) {
-                viewModel.offlineMixSongs.filter { it.id !in blacklistedSet }
-            }
-            if (quickPicksSource == QuickPicksSource.Default && visibleOfflineMixSongs.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(Dimensions.spacer))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 8.dp)
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.offline_mix),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = sectionTextModifier.weight(1f)
-                    )
-
-                    TextButton(
-                        onClick = {
-                            PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
-                            binder?.stopRadio()
-                            binder?.player?.forcePlayFromBeginning(visibleOfflineMixSongs.map { it.asMediaItem })
-                        }
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.play_all),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colorPalette.accent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(items = visibleOfflineMixSongs, key = { "offline_mix_${it.id}" }) { song ->
-                        ItemContainer(
-                            modifier = Modifier.widthIn(max = itemSize),
-                            title = song.title,
-                            subtitle = song.artistsText,
-                            onClick = {
-                                val mediaItem = song.asMediaItem
-                                PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
                                 binder?.stopRadio()
                                 binder?.player?.forcePlay(mediaItem)
                             },
@@ -489,17 +279,7 @@ fun QuickPicks(
                 Text(text = stringResource(id = R.string.related_albums), style = MaterialTheme.typography.titleMedium, modifier = sectionTextModifier)
                 LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
                     items(items = com.github.soundpod.utils.ArtistAlbumFilter.filterUniqueInnertubeAlbums(albums), key = Innertube.AlbumItem::key) { album ->
-                        AlbumItem(
-                            modifier = Modifier.widthIn(max = itemSize),
-                            album = album,
-                            onClick = {
-                                PiperManager.onSuggestionOpened(
-                                    targetType = SearchTargetType.ALBUM,
-                                    album = album
-                                )
-                                onAlbumClick(album.key)
-                            }
-                        )
+                        AlbumItem(modifier = Modifier.widthIn(max = itemSize), album = album, onClick = { onAlbumClick(album.key) })
                     }
                 }
             }
@@ -509,17 +289,7 @@ fun QuickPicks(
                 Text(text = stringResource(id = R.string.similar_artists), style = MaterialTheme.typography.titleMedium, modifier = sectionTextModifier)
                 LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
                     items(items = com.github.soundpod.utils.ArtistAlbumFilter.filterUniqueInnertubeArtists(artists), key = Innertube.ArtistItem::key) { artist ->
-                        ArtistItem(
-                            modifier = Modifier.widthIn(max = itemSize),
-                            artist = artist,
-                            onClick = {
-                                PiperManager.onSuggestionOpened(
-                                    targetType = SearchTargetType.ARTIST,
-                                    artist = artist
-                                )
-                                onArtistClick(artist.key)
-                            }
-                        )
+                        ArtistItem(modifier = Modifier.widthIn(max = itemSize), artist = artist, onClick = { onArtistClick(artist.key) })
                     }
                 }
             }
@@ -529,17 +299,7 @@ fun QuickPicks(
                 Text(text = stringResource(id = R.string.recommended_playlists), style = MaterialTheme.typography.titleMedium, modifier = sectionTextModifier)
                 LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
                     items(items = playlists.filter { it.key.isNotEmpty() }.distinctBy { it.key }, key = Innertube.PlaylistItem::key) { playlist ->
-                        PlaylistItem(
-                            modifier = Modifier.widthIn(max = itemSize),
-                            playlist = playlist,
-                            onClick = {
-                                PiperManager.onSuggestionOpened(
-                                    targetType = SearchTargetType.PLAYLIST,
-                                    playlist = playlist
-                                )
-                                onPlaylistClick(playlist.key)
-                            }
-                        )
+                        PlaylistItem(modifier = Modifier.widthIn(max = itemSize), playlist = playlist, onClick = { onPlaylistClick(playlist.key) })
                     }
                 }
             }
@@ -612,90 +372,6 @@ fun QuickPicks(
                             repeat(4) { ItemPlaceholder(modifier = Modifier.widthIn(max = itemSize), shape = CircleShape) }
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun formatQuickPickReason(songReason: PiperManager.QuickPicksSongReason?): String? {
-    if (songReason == null) return null
-    return when (songReason.reason) {
-        RecommendationReason.FOLLOWED_ARTIST -> stringResource(id = R.string.reason_followed_artist)
-        RecommendationReason.MATCHING_TAG -> {
-            val tag = songReason.matchedTag?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            stringResource(
-                id = R.string.reason_matching_tag,
-                tag.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase() else ch.toString() }
-            )
-        }
-        RecommendationReason.DECADE_MATCH -> {
-            val year = songReason.releaseYear ?: return null
-            val decade = (year / 10) * 10
-            stringResource(id = R.string.reason_decade_vibe, "${decade}s")
-        }
-        RecommendationReason.FAVORITE_ARTIST -> stringResource(id = R.string.reason_favorite_artist)
-        RecommendationReason.FAVORITE_ALBUM -> stringResource(id = R.string.reason_favorite_album)
-        RecommendationReason.CONTEXT_MATCH -> stringResource(id = R.string.reason_context_match)
-        RecommendationReason.SESSION_FLOW -> stringResource(id = R.string.reason_session_flow)
-        RecommendationReason.SEARCHED_INTENT -> stringResource(id = R.string.reason_search_intent)
-        RecommendationReason.SIMILAR_TO_SEED,
-        RecommendationReason.TASTE_MATCH -> stringResource(id = R.string.reason_similar_vibe)
-        RecommendationReason.REPEATED_TRACK,
-        RecommendationReason.COMPLETED_OFTEN,
-        RecommendationReason.LIKED_TRACK -> stringResource(id = R.string.reason_on_repeat)
-        RecommendationReason.FRESH_DISCOVERY,
-        RecommendationReason.EXPLORATION_PICK -> stringResource(id = R.string.reason_new_discovery)
-        else -> null
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HeavyRotationBottomSheet(
-    songs: List<Song>,
-    onDismiss: () -> Unit,
-    onPlayAll: () -> Unit,
-    onSongClick: (Int) -> Unit,
-    onSongLongClick: (Song) -> Unit
-) {
-    val (colorPalette) = LocalAppearance.current
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 8.dp)
-            ) {
-                Text(
-                    text = stringResource(id = R.string.heavy_rotation),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(onClick = onPlayAll) {
-                    Text(
-                        text = stringResource(id = R.string.play_all),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colorPalette.accent,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                itemsIndexed(
-                    items = songs,
-                    key = { _, song -> "heavy_rotation_${song.id}" }
-                ) { index, song ->
-                    LocalSongItem(
-                        song = song,
-                        onClick = { onSongClick(index) },
-                        onLongClick = { onSongLongClick(song) }
-                    )
                 }
             }
         }
