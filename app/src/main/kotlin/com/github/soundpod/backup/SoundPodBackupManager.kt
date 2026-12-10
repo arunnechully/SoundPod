@@ -2,6 +2,8 @@ package com.github.soundpod.backup
 
 import androidx.core.content.edit
 import com.github.soundpod.BuildConfig
+import com.github.soundpod.DatabaseInitializer
+import com.github.soundpod.appContext
 import com.github.soundpod.db
 import com.github.soundpod.internal
 import com.github.soundpod.models.Album
@@ -390,12 +392,13 @@ object SoundPodBackupManager {
         db.checkpoint()
         internal.close()
 
-        val dbPath = internal.path
+        val dbFile = appContext.getDatabasePath(DatabaseInitializer.DATABASE_NAME)
+        val dbPath = dbFile.absolutePath
         withContext(Dispatchers.IO) {
             File("$dbPath-wal").delete()
             File("$dbPath-shm").delete()
 
-            FileOutputStream(dbPath).use { outputStream ->
+            FileOutputStream(dbFile).use { outputStream ->
                 inputStream.copyTo(outputStream)
             }
         }
