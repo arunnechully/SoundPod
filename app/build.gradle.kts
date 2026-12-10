@@ -147,6 +147,8 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.ui.geometry)
     implementation(libs.kotlin.coroutines)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.content.negotiation)
