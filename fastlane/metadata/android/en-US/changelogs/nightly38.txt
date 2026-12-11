@@ -1,8 +1,0 @@
-• Added horizontal swipe on the player artwork to smoothly skip to the next or previous song
-• Improved synced lyrics performance and refined inline lyrics in the YouTube Music player
-• Added a "Play all" button and smoother snapping layout to Quick Picks
-• Improved the music widget with responsive compact and expanded layouts, repeat/shuffle controls, and tap-to-open player
-• Added widget playback, repeat, and shuffle support even when the player service is stopped
-• Added widget reconfiguration with live preview and customizable background, opacity, and dark mode settings
-• Updated icon and accent colors on the About screen
-• Various caching, metadata, and stability improvements

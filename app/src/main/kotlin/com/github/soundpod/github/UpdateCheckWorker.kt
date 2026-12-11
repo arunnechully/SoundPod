@@ -20,8 +20,8 @@ import com.github.api.GitHub
 import com.github.soundpod.BuildConfig
 import com.github.soundpod.R
 import com.github.soundpod.SettingsActivity
+import com.github.soundpod.ui.components.common.defaultUpdateChannel
 import com.github.soundpod.ui.components.common.showUpdateAlert
-import com.github.soundpod.ui.components.common.updateChannel
 import com.github.soundpod.ui.navigation.SettingsDestinations
 import com.github.soundpod.utils.preferences
 import com.github.soundpod.utils.updateAvailableKey
@@ -50,7 +50,7 @@ class UpdateCheckWorker(
         }
 
         return try {
-            val channel = updateChannel(context).first()
+            val channel = defaultUpdateChannel()
             val apiChannel = channel.toApiChannel()
             val release = GitHub.getLastestRelease(apiChannel) ?: return Result.failure()
 

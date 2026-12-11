@@ -15,7 +15,6 @@ import androidx.lifecycle.viewModelScope
 import com.github.api.GitHub
 import com.github.soundpod.BuildConfig
 import com.github.soundpod.R
-import com.github.soundpod.enums.UpdateChannel
 import com.github.soundpod.github.checkForUpdates
 import com.github.soundpod.github.downloadAndInstall
 import com.github.soundpod.github.installApkInternal
@@ -24,16 +23,13 @@ import com.github.soundpod.ui.components.common.defaultUpdateChannel
 import com.github.soundpod.ui.components.common.seamlessUpdateEnabled
 import com.github.soundpod.ui.components.common.setSeamlessUpdateEnabled
 import com.github.soundpod.ui.components.common.setShowUpdateAlert
-import com.github.soundpod.ui.components.common.setUpdateChannel
 import com.github.soundpod.ui.components.common.showUpdateAlert
-import com.github.soundpod.ui.components.common.updateChannel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,18 +70,12 @@ class AboutViewModel(application: Application) : AndroidViewModel(application) {
     val showAlertEnabled: StateFlow<Boolean> = showUpdateAlert(getApplication())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
-    val updateChannel: StateFlow<UpdateChannel> = updateChannel(getApplication())
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), defaultUpdateChannel())
+    private val channel = defaultUpdateChannel()
 
     init {
         if (BuildConfig.ENABLE_UPDATER) {
             viewModelScope.launch(Dispatchers.IO) {
-                combine(
-                    this@AboutViewModel.seamlessUpdateEnabled,
-                    this@AboutViewModel.updateChannel
-                ) { isSeamless, channel ->
-                    isSeamless to channel
-                }.collect { (isSeamless, channel) ->
+                this@AboutViewModel.seamlessUpdateEnabled.collect { isSeamless ->
                     checkForUpdates(getApplication(), currentVersion, isSeamless, channel) {
                         _updateStatus.value = it
                     }
@@ -126,25 +116,14 @@ class AboutViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun selectUpdateChannel(channel: UpdateChannel) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val cachedApk = File(context.externalCacheDir, "update.apk")
-            if (cachedApk.exists()) {
-                cachedApk.delete()
-            }
-            _updateStatus.value = UpdateStatus.Checking
-            setUpdateChannel(context, channel)
-        }
-    }
-
     fun dismissPermissionDialog() {
         _showPermissionDialog.value = false
     }
 
     fun downloadUpdate(url: String? = null) {
         viewModelScope.launch(Dispatchers.IO) {
-            val channel = updateChannel.value.toApiChannel()
-            val exactApkUrl = url ?: GitHub.getLatestReleaseApkUrl(BuildConfig.FLAVOR, channel)
+            val apiChannel = channel.toApiChannel()
+            val exactApkUrl = url ?: GitHub.getLatestReleaseApkUrl(BuildConfig.FLAVOR, apiChannel)
             val isSeamless = seamlessUpdateEnabled.value
 
             if (exactApkUrl != null) {
@@ -289,7 +268,7 @@ class AboutViewModel(application: Application) : AndroidViewModel(application) {
     }
     private fun checkUpdates() {
         viewModelScope.launch(Dispatchers.IO) {
-            checkForUpdates(context, currentVersion, seamlessUpdateEnabled.value, updateChannel.value) {
+            checkForUpdates(context, currentVersion, seamlessUpdateEnabled.value, channel) {
                 _updateStatus.value = it
             }
         }

@@ -194,6 +194,15 @@ jobs:
               --jq '.body' || true)
           fi
 
+          if [ -n "$PREV_TAG" ] && ! printf "%s\n" "$AUTO_NOTES" | grep -q '^\* '; then
+            COMMIT_LOG=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${GITHUB_SHA}" \
+              --jq '.commits[] | "* \(.commit.message | split("\n")[0]) (`\(.sha[:7])`)"' 2>/dev/null || true)
+            if [ -n "$COMMIT_LOG" ]; then
+              AUTO_NOTES=$(printf "## What's Changed\n\n%s\n\n**Full Changelog**: https://github.com/%s/compare/%s...%s" \
+                "$COMMIT_LOG" "$GITHUB_REPOSITORY" "$PREV_TAG" "$TAG")
+            fi
+          fi
+
           if [ -n "$AUTO_NOTES" ]; then
             printf "%s\n" "$AUTO_NOTES" >> "$NOTES_FILE"
           elif [ -n "$PREV_TAG" ]; then

@@ -7,7 +7,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.outlined.Security
@@ -34,7 +33,6 @@ import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.common.UpdateStatus
 import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.SwitchSetting
-import com.github.soundpod.ui.screens.settings.EnumValueSelectorSettingsEntry
 import com.github.soundpod.ui.screens.settings.SettingRow
 import com.github.soundpod.ui.screens.settings.SettingsGroup
 import com.github.soundpod.ui.styling.Dimensions
@@ -58,7 +56,6 @@ fun AboutSettingsContent(
     // Collect States from ViewModel
     val updateStatus by viewModel.updateStatus.collectAsState()
     val seamlessUpdateEnabled by viewModel.seamlessUpdateEnabled.collectAsState()
-    val updateChannel by viewModel.updateChannel.collectAsState()
     val showAlertEnabled by viewModel.showAlertEnabled.collectAsState()
     val showPermissionDialog by viewModel.showPermissionDialog.collectAsState()
 
@@ -207,16 +204,6 @@ fun AboutSettingsContent(
         if (BuildConfig.ENABLE_UPDATER) {
             Spacer(modifier = Modifier.height(8.dp))
             SettingsCard {
-                EnumValueSelectorSettingsEntry(
-                    icon = IconSource.Vector(Icons.Default.NewReleases),
-                    title = stringResource(id = R.string.update_channel),
-                    selectedValue = updateChannel,
-                    onValueSelected = { channel ->
-                        viewModel.selectUpdateChannel(channel)
-                    },
-                    valueText = { stringResource(id = it.resourceId) }
-                )
-
                 SwitchSetting(
                     icon = IconSource.Vector(Icons.Default.Update),
                     title = stringResource(id = R.string.seamless_update),

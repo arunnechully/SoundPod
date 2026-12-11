@@ -191,12 +191,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUNNER_TEMP: ${{ runner.temp }}
           VERSION_CODE: ${{ needs.check.outputs.version_code }}
-          VERSION_NAME: ${{ steps.package_apk.outputs.version_name }}
+          VERSION_NAME: ${{ steps.package_apk.outputs.release_version_name }}
           TAG: nightly-v${{ needs.check.outputs.version_code }}
           PREV_TAG: ${{ needs.check.outputs.last_nightly_tag }}
           LAST_RELEASE_SHA: ${{ needs.check.outputs.last_release_sha }}
         run: |
-          CHANGELOG_FILE="fastlane/metadata/android/en-US/changelogs/nightly${VERSION_CODE}.txt"
           NOTES_FILE="$RUNNER_TEMP/nightly_release_notes.md"
 
           {
@@ -207,46 +206,49 @@ jobs:
             echo "- Built: ${GITHUB_RUN_ID}"
           } > "$NOTES_FILE"
 
-          HAS_CHANGELOG=false
-          if [ -f "$CHANGELOG_FILE" ]; then
-            CHANGELOG_CONTENT="$(cat "$CHANGELOG_FILE")"
-            if [ -n "$CHANGELOG_CONTENT" ]; then
-              HAS_CHANGELOG=true
-              printf "\n## What's Changed\n\n%s\n" "$CHANGELOG_CONTENT" >> "$NOTES_FILE"
-            fi
-          else
-            echo "Warning: Nightly changelog file '${CHANGELOG_FILE}' not found"
+          format_commit_log() {
+            local base_ref="$1"
+            gh api "repos/${GITHUB_REPOSITORY}/compare/${base_ref}...${GITHUB_SHA}" \
+              --jq '.commits[] | "* \(.commit.message | split("\n")[0]) (`\(.sha[:7])`)"' 2>/dev/null || true
+          }
+
+          PREV_STABLE_TAG=$(gh release list --exclude-drafts --exclude-pre-releases --limit 20 --json tagName \
+            | jq -r '[.[] | select(.tagName | startswith("nightly-") | not)][0].tagName // empty' || true)
+
+          PREV_STABLE_SHA=""
+          if [ -n "$PREV_STABLE_TAG" ]; then
+            PREV_STABLE_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${PREV_STABLE_TAG}" --jq '.sha' 2>/dev/null || true)
           fi
 
-          AUTO_NOTES=""
-          if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$TAG" ]; then
+          WROTE_NIGHTLY_SECTION=false
+          if [ -n "$LAST_RELEASE_SHA" ] && [ "$LAST_RELEASE_SHA" != "$GITHUB_SHA" ] && [ "$LAST_RELEASE_SHA" != "$PREV_STABLE_SHA" ]; then
+            NIGHTLY_LOG=$(format_commit_log "$LAST_RELEASE_SHA")
+            if [ -n "$NIGHTLY_LOG" ]; then
+              WROTE_NIGHTLY_SECTION=true
+              printf "\n## What's Changed (%s)\n\n%s\n\n**Since Last Nightly**: https://github.com/%s/compare/%s...%s\n" \
+                "$VERSION_NAME" "$NIGHTLY_LOG" "$GITHUB_REPOSITORY" "${LAST_RELEASE_SHA::7}" "${GITHUB_SHA::7}" >> "$NOTES_FILE"
+            fi
+          fi
+
+          if [ -n "$PREV_STABLE_TAG" ] && [ "$PREV_STABLE_SHA" != "$GITHUB_SHA" ]; then
+            TOTAL_LOG=$(format_commit_log "$PREV_STABLE_TAG")
+            if [ -n "$TOTAL_LOG" ]; then
+              if [ "$WROTE_NIGHTLY_SECTION" = "true" ]; then
+                SECTION_TITLE="Total Changelog Since ${PREV_STABLE_TAG} (${VERSION_NAME})"
+              else
+                SECTION_TITLE="What's Changed (${VERSION_NAME})"
+              fi
+              printf "\n## %s\n\n%s\n\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n" \
+                "$SECTION_TITLE" "$TOTAL_LOG" "$GITHUB_REPOSITORY" "$PREV_STABLE_TAG" "${GITHUB_SHA::7}" >> "$NOTES_FILE"
+            fi
+          elif [ "$WROTE_NIGHTLY_SECTION" = "false" ]; then
             AUTO_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
               -f tag_name="$TAG" \
               -f target_commitish="${GITHUB_SHA}" \
-              -f previous_tag_name="$PREV_TAG" \
               --jq '.body' || true)
-          elif [ -n "$LAST_RELEASE_SHA" ] && [ "$LAST_RELEASE_SHA" != "$GITHUB_SHA" ]; then
-            COMMIT_LOG=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${LAST_RELEASE_SHA}...${GITHUB_SHA}" \
-              --jq '.commits[] | "* \(.commit.message | split("\n")[0]) by @\(.author.login // .commit.author.name) (\(.sha[:7]))"' || true)
-            if [ -n "$COMMIT_LOG" ]; then
-              AUTO_NOTES=$(printf "### Commit Log\n\n%s\n\n**Full Changelog**: https://github.com/%s/compare/%s...%s" \
-                "$COMMIT_LOG" "$GITHUB_REPOSITORY" "${LAST_RELEASE_SHA::7}" "${GITHUB_SHA::7}")
+            if [ -n "$AUTO_NOTES" ]; then
+              printf "\n%s\n" "$AUTO_NOTES" >> "$NOTES_FILE"
             fi
-          else
-            AUTO_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
-              -f tag_name="$TAG" \
-              -f target_commitish="${GITHUB_SHA}" \
-              --jq '.body' || true)
-          fi
-
-          if [ -n "$AUTO_NOTES" ]; then
-            if [ "$HAS_CHANGELOG" = "true" ]; then
-              AUTO_NOTES=$(printf "%s\n" "$AUTO_NOTES" | sed '1s/^## What'\''s Changed$/### Commit Log/')
-            fi
-            printf "\n%s\n" "$AUTO_NOTES" >> "$NOTES_FILE"
-          elif [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$TAG" ]; then
-            printf "\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n" \
-              "$GITHUB_REPOSITORY" "$PREV_TAG" "$TAG" >> "$NOTES_FILE"
           fi
 
           if [ ! -f "$NOTES_FILE" ] || [ ! -s "$NOTES_FILE" ]; then
