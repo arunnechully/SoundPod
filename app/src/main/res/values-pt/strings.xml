@@ -293,6 +293,7 @@
     <string name="results">Resultados</string>
     <string name="track_title">Título da faixa</string>
     <string name="play">Reproduzir</string>
+    <string name="play_all" tools:ignore="MissingTranslation">Play all</string>
     <string name="following_remix">Mix dos artistas seguidos</string>
     <string name="no_artists_followed">Você ainda não segue artistas</string>
     <string name="follow_artists_description">Siga artistas para receber um mix personalizado e novidades</string>
