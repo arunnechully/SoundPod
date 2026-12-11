@@ -1,10 +1,13 @@
 package com.github.soundpod.ui.screens.home
 
-import android.annotation.SuppressLint
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,7 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -35,7 +38,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,8 +46,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -73,10 +75,12 @@ import com.github.soundpod.ui.items.ItemPlaceholder
 import com.github.soundpod.ui.items.ListItemPlaceholder
 import com.github.soundpod.ui.items.PlaylistItem
 import com.github.soundpod.ui.items.SongItem
+import com.github.soundpod.ui.screens.player.bounceClick
 import com.github.soundpod.ui.styling.Dimensions
 import com.github.soundpod.ui.styling.px
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.forcePlay
+import com.github.soundpod.utils.forcePlayFromBeginning
 import com.github.soundpod.utils.isLandscape
 import com.github.soundpod.utils.quickPicksCustomGenreKey
 import com.github.soundpod.utils.quickPicksSourceKey
@@ -85,7 +89,6 @@ import com.github.soundpod.utils.thumbnail
 import com.github.soundpod.viewmodels.home.QuickPicksViewModel
 import java.io.IOException
 
-@SuppressLint("ConfigurationScreenWidthHeight")
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -109,6 +112,10 @@ fun QuickPicks(
     val songThumbnailSizeDp = Dimensions.thumbnails.song
     val itemSize = 108.dp + 2 * 8.dp
     val quickPicksLazyGridState = rememberLazyGridState()
+    val quickPicksSnapFlingBehavior = rememberSnapFlingBehavior(
+        lazyGridState = quickPicksLazyGridState,
+        snapPosition = SnapPosition.Start,
+    )
     val sectionTextModifier = Modifier
         .padding(horizontal = 16.dp)
         .padding(bottom = 8.dp)
@@ -125,17 +132,9 @@ fun QuickPicks(
 
     LaunchedEffect(viewModel.relatedPageResult) {
         viewModel.relatedPageResult?.getOrNull()?.songs?.let { songs ->
-            binder?.preCacheManager?.preCache(songs.map(Innertube.SongItem::asMediaItem))
+            binder?.preCacheManager?.preCache(songs.take(12).map(Innertube.SongItem::asMediaItem))
         }
     }
-
-    val configuration = LocalConfiguration.current
-    val screenWidth = configuration.screenWidthDp.dp
-
-    val quickPicksLazyGridItemWidthFactor =
-        if (isLandscape && screenWidth * 0.475f >= 320.dp) 0.475f else 0.9f
-
-    val itemInHorizontalGridWidth = screenWidth * quickPicksLazyGridItemWidthFactor
 
     Column(
         modifier = Modifier
@@ -151,51 +150,91 @@ fun QuickPicks(
         val blacklistedSet = remember(blacklistedSongIds) { blacklistedSongIds.toSet() }
 
         if (related != null) {
-            Text(
-                text = stringResource(id = R.string.quick_picks),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = sectionTextModifier.padding(top = 8.dp)
-            )
+            val quickPickSongs = remember(related.songs, blacklistedSet) {
+                (related.songs ?: emptyList())
+                    .asSequence()
+                    .filter { it.key.isNotEmpty() && it.key !in blacklistedSet }
+                    .distinctBy { it.key + it.info?.endpoint?.playlistId.orEmpty() }
+                    .take(12)
+                    .toList()
+            }
 
-            LazyHorizontalGrid(
-                state = quickPicksLazyGridState,
-                rows = GridCells.Fixed(count = 4),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height((songThumbnailSizeDp + Dimensions.itemsVerticalPadding * 2) * 4)
+                    .padding(top = 8.dp, end = 16.dp, bottom = 8.dp)
             ) {
-                items(
-                    items = (related.songs ?: emptyList())
-                        .filter { it.key.isNotEmpty() && it.key !in blacklistedSet }
-                        .distinctBy { it.key + it.info?.endpoint?.playlistId.orEmpty() },
-                    key = { it.key + it.info?.endpoint?.playlistId.orEmpty() }
-                ) { song ->
-                    SongItem(
-                        modifier = Modifier
-                            .animateItem()
-                            .width(itemInHorizontalGridWidth),
-                        song = song,
+                Text(
+                    text = stringResource(id = R.string.quick_picks),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .weight(1f)
+                )
+
+                if (quickPickSongs.isNotEmpty()) {
+                    QuickPicksHeaderActionButton(
+                        text = stringResource(id = R.string.play_all),
+                        accentColor = colorPalette.accent,
                         onClick = {
-                            val mediaItem = song.asMediaItem
                             binder?.stopRadio()
-                            binder?.player?.forcePlay(mediaItem)
-                            binder?.setupRadio(
-                                NavigationEndpoint.Endpoint.Watch(videoId = mediaItem.mediaId),
-                                song.info?.name,
-                                song.authors?.firstOrNull()?.name
+                            binder?.player?.forcePlayFromBeginning(
+                                quickPickSongs.map(Innertube.SongItem::asMediaItem)
                             )
-                        },
-                        onLongClick = {
-                            menuState.display {
-                                NonQueuedMediaItemMenu(
-                                    onDismiss = menuState::hide,
-                                    mediaItem = song.asMediaItem,
-                                    onGoToAlbum = onAlbumClick,
-                                    onGoToArtist = onArtistClick
-                                )
-                            }
                         }
                     )
+                }
+            }
+
+            val lastColumnIndex = (quickPickSongs.size - 1) / 4
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val containerWidth = maxWidth
+                val useTwoColumns = isLandscape && containerWidth * 0.475f >= 320.dp
+                val regularColumnWidth = containerWidth * if (useTwoColumns) 0.475f else 0.9f
+                val lastColumnWidth = containerWidth * if (useTwoColumns) 0.525f else 1f
+
+                LazyHorizontalGrid(
+                    state = quickPicksLazyGridState,
+                    flingBehavior = quickPicksSnapFlingBehavior,
+                    rows = GridCells.Fixed(count = 4),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height((songThumbnailSizeDp + Dimensions.itemsVerticalPadding * 2) * 4)
+                ) {
+                    itemsIndexed(
+                        items = quickPickSongs,
+                        key = { _, song -> song.key + song.info?.endpoint?.playlistId.orEmpty() }
+                    ) { index, song ->
+                        val isLastColumn = index / 4 == lastColumnIndex
+                        SongItem(
+                            modifier = Modifier
+                                .animateItem()
+                                .width(if (isLastColumn) lastColumnWidth else regularColumnWidth),
+                            song = song,
+                            onClick = {
+                                val mediaItem = song.asMediaItem
+                                binder?.stopRadio()
+                                binder?.player?.forcePlay(mediaItem)
+                                binder?.setupRadio(
+                                    NavigationEndpoint.Endpoint.Watch(videoId = mediaItem.mediaId),
+                                    song.info?.name,
+                                    song.authors?.firstOrNull()?.name
+                                )
+                            },
+                            onLongClick = {
+                                menuState.display {
+                                    NonQueuedMediaItemMenu(
+                                        onDismiss = menuState::hide,
+                                        mediaItem = song.asMediaItem,
+                                        onGoToAlbum = onAlbumClick,
+                                        onGoToArtist = onArtistClick
+                                    )
+                                }
+                            }
+                        )
+                    }
                 }
             }
 
@@ -209,22 +248,21 @@ fun QuickPicks(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(end = 8.dp)
+                        .padding(end = 16.dp, bottom = 8.dp)
                 ) {
                     Text(
                         text = stringResource(id = R.string.history),
                         style = MaterialTheme.typography.titleMedium,
-                        modifier = sectionTextModifier.weight(1f)
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .weight(1f)
                     )
 
-                    TextButton(onClick = onHistoryViewAllClick) {
-                        Text(
-                            text = stringResource(id = R.string.view_all),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colorPalette.accent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    QuickPicksHeaderActionButton(
+                        text = stringResource(id = R.string.view_all),
+                        accentColor = colorPalette.accent,
+                        onClick = onHistoryViewAllClick
+                    )
                 }
 
                 LazyRow(
@@ -375,5 +413,36 @@ fun QuickPicks(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun QuickPicksHeaderActionButton(
+    text: String,
+    accentColor: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .bounceClick(
+                pressedScale = 0.94f,
+                rippleColor = accentColor,
+                onClick = onClick
+            )
+            .height(28.dp)
+            .border(
+                width = 1.dp,
+                color = accentColor.copy(alpha = 0.5f),
+                shape = CircleShape
+            )
+            .padding(horizontal = 12.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = accentColor,
+            fontWeight = FontWeight.Bold
+        )
     }
 }

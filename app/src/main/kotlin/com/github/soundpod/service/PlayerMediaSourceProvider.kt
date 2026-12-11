@@ -290,8 +290,14 @@ private class YouTubeLoadErrorPolicy(
 
                 if (videoId != null) {
                     urlCache.remove(videoId)
-                    runCatching { cacheManager.removeCache(videoId) }
-                    runCatching { preCacheManager?.removeCache(videoId) }
+                    try {
+                        cacheManager.removeCache(videoId)
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        preCacheManager?.removeCache(videoId)
+                    } catch (_: Exception) {
+                    }
                 } else {
                     urlCache.clear()
                 }

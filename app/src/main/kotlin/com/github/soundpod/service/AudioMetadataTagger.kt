@@ -30,41 +30,41 @@ object AudioMetadataTagger {
         val comment: String? = null,
         val lyrics: String? = null,
         val artworkBytes: ByteArray? = null,
-        val artworkMimeType: String? = null
+        val artworkMimeType: String? = null,
     ) {
         override fun equals(other: Any?): Boolean {
-            if (this === other) return true
-            if (other !is TrackMetadata) return false
-            return title == other.title &&
-                artist == other.artist &&
-                album == other.album &&
-                albumArtist == other.albumArtist &&
-                composer == other.composer &&
-                year == other.year &&
-                comment == other.comment &&
-                lyrics == other.lyrics &&
-                artworkBytes.contentEquals(other.artworkBytes) &&
-                artworkMimeType == other.artworkMimeType
+            return this === other || (
+                other is TrackMetadata &&
+                    (title == other.title) &&
+                    (artist == other.artist) &&
+                    (album == other.album) &&
+                    (albumArtist == other.albumArtist) &&
+                    (composer == other.composer) &&
+                    (year == other.year) &&
+                    (comment == other.comment) &&
+                    (lyrics == other.lyrics) &&
+                    artworkBytes.contentEquals(other.artworkBytes) &&
+                    (artworkMimeType == other.artworkMimeType)
+                )
         }
 
         override fun hashCode(): Int {
             var result = title.hashCode()
-            result = 31 * result + (artist?.hashCode() ?: 0)
-            result = 31 * result + (album?.hashCode() ?: 0)
-            result = 31 * result + (albumArtist?.hashCode() ?: 0)
-            result = 31 * result + (composer?.hashCode() ?: 0)
-            result = 31 * result + (year?.hashCode() ?: 0)
-            result = 31 * result + (comment?.hashCode() ?: 0)
-            result = 31 * result + (lyrics?.hashCode() ?: 0)
-            result = 31 * result + (artworkBytes?.contentHashCode() ?: 0)
-            result = 31 * result + (artworkMimeType?.hashCode() ?: 0)
+            result = 31 * result + artist.hashCode()
+            result = 31 * result + album.hashCode()
+            result = 31 * result + albumArtist.hashCode()
+            result = 31 * result + composer.hashCode()
+            result = 31 * result + year.hashCode()
+            result = 31 * result + comment.hashCode()
+            result = 31 * result + lyrics.hashCode()
+            result = 31 * result + artworkBytes.contentHashCode()
+            result = 31 * result + artworkMimeType.hashCode()
             return result
         }
     }
 
     fun embedMetadata(file: File, extension: String, metadata: TrackMetadata): Boolean {
-        if (!file.exists() || !file.isFile || file.length() == 0L) return false
-        return runCatching {
+        return file.exists() && file.isFile && file.length() != 0L && runCatching {
             when (extension.lowercase()) {
                 "m4a", "mp4", "aac" -> embedMp4(file, metadata)
                 "webm", "mkv", "mka" -> embedWebm(file, metadata)
@@ -73,7 +73,7 @@ object AudioMetadataTagger {
             }
         }.onFailure { e ->
             Log.w(TAG, "Failed to embed metadata into ${file.name}", e)
-        }.getOrDefault(false)
+        }.getOrDefault(defaultValue = false)
     }
 
     fun extractArtwork(context: Context, uri: Uri): ByteArray? {
@@ -83,22 +83,14 @@ object AudioMetadataTagger {
                 retriever.setDataSource(context, uri)
                 retriever.embeddedPicture?.takeIf { it.isNotEmpty() }
             } finally {
-                runCatching { retriever.release() }
+                try {
+                    retriever.release()
+                } catch (_: Exception) {
+                }
             }
         }.getOrNull()
 
-        if (retrieverPicture != null) return retrieverPicture
-
-        return extractContainerMetadata(context, uri)?.artworkBytes
-    }
-
-    fun extractArtwork(file: File): ByteArray? {
-        if (!file.exists() || !file.isFile || file.length() == 0L) return null
-        return runCatching {
-            FileInputStream(file).use { input ->
-                extractContainerMetadataFromChannel(input.channel)?.artworkBytes
-            }
-        }.getOrNull()
+        return retrieverPicture ?: extractContainerMetadata(context, uri)?.artworkBytes
     }
 
     fun extractMetadata(context: Context, uri: Uri): TrackMetadata? {
@@ -110,7 +102,7 @@ object AudioMetadataTagger {
         var year: String? = null
         var artwork: ByteArray? = null
 
-        runCatching {
+        try {
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, uri)
@@ -122,8 +114,12 @@ object AudioMetadataTagger {
                 year = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)?.takeIf { it.isNotBlank() }
                 artwork = retriever.embeddedPicture?.takeIf { it.isNotEmpty() }
             } finally {
-                runCatching { retriever.release() }
+                try {
+                    retriever.release()
+                } catch (_: Exception) {
+                }
             }
+        } catch (_: Exception) {
         }
 
         if (artwork == null || title == null || artist == null || album == null) {
@@ -353,9 +349,9 @@ object AudioMetadataTagger {
         while (pos < segmentEnd) {
             channel.position(pos)
             val id = readEbmlIdFromChannel(channel) ?: break
-            val size = readEbmlSizeFromChannel(channel) ?: break
+            val [sizeValue, _, isUnknownSize] = readEbmlSizeFromChannel(channel) ?: break
             val dataStart = channel.position()
-            val payloadSize = if (size.isUnknown) segmentEnd - dataStart else size.value
+            val payloadSize = if (isUnknownSize) segmentEnd - dataStart else sizeValue
             val nextPos = dataStart + payloadSize
 
             when (id) {
@@ -379,7 +375,7 @@ object AudioMetadataTagger {
                 0x1941A469 -> if (payloadSize in 1L..(16L * 1024L * 1024L)) {
                     val bytes = ByteArray(payloadSize.toInt())
                     if (readFully(channel, bytes)) {
-                        parseMatroskaAttachments(bytes)?.let { (artBytes, mime) ->
+                        parseMatroskaAttachments(bytes)?.let { [artBytes, mime] ->
                             artwork = artBytes
                             artworkMime = mime
                         }
@@ -387,7 +383,7 @@ object AudioMetadataTagger {
                 }
             }
 
-            if (size.isUnknown || nextPos <= pos) break
+            if (isUnknownSize || nextPos <= pos) break
             pos = nextPos
         }
 
@@ -601,7 +597,7 @@ object AudioMetadataTagger {
     private fun readEbmlIdFromChannel(channel: FileChannel): Int? {
         val buf = ByteBuffer.allocate(1)
         if (channel.read(buf) != 1) return null
-        val first = buf.get(0).toInt() and 0xFF
+        val first = buf[0].toInt() and 0xFF
         var mask = 0x80
         var length = 1
         while ((first and mask) == 0 && length <= 4) {
@@ -626,7 +622,7 @@ object AudioMetadataTagger {
     private fun readEbmlSizeFromChannel(channel: FileChannel): EbmlVint? {
         val buf = ByteBuffer.allocate(1)
         if (channel.read(buf) != 1) return null
-        val first = buf.get(0).toInt() and 0xFF
+        val first = buf[0].toInt() and 0xFF
         var mask = 0x80
         var length = 1
         while ((first and mask) == 0 && length <= 8) {
@@ -929,14 +925,17 @@ object AudioMetadataTagger {
     }
 
     private fun buildMp4MetaBox(metadata: TrackMetadata): ByteArray {
-        val hdlr = ByteArrayOutputStream().apply {
-            writeIntBE(0) // version + flags
-            writeIntBE(0) // pre_defined
-            write("mdir".toByteArray(StandardCharsets.ISO_8859_1))
-            write("appl".toByteArray(StandardCharsets.ISO_8859_1))
-            write(ByteArray(8)) // reserved
-            write(0) // null-terminated empty name
-        }.toByteArray().let { wrapMp4Box("hdlr", it) }
+        val hdlr = wrapMp4Box(
+            "hdlr",
+            ByteArrayOutputStream().apply {
+                writeIntBE(0) // version + flags
+                writeIntBE(0) // pre_defined
+                write("mdir".toByteArray(StandardCharsets.ISO_8859_1))
+                write("appl".toByteArray(StandardCharsets.ISO_8859_1))
+                write(ByteArray(8)) // reserved
+                write(0) // null-terminated empty name
+            }.toByteArray()
+        )
 
         val ilstChildren = ByteArrayOutputStream()
         fun addTextTag(tag: ByteArray, value: String?) {
@@ -1023,7 +1022,7 @@ object AudioMetadataTagger {
         }
         if (length > 4) return null
         var value = first
-        for (i in 1 until length) {
+        repeat(length - 1) {
             val next = raf.read()
             if (next == -1) return null
             value = (value shl 8) or next
@@ -1043,7 +1042,7 @@ object AudioMetadataTagger {
         if (length > 8) return null
         var value = (first and (mask - 1)).toLong()
         var allOnes = (first and (mask - 1)) == (mask - 1)
-        for (i in 1 until length) {
+        repeat(length - 1) {
             val next = raf.read()
             if (next == -1) return null
             if (next != 0xFF) allOnes = false
@@ -1073,7 +1072,7 @@ object AudioMetadataTagger {
             result
         } ?: return false
 
-        val (segmentSizeOffset, segmentVint, segmentDataStart) = segmentInfo
+        val [segmentSizeOffset, segmentVint, segmentDataStart] = segmentInfo
 
         val tagsElement = buildMatroskaTags(metadata)
         val attachmentsElement = metadata.artworkBytes

@@ -39,7 +39,7 @@ class AudioEffectManager(
         if (loudnessEnhancer == null && player.audioSessionId != 0) {
             try {
                 loudnessEnhancer = LoudnessEnhancer(player.audioSessionId)
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 return
             }
         }

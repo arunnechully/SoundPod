@@ -107,7 +107,10 @@ class DownloadManager private constructor(context: Context) {
         if (!exists()) mkdirs()
         val nomedia = File(this, ".nomedia")
         if (!nomedia.exists()) {
-            runCatching { nomedia.createNewFile() }
+            try {
+                nomedia.createNewFile()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -190,8 +193,9 @@ class DownloadManager private constructor(context: Context) {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
-        runCatching {
+        try {
             NotificationManagerCompat.from(appContext).notify(notificationIdFor(songId), notification)
+        } catch (_: Exception) {
         }
     }
 
@@ -213,14 +217,16 @@ class DownloadManager private constructor(context: Context) {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
-        runCatching {
+        try {
             NotificationManagerCompat.from(appContext).notify(notificationIdFor(songId), notification)
+        } catch (_: Exception) {
         }
     }
 
     private fun cancelNotification(songId: String) {
-        runCatching {
+        try {
             NotificationManagerCompat.from(appContext).cancel(notificationIdFor(songId))
+        } catch (_: Exception) {
         }
     }
 
@@ -522,11 +528,17 @@ class DownloadManager private constructor(context: Context) {
 
         privateDownloadsDir.listFiles()?.forEach { file ->
             if (file.name != ".nomedia") {
-                runCatching { file.delete() }
+                try {
+                    file.delete()
+                } catch (_: Exception) {
+                }
             }
         }
         tempPartsDir.listFiles()?.forEach { file ->
-            runCatching { file.delete() }
+            try {
+                file.delete()
+            } catch (_: Exception) {
+            }
         }
         _downloadChanges.tryEmit(Unit)
     }
@@ -536,15 +548,26 @@ class DownloadManager private constructor(context: Context) {
         if (!uriStr.isNullOrBlank()) {
             val uri = uriStr.toUri()
             when (uri.scheme) {
-                "content" -> runCatching { appContext.contentResolver.delete(uri, null, null) }
-                "file" -> uri.path?.let { path -> runCatching { File(path).delete() } }
+                "content" -> try {
+                    appContext.contentResolver.delete(uri, null, null)
+                } catch (_: Exception) {
+                }
+                "file" -> uri.path?.let { path ->
+                    try {
+                        File(path).delete()
+                    } catch (_: Exception) {
+                    }
+                }
             }
             uriPrefs.edit { remove(songId) }
         }
 
         val baseName = sanitizeId(songId)
         findInMediaStoreDownloads(baseName)?.let { msUri ->
-            runCatching { appContext.contentResolver.delete(msUri, null, null) }
+            try {
+                appContext.contentResolver.delete(msUri, null, null)
+            } catch (_: Exception) {
+            }
         }
 
         File(privateDownloadsDir, "$baseName.$OPAQUE_EXTENSION").delete()
@@ -899,7 +922,10 @@ class DownloadManager private constructor(context: Context) {
                     }
                     resolver.update(insertedUri, completeValues, null, null)
                 } catch (e: Exception) {
-                    runCatching { resolver.delete(insertedUri, null, null) }
+                    try {
+                        resolver.delete(insertedUri, null, null)
+                    } catch (_: Exception) {
+                    }
                     throw e
                 }
 
@@ -1041,7 +1067,7 @@ class DownloadManager private constructor(context: Context) {
 
         candidateArtworkUrls.forEach { registerArtworkMapping(videoId, it) }
 
-        val (artworkBytes, artworkMimeType) = fetchAndNormalizeArtwork(candidateArtworkUrls)
+        val [artworkBytes, artworkMimeType] = fetchAndNormalizeArtwork(candidateArtworkUrls)
 
         if (artworkBytes != null && localSong?.thumbnailUrl.isNullOrBlank() && artworkUrl.isNullOrBlank()) {
             withDbTransaction {

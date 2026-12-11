@@ -89,8 +89,9 @@ object LyricsFetcher {
 
     private fun writeToDisk(mediaId: String, payload: CachedLyricsPayload) {
         if (!payload.hasAny) return
-        runCatching {
+        try {
             jsonCacheFile(mediaId).writeText(json.encodeToString(payload))
+        } catch (_: Exception) {
         }
     }
 
@@ -346,14 +347,13 @@ object LyricsFetcher {
                 if (mediaItem != null) {
                     db.insert(mediaItem)
                 } else {
-                    val meta = mediaMetadata
                     db.insert(
                         Song(
                             id = mediaId,
-                            title = meta?.title?.toString() ?: mediaId,
-                            artistsText = Innertube.Info.cleanName(meta?.artist?.toString()),
-                            durationText = meta?.extras?.getString("durationText"),
-                            thumbnailUrl = meta?.artworkUri?.toString()
+                            title = mediaMetadata?.title?.toString() ?: mediaId,
+                            artistsText = Innertube.Info.cleanName(mediaMetadata?.artist?.toString()),
+                            durationText = mediaMetadata?.extras?.getString("durationText"),
+                            thumbnailUrl = mediaMetadata?.artworkUri?.toString()
                         )
                     )
                 }

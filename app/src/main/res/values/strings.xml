@@ -300,6 +300,7 @@
     <string name="results">Results</string>
     <string name="track_title">Track title</string>
     <string name="play">Play</string>
+    <string name="play_all" tools:ignore="MissingTranslation">Play all</string>
     <string name="following_remix">Following Remix</string>
     <string name="no_artists_followed">No artists followed</string>
     <string name="follow_artists_description">Follow artists to get a personalized Remix and updates</string>

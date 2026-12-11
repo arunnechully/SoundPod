@@ -26,6 +26,7 @@ import com.github.soundpod.utils.quickPicksCustomGenreKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -181,7 +182,7 @@ class QuickPicksViewModel : ViewModel() {
             val relatedResults = relatedDeferreds.mapNotNull { it.await() }
             var page = if (relatedResults.isNotEmpty()) {
                 Innertube.RelatedPage(
-                    songs = interleave(relatedResults.map { it.songs ?: emptyList() }).take(100),
+                    songs = interleave(relatedResults.map { it.songs ?: emptyList() }).take(24),
                     playlists = interleave(relatedResults.map { it.playlists ?: emptyList() }).take(25),
                     albums = interleave(relatedResults.map { it.albums ?: emptyList() })
                         .filterUniqueAlbums()
@@ -206,11 +207,11 @@ class QuickPicksViewModel : ViewModel() {
                             fromMusicShelfRendererContent = Innertube.SongItem.Companion::from
                         )?.getOrNull()?.items.orEmpty()
                     }
-                }.map { it.await() }
+                }.awaitAll()
                 val seedIds = seedSongs.mapTo(mutableSetOf()) { it.id }
                 val songs = interleave(searchedSongs)
                     .filter { it.key.isNotEmpty() && it.key !in seedIds }
-                    .take(80)
+                    .take(24)
                 if (songs.isNotEmpty()) page = Innertube.RelatedPage(songs = songs)
             }
 

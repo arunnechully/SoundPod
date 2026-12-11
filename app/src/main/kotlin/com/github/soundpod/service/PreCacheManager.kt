@@ -44,16 +44,14 @@ class PreCacheManager(
     private val prioritySemaphore = Semaphore(1)
     private val activeTasks = ConcurrentHashMap<String, Job>()
 
-    private val preCache: SimpleCache = SimpleCache(
-        context.cacheDir.resolve("precache").apply {
-            if (!exists()) mkdirs()
-        },
-        LeastRecentlyUsedCacheEvictor(MAX_PRECACHE_SIZE_BYTES),
-        cacheManager.databaseProvider
-    )
-
     internal val cache: Cache
-        get() = preCache
+        field: SimpleCache = SimpleCache(
+            context.cacheDir.resolve("precache").apply {
+                if (!exists()) mkdirs()
+            },
+            LeastRecentlyUsedCacheEvictor(MAX_PRECACHE_SIZE_BYTES),
+            cacheManager.databaseProvider
+        )
 
     private val okHttpClient = okhttp3.OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -97,7 +95,7 @@ class PreCacheManager(
     private suspend fun preCacheSong(videoId: String, length: Long) {
         if (downloadManager.isDownloaded(videoId)) return
 
-        if (cacheManager.isCached(videoId, 0, length) || preCache.isCached(videoId, 0, length)) {
+        if (cacheManager.isCached(videoId, 0, length) || cache.isCached(videoId, 0, length)) {
             Log.i("SoundPod-PreCache", "$videoId is already partially cached, skipping.")
             return
         }
@@ -164,9 +162,9 @@ class PreCacheManager(
             .setDefaultRequestProperties(headers)
 
         val cacheDataSource = CacheDataSource.Factory()
-            .setCache(preCache)
+            .setCache(cache)
             .setUpstreamDataSourceFactory(upstreamDataSourceFactory)
-            .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(preCache))
+            .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache))
             .createDataSource()
 
         try {
@@ -186,7 +184,7 @@ class PreCacheManager(
     }
 
     internal fun removeCache(videoId: String) {
-        preCache.removeResource(videoId)
+        cache.removeResource(videoId)
     }
 
     fun cleanUp() {
@@ -196,7 +194,7 @@ class PreCacheManager(
 
             oldSongs.forEach { song ->
                 currentCoroutineContext().ensureActive()
-                preCache.removeResource(song.id)
+                cache.removeResource(song.id)
                 db.deletePrecachedSong(song.id)
                 Log.d("SoundPod-PreCache", "Cleaned up expired pre-cache for ${song.id}")
             }
@@ -206,7 +204,10 @@ class PreCacheManager(
     fun release() {
         scope.cancel()
         activeTasks.clear()
-        runCatching { preCache.release() }
+        try {
+            this@PreCacheManager.cache.release()
+        } catch (_: Exception) {
+        }
     }
 
     private companion object {
