@@ -293,6 +293,7 @@
     <string name="results">Résultats</string>
     <string name="track_title">Titre du morceau</string>
     <string name="play">Lecture</string>
+    <string name="play_all" tools:ignore="MissingTranslation">Play all</string>
     <string name="following_remix">Remix suivant</string>
     <string name="no_artists_followed">Aucun artiste suivi</string>
     <string name="follow_artists_description">Suivez des artistes pour recevoir un Remix personnalisé et des actualités</string>
