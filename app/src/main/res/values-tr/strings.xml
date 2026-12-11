@@ -293,6 +293,7 @@
     <string name="results">Sonuçlar</string>
     <string name="track_title">Parça başlığı</string>
     <string name="play">Çal</string>
+    <string name="play_all" tools:ignore="MissingTranslation">Play all</string>
     <string name="following_remix">Takip Edilenler Remix</string>
     <string name="no_artists_followed">Takip edilen sanatçı yok</string>
     <string name="follow_artists_description">Kişiselleştirilmiş bir Remix ve güncellemeler almak için sanatçıları takip edin</string>
