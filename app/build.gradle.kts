@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -106,6 +107,22 @@ extensions.configure<ApplicationExtension>("android") {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+extensions.configure<ApplicationAndroidComponentsExtension>("androidComponents") {
+    val nightlyVersionCode = providers.gradleProperty("nightlyVersionCode")
+        .orNull
+        ?.trim()
+        ?.toIntOrNull()
+        ?.takeIf { it > 0 }
+
+    if (nightlyVersionCode != null) {
+        onVariants(selector().withBuildType("nightly")) { variant ->
+            variant.outputs.forEach { output ->
+                output.versionCode.set(nightlyVersionCode)
+            }
+        }
     }
 }
 

@@ -46,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -261,9 +263,19 @@ fun YoutubeMusicPlayer(
                             animationSpec = tween(durationMillis = 250),
                             label = "YoutubeLyricsCrossfade",
                             modifier = Modifier.fillMaxSize()
-                        ) { (_, state) ->
+                        ) { [_, state] ->
                             Box(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent(PointerEventPass.Initial)
+                                                    .changes
+                                                    .forEach { it.consume() }
+                                            }
+                                        }
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 when (state) {
@@ -272,8 +284,7 @@ fun YoutubeMusicPlayer(
                                         SyncedLyricsList(
                                             lines = state.lines,
                                             isWordSynced = state.isWordSynced,
-                                            player = player,
-                                            onLineClick = { startMs -> player.seekTo(startMs) }
+                                            player = player
                                         )
                                     }
 

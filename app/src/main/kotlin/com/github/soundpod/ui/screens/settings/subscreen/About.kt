@@ -70,6 +70,8 @@ fun AboutSettingsContent(
         }
     }
 
+    val (colorPalette) = LocalAppearance.current
+
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.onResume(checkInstallPermission())
     }
@@ -86,11 +88,11 @@ fun AboutSettingsContent(
                 .align(Alignment.CenterHorizontally)
                 .width(125.dp)
                 .aspectRatio(1f),
-            tint = LocalAppearance.current.colorPalette.text
+            tint = colorPalette.iconColor
         )
 
         Text(
-            text = stringResource(id = R.string.app_name),
+            text = "SoundPod",
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier
                 .fillMaxWidth()
@@ -102,7 +104,7 @@ fun AboutSettingsContent(
             Text(
                 text = stringResource(id = R.string.new_version_available),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = colorPalette.accent,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
@@ -112,6 +114,7 @@ fun AboutSettingsContent(
             Text(
                 text = stringResource(R.string.version, viewModel.currentVersion),
                 style = MaterialTheme.typography.bodyMedium,
+                color = colorPalette.accent,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
