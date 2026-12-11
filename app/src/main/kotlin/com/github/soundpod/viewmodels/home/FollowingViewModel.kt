@@ -13,11 +13,8 @@ import com.github.innertube.requests.itemsPage
 import com.github.innertube.requests.relatedPage
 import com.github.innertube.requests.searchPage
 import com.github.innertube.utils.from
-import com.github.piper.ProfileMaturity
-import com.github.piper.SuggestionSource
 import com.github.soundpod.db
 import com.github.soundpod.models.Artist
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.utils.filterUniqueAlbums
 import com.github.soundpod.utils.filterUniqueArtists
 import com.github.soundpod.utils.filterUniqueLocalArtists
@@ -36,39 +33,16 @@ class FollowingViewModel : ViewModel() {
     var latestReleases: List<Innertube.AlbumItem> by mutableStateOf(emptyList())
     var suggestedArtists: List<Innertube.ArtistItem> by mutableStateOf(emptyList())
     var popularArtists: List<Innertube.ArtistItem> by mutableStateOf(emptyList())
-    var isPiperMature by mutableStateOf(PiperManager.isProfileMature())
-        private set
     var isRefreshing by mutableStateOf(false)
 
     private var recommendationsJob: Job? = null
-    private var matureArtistsJob: Job? = null
 
     init {
-        viewModelScope.launch {
-            PiperManager.profileMaturityFlow.collectLatest { maturity ->
-                val mature = maturity == ProfileMaturity.PERSONALIZED
-                val becameMature = mature && !isPiperMature
-                isPiperMature = mature
-                if (!mature) {
-                    matureArtistsJob?.cancel()
-                    popularArtists = emptyList()
-                    suggestedArtists = emptyList()
-                } else if (becameMature) {
-                    if (followedArtists.isEmpty()) {
-                        loadMatureSuggestedArtists()
-                    } else if (suggestedArtists.isEmpty()) {
-                        loadRemix(followedArtists)
-                    }
-                }
-            }
-        }
-
         viewModelScope.launch {
             db.followedArtists().collectLatest {
                 val uniqueFollowed = it.filterUniqueLocalArtists()
                 followedArtists = uniqueFollowed
                 if (uniqueFollowed.isNotEmpty()) {
-                    matureArtistsJob?.cancel()
                     popularArtists = emptyList()
                     loadRemix(uniqueFollowed)
                 } else {
@@ -77,121 +51,24 @@ class FollowingViewModel : ViewModel() {
                     latestReleases = emptyList()
                     suggestedArtists = emptyList()
                     isRefreshing = false
-                    if (isPiperMature) {
-                        loadMatureSuggestedArtists()
-                    } else {
-                        popularArtists = emptyList()
-                    }
+                    loadPopularArtists()
                 }
             }
         }
     }
 
-    private fun loadMatureSuggestedArtists() {
-        if (!PiperManager.isProfileMature()) {
-            popularArtists = emptyList()
-            return
-        }
-        matureArtistsJob?.cancel()
-        matureArtistsJob = viewModelScope.launch(Dispatchers.IO) {
-            coroutineScope {
-                val takeover = PiperManager.takeoverStatus()
-                val allowInnertubeRecommendations = takeover.useInnertubeForRecommendations
-                val collected = mutableListOf<Innertube.ArtistItem>()
-
-                if (allowInnertubeRecommendations) {
-                    val summary = PiperManager.profileSummary(limit = 10)
-                    val fromTopTracksDeferred = summary.topTracks.take(2).map { track ->
-                        async {
-                            Innertube.relatedPage(videoId = track.key)?.getOrNull()?.artists.orEmpty()
-                        }
+    private fun loadPopularArtists() {
+        viewModelScope.launch(Dispatchers.IO) {
+            Innertube.charts()?.onSuccess { songs ->
+                popularArtists = songs?.mapNotNull { song ->
+                    song.authors?.firstOrNull()?.let { author ->
+                        Innertube.ArtistItem(
+                            info = author,
+                            subscribersCountText = null,
+                            thumbnail = song.thumbnail
+                        )
                     }
-                    val fromTopArtistsDeferred = summary.topArtists.take(3).map { artist ->
-                        async {
-                            val browseId = artist.externalIds.firstOrNull { it.isNotBlank() }
-                            val related = if (browseId != null) {
-                                Innertube.artistPage(browseId = browseId)?.getOrNull()?.relatedArtists.orEmpty()
-                            } else {
-                                emptyList()
-                            }
-                            if (related.isNotEmpty()) {
-                                related
-                            } else {
-                                Innertube.searchPage(
-                                    query = artist.name,
-                                    params = Innertube.SearchFilter.Artist.value,
-                                    fromMusicShelfRendererContent = Innertube.ArtistItem.Companion::from
-                                )?.getOrNull()?.items.orEmpty()
-                            }
-                        }
-                    }
-
-                    collected.addAll(
-                        (fromTopTracksDeferred.awaitAll().flatten() +
-                            fromTopArtistsDeferred.awaitAll().flatten())
-                            .filterUniqueArtists()
-                    )
-
-                    if (collected.isEmpty()) {
-                        Innertube.charts()?.getOrNull()?.let { songs ->
-                            songs.mapNotNull { song ->
-                                song.authors?.firstOrNull()?.let { author ->
-                                    Innertube.ArtistItem(
-                                        info = author,
-                                        subscribersCountText = null,
-                                        thumbnail = song.thumbnail
-                                    )
-                                }
-                            }.let { collected.addAll(it) }
-                        }
-                    }
-                } else {
-                    val artistPlan = PiperManager.buildHomeArtistCandidatePlan(
-                        maxArtists = 5,
-                        maxQueries = 4
-                    )
-                    val fromSeedArtistsDeferred = artistPlan.seedArtistTargets.map { target ->
-                        async {
-                            val browseId = target.browseId?.takeIf { it.isNotBlank() }
-                                ?: Innertube.searchPage(
-                                    query = target.name,
-                                    params = Innertube.SearchFilter.Artist.value,
-                                    fromMusicShelfRendererContent = Innertube.ArtistItem.Companion::from
-                                )?.getOrNull()?.items?.firstOrNull()?.key
-                            if (browseId != null) {
-                                Innertube.artistPage(browseId = browseId)?.getOrNull()?.relatedArtists.orEmpty()
-                            } else {
-                                emptyList()
-                            }
-                        }
-                    }
-                    val fromQueriesDeferred = artistPlan.searchQueries.map { query ->
-                        async {
-                            Innertube.searchPage(
-                                query = query,
-                                params = Innertube.SearchFilter.Artist.value,
-                                fromMusicShelfRendererContent = Innertube.ArtistItem.Companion::from
-                            )?.getOrNull()?.items.orEmpty()
-                        }
-                    }
-                    collected.addAll(
-                        (fromSeedArtistsDeferred.awaitAll().flatten() +
-                            fromQueriesDeferred.awaitAll().flatten())
-                            .filterUniqueArtists()
-                    )
-                }
-
-                val uniqueCandidates = collected.filterUniqueArtists()
-                if (PiperManager.isProfileMature() && uniqueCandidates.isNotEmpty()) {
-                    val ranked = PiperManager.rankQuickPicksArtists(uniqueCandidates, limit = 12)
-                    popularArtists = ranked
-                    PiperManager.recordImpressions(
-                        artists = ranked,
-                        source = if (allowInnertubeRecommendations) SuggestionSource.INNERTUBE else SuggestionSource.PIPER
-                    )
-                } else {
-                    popularArtists = emptyList()
-                }
+                }?.filterUniqueArtists()?.take(10) ?: emptyList()
             }
         }
     }
@@ -240,9 +117,6 @@ class FollowingViewModel : ViewModel() {
         recommendationsJob = viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 coroutineScope {
-                    val takeover = PiperManager.takeoverStatus()
-                    val allowInnertubeRecommendations = takeover.useInnertubeForRecommendations
-                    // Prioritize recently followed artists while rotating across up to 5 followed artists
                     val seedArtists = if (artists.size <= 5) {
                         artists
                     } else {
@@ -288,7 +162,7 @@ class FollowingViewModel : ViewModel() {
                                     val pageSongs = page.songs.orEmpty()
                                     val seedKey = pageSongs.firstOrNull()?.key
                                     val relatedSongsDeferred = async {
-                                        if (allowInnertubeRecommendations && seedKey != null) {
+                                        if (seedKey != null) {
                                             Innertube.relatedPage(videoId = seedKey)?.getOrNull()?.songs.orEmpty()
                                         } else {
                                             emptyList()
@@ -309,61 +183,24 @@ class FollowingViewModel : ViewModel() {
                     val directSongLists = artistBundles.map { it.second }.filter { it.isNotEmpty() }
                     val relatedSongLists = artistBundles.map { it.third }.filter { it.isNotEmpty() }
 
-                    // Fetch suggested artists only when Piper is mature
-                    val mature = PiperManager.isProfileMature()
-                    isPiperMature = mature
-                    if (mature) {
-                        val followedIds = artists.mapTo(mutableSetOf()) { it.id }
-                        val candidates = artistPages
-                            .flatMap { it.relatedArtists ?: emptyList() }
-                            .filter { it.key !in followedIds }
-                            .filterUniqueArtists()
-                        if (candidates.isNotEmpty()) {
-                            val rankedArtists = PiperManager.rankQuickPicksArtists(candidates, limit = 15)
-                            suggestedArtists = rankedArtists
-                            PiperManager.recordImpressions(
-                                artists = rankedArtists,
-                                source = if (allowInnertubeRecommendations) SuggestionSource.INNERTUBE else SuggestionSource.PIPER
-                            )
-                        } else {
-                            suggestedArtists = emptyList()
-                        }
-                    } else {
-                        suggestedArtists = emptyList()
-                    }
+                    val followedIds = artists.mapTo(mutableSetOf()) { it.id }
+                    suggestedArtists = artistPages
+                        .flatMap { it.relatedArtists ?: emptyList() }
+                        .filter { it.key !in followedIds }
+                        .filterUniqueArtists()
+                        .shuffled()
+                        .take(15)
 
-                    // Fetch latest releases
                     latestReleases = artistPages.flatMap { (it.albums ?: emptyList()) + (it.singles ?: emptyList()) }
                         .filterUniqueAlbums()
                         .sortedByDescending { it.year }
                         .take(15)
-                    PiperManager.cacheInnertubeAlbums(latestReleases)
-                    if (latestReleases.isNotEmpty()) {
-                        PiperManager.recordImpressions(
-                            albums = latestReleases,
-                            source = if (allowInnertubeRecommendations) SuggestionSource.INNERTUBE else SuggestionSource.PIPER
-                        )
-                    }
 
-                    val combinedCandidates = (interleave(directSongLists) + interleave(relatedSongLists))
+                    val combinedCandidates = (interleave(relatedSongLists) + interleave(directSongLists))
                         .distinctBy { it.key }
+                        .take(50)
 
-                    if (combinedCandidates.isNotEmpty()) {
-                        val ranked = PiperManager.rankFollowedArtistsSongs(
-                            songs = combinedCandidates,
-                            followedArtistCount = seedArtists.size,
-                            limit = 50
-                        )
-                        recommendations = Result.success(ranked.takeIf { it.isNotEmpty() })
-                        if (ranked.isNotEmpty()) {
-                            PiperManager.recordImpressions(
-                                songs = ranked.take(10),
-                                source = if (allowInnertubeRecommendations) SuggestionSource.INNERTUBE else SuggestionSource.PIPER
-                            )
-                        }
-                    } else {
-                        recommendations = Result.success(null)
-                    }
+                    recommendations = Result.success(combinedCandidates.takeIf { it.isNotEmpty() })
                     isRefreshing = false
                 }
             }

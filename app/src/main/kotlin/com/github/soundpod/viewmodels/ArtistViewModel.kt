@@ -10,7 +10,6 @@ import com.github.innertube.Innertube
 import com.github.innertube.requests.artistPage
 import com.github.soundpod.db
 import com.github.soundpod.models.Artist
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.utils.ScreenCache
 import com.github.soundpod.utils.filterUniqueAlbums
 import com.github.soundpod.utils.filterUniqueArtists
@@ -33,10 +32,8 @@ class ArtistViewModel : ViewModel() {
 
     fun toggleBookmark() {
         val currentArtist = artist ?: return
-        val bookmarked = currentArtist.bookmarkedAt == null
-        val bookmarkedAt = if (bookmarked) System.currentTimeMillis() else null
+        val bookmarkedAt = if (currentArtist.bookmarkedAt == null) System.currentTimeMillis() else null
         val updatedArtist = currentArtist.copy(bookmarkedAt = bookmarkedAt)
-        PiperManager.onArtistBookmarked(currentArtist.id, currentArtist.name, bookmarked)
         viewModelScope.launch(Dispatchers.IO) {
             db.update(updatedArtist)
         }
@@ -46,7 +43,6 @@ class ArtistViewModel : ViewModel() {
         val currentArtist = artist ?: return
         val followedAt = if (currentArtist.followedAt == null) System.currentTimeMillis() else null
         val updatedArtist = currentArtist.copy(followedAt = followedAt)
-        PiperManager.onArtistFollowed(currentArtist.id, currentArtist.name, followedAt != null)
         viewModelScope.launch(Dispatchers.IO) {
             db.update(updatedArtist)
         }

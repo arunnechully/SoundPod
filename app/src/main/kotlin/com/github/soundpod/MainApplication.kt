@@ -25,7 +25,6 @@ import coil3.size.Dimension
 import coil3.size.Size
 import com.github.innertube.Innertube
 import com.github.soundpod.enums.CoilDiskCacheMaxSize
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.service.AudioMetadataTagger
 import com.github.soundpod.service.DownloadManager
 import com.github.soundpod.utils.AppIconManager
@@ -47,7 +46,6 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
 
         Thread {
             DatabaseInitializer.get(this)
-            PiperManager.ensureInitialized()
             NewPipe.init(NewPipeDownloader.getInstance())
 
             Innertube.visitorData = preferences.getString("visitor_data", null)

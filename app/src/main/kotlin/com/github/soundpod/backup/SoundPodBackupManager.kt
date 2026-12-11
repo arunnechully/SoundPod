@@ -1,11 +1,9 @@
 package com.github.soundpod.backup
 
 import androidx.core.content.edit
-import com.github.piper.PiperJournalEntry
-import com.github.piper.PiperProfile
-import com.github.piper.PiperTuning
-import com.github.piper.PiperProfileSerializer
 import com.github.soundpod.BuildConfig
+import com.github.soundpod.DatabaseInitializer
+import com.github.soundpod.appContext
 import com.github.soundpod.db
 import com.github.soundpod.internal
 import com.github.soundpod.models.Album
@@ -18,7 +16,6 @@ import com.github.soundpod.models.Song
 import com.github.soundpod.models.SongAlbumMap
 import com.github.soundpod.models.SongArtistMap
 import com.github.soundpod.models.SongPlaylistMap
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.utils.ScreenCache
 import com.github.soundpod.withDbTransaction
 import kotlinx.coroutines.Dispatchers
@@ -38,10 +35,6 @@ data class SoundPodBackup(
     val backupVersion: Int = SoundPodBackupManager.CURRENT_VERSION,
     val exportedAtMs: Long = 0L,
     val appVersion: String? = null,
-    val piperProfile: PiperProfile? = null,
-    /** Piper's append-only event history; lets a restored profile keep looking back and improving. */
-    val piperHistory: List<PiperJournalEntry> = emptyList(),
-    val piperTuning: PiperTuning? = null,
     val library: LibraryBackup = LibraryBackup()
 )
 
@@ -144,13 +137,7 @@ data class LyricsBackup(
 
 enum class RestoreOutcome {
     FULL_JSON_RESTORED,
-    PIPER_PROFILE_RESTORED,
     LEGACY_DB_RESTORED
-}
-
-sealed interface ParsedJsonBackup {
-    data class Full(val backup: SoundPodBackup) : ParsedJsonBackup
-    data class PiperOnly(val profile: PiperProfile) : ParsedJsonBackup
 }
 
 object SoundPodBackupManager {
@@ -169,7 +156,7 @@ object SoundPodBackupManager {
     fun encodeBackup(backup: SoundPodBackup): String =
         json.encodeToString(SoundPodBackup.serializer(), backup)
 
-    fun parseJsonBackup(rawText: String): ParsedJsonBackup {
+    fun parseJsonBackup(rawText: String): SoundPodBackup {
         val cleaned = rawText.trimStart('\uFEFF').trim()
         require(cleaned.isNotEmpty()) { "Backup file is empty" }
 
@@ -177,17 +164,13 @@ object SoundPodBackupManager {
         val obj = element as? JsonObject
             ?: throw IllegalArgumentException("Backup JSON root must be an object")
 
-        return if ("library" in obj || obj["format"]?.toString()?.contains(FORMAT_ID) == true) {
-            ParsedJsonBackup.Full(json.decodeFromString(SoundPodBackup.serializer(), cleaned))
-        } else if ("tracks" in obj || "artists" in obj || "totalInteractions" in obj || "artistLanguages" in obj) {
-            ParsedJsonBackup.PiperOnly(PiperProfileSerializer.decodeFromJson(cleaned))
-        } else {
-            throw IllegalArgumentException("Unrecognized SoundPod JSON backup structure")
+        if ("library" in obj || obj["format"]?.toString()?.contains(FORMAT_ID) == true) {
+            return json.decodeFromString(SoundPodBackup.serializer(), cleaned)
         }
+        throw IllegalArgumentException("Unrecognized SoundPod JSON backup structure")
     }
 
     suspend fun createBackupSnapshot(): SoundPodBackup {
-        val piperSnapshot = PiperManager.exportBackupSnapshot()
         val library = withDbTransaction {
             LibraryBackup(
                 songs = db.getAllSongs().map {
@@ -258,9 +241,6 @@ object SoundPodBackupManager {
             backupVersion = CURRENT_VERSION,
             exportedAtMs = System.currentTimeMillis(),
             appVersion = BuildConfig.VERSION_NAME,
-            piperProfile = piperSnapshot.profile,
-            piperHistory = piperSnapshot.history,
-            piperTuning = piperSnapshot.tuning,
             library = library
         )
     }
@@ -292,29 +272,10 @@ object SoundPodBackupManager {
         val rawText = withContext(Dispatchers.IO) {
             buffered.readBytes().toString(Charsets.UTF_8)
         }
-        return when (val parsed = parseJsonBackup(rawText)) {
-            is ParsedJsonBackup.Full -> {
-                restoreLibrary(parsed.backup.library)
-                val profile = parsed.backup.piperProfile
-                if (profile != null) {
-                    PiperManager.importProfileSnapshot(
-                        profile = profile,
-                        history = parsed.backup.piperHistory,
-                        tuning = parsed.backup.piperTuning
-                    )
-                } else {
-                    PiperManager.resetAndWarmStartFromDatabase()
-                }
-                ScreenCache.preferences.edit { clear() }
-                RestoreOutcome.FULL_JSON_RESTORED
-            }
-
-            is ParsedJsonBackup.PiperOnly -> {
-                PiperManager.importProfileSnapshot(parsed.profile)
-                ScreenCache.preferences.edit { clear() }
-                RestoreOutcome.PIPER_PROFILE_RESTORED
-            }
-        }
+        val backup = parseJsonBackup(rawText)
+        restoreLibrary(backup.library)
+        ScreenCache.preferences.edit { clear() }
+        return RestoreOutcome.FULL_JSON_RESTORED
     }
 
     private suspend fun restoreLibrary(library: LibraryBackup) {
@@ -431,12 +392,13 @@ object SoundPodBackupManager {
         db.checkpoint()
         internal.close()
 
-        val dbPath = internal.path
+        val dbFile = appContext.getDatabasePath(DatabaseInitializer.DATABASE_NAME)
+        val dbPath = dbFile.absolutePath
         withContext(Dispatchers.IO) {
             File("$dbPath-wal").delete()
             File("$dbPath-shm").delete()
 
-            FileOutputStream(dbPath).use { outputStream ->
+            FileOutputStream(dbFile).use { outputStream ->
                 inputStream.copyTo(outputStream)
             }
         }

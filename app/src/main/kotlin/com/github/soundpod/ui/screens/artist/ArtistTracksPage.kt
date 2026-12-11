@@ -17,13 +17,11 @@ import com.github.innertube.Innertube
 import com.github.innertube.requests.itemsPage
 import com.github.innertube.requests.itemsPageContinuation
 import com.github.innertube.utils.from
-import com.github.piper.InteractionContext
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.enums.SongSortBy
 import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.LocalMenuState
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.components.common.SortingHeader
 import com.github.soundpod.ui.items.ListItemPlaceholder
@@ -80,12 +78,10 @@ fun ArtistTracksPage(
                         changeSortBy = { sortBy = it },
                         sortByEntries = SongSortBy.entries.toList(),
                         onPlayClick = {
-                            PiperManager.setPendingInteractionContext(InteractionContext.ARTIST_PAGE)
                             binder?.stopRadio()
                             binder?.player?.forcePlayAtIndex(sortedItems.map { it.asMediaItem }, 0)
                         },
                         onShuffleClick = {
-                            PiperManager.setPendingInteractionContext(InteractionContext.ARTIST_PAGE)
                             binder?.stopRadio()
                             binder?.player?.forcePlayAtIndex(sortedItems.shuffled().map { it.asMediaItem }, 0)
                         }
@@ -113,7 +109,6 @@ fun ArtistTracksPage(
                     SongItem(
                         song = song,
                         onClick = {
-                            PiperManager.setPendingInteractionContext(InteractionContext.ARTIST_PAGE)
                             binder?.stopRadio()
                             binder?.player?.forcePlayAtIndex(sortedItems.map { it.asMediaItem }, index)
                         },

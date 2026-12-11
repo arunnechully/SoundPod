@@ -51,9 +51,9 @@
     <string name="backup">Sauvegarde</string>
     <string name="restore">Restauration</string>
     <string name="reset_quick_picks">Réinitialiser la sélection rapide</string>
-    <string name="restore_information">La restauration d\'une sauvegarde écrasera les données existantes de votre bibliothèque.</string>
+    <string name="restore_information">La restauration d\'une sauvegarde écrasera votre bibliothèque existante.</string>
     <string name="backup_description">Exporter votre bibliothèque vers un espace de stockage</string>
-    <string name="restore_description">Importer votre bibliothèque depuis votre espace de stockage</string>
+    <string name="restore_description">Importez votre bibliothèque depuis l\'espace de stockage</string>
     <string name="backup_success">Sauvegarde enregistrée</string>
     <string name="backup_failed">Échec de l\'enregistrement de la sauvegarde</string>
     <string name="restore_success">Bibliothèque restaurée</string>

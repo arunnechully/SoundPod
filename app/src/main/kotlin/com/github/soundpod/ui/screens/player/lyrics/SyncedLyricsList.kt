@@ -1,6 +1,5 @@
 package com.github.soundpod.ui.screens.player.lyrics
 
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -20,7 +19,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -47,8 +46,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -79,13 +76,12 @@ import kotlin.math.sin
 import kotlin.time.Duration.Companion.milliseconds
 
 private data class LyricWordGroup(
-    val tokens: List<BetterLyricWord>
+    val tokens: List<BetterLyricWord>,
 ) {
     val startTimeMs: Long get() = tokens.first().startTimeMs
     val endTimeMs: Long get() = tokens.last().endTimeMs.coerceAtLeast(startTimeMs + 140L)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SyncedLyricsList(
     lines: List<BetterLyricLine>,
@@ -93,7 +89,7 @@ fun SyncedLyricsList(
     player: Player?,
     modifier: Modifier = Modifier,
     textAlign: TextAlign = TextAlign.Center,
-    onLineClick: (Long) -> Unit = {}
+    onLineClick: (Long) -> Unit = {},
 ) {
     val (colorPalette) = LocalAppearance.current
     val lazyListState = rememberLazyListState()
@@ -124,8 +120,17 @@ fun SyncedLyricsList(
         onDispose { player.removeListener(listener) }
     }
 
-    // Smooth monotonic 60/120fps frame-interpolated position tracking while playing
-    LaunchedEffect(player, lines, discontinuitySignal) {
+    val wordGroupsByLine = remember(lines, isWordSynced) {
+        if (isWordSynced) lines.map { line -> buildWordGroupsForLine(line) } else emptyList()
+    }
+
+    val playbackIndicesState = remember(lines, isWordSynced) {
+        derivedStateOf { resolvePlaybackIndices(lines, isWordSynced, positionMs) }
+    }
+    val [activeIndex, interludeAfterIndex, isBeforeFirstLine] = playbackIndicesState.value
+
+    // Frame-interpolated updates only when playing; throttle polling when only line-level timing is needed
+    LaunchedEffect(player, lines, isWordSynced, discontinuitySignal) {
         if (player == null) return@LaunchedEffect
         var lastRawPos = -1L
         var anchorPos = 0L
@@ -133,29 +138,39 @@ fun SyncedLyricsList(
 
         while (isActive) {
             if (player.isPlaying) {
-                withFrameNanos { frameNanos ->
-                    val rawPos = player.currentPosition.coerceAtLeast(0L)
-                    val speed = player.playbackParameters.speed.coerceAtLeast(0.1f)
-                    if (anchorFrameNanos == 0L || rawPos < lastRawPos - 30L || abs(rawPos - positionMs) > 150L) {
-                        lastRawPos = rawPos
-                        anchorPos = rawPos
-                        anchorFrameNanos = frameNanos
-                        positionMs = rawPos
-                    } else if (rawPos != lastRawPos) {
-                        lastRawPos = rawPos
-                        val smoothPos = if (rawPos >= positionMs) rawPos else positionMs
-                        anchorPos = smoothPos
-                        anchorFrameNanos = frameNanos
-                        positionMs = smoothPos
-                    } else {
-                        val elapsedMs = ((frameNanos - anchorFrameNanos) / 1_000_000.0 * speed)
-                            .toLong()
-                            .coerceIn(0L, 60L)
-                        val predicted = anchorPos + elapsedMs
-                        if (predicted > positionMs) {
-                            positionMs = predicted
+                val needsFrameRate = isWordSynced || (playbackIndicesState.value.interludeAfterIndex >= -1)
+                if (needsFrameRate) {
+                    withFrameNanos { frameNanos ->
+                        val rawPos = player.currentPosition.coerceAtLeast(0L)
+                        val speed = player.playbackParameters.speed.coerceAtLeast(0.1f)
+                        if (anchorFrameNanos == 0L || (rawPos < lastRawPos - 30L) || (abs(rawPos - positionMs) > 150L)) {
+                            lastRawPos = rawPos
+                            anchorPos = rawPos
+                            anchorFrameNanos = frameNanos
+                            positionMs = rawPos
+                        } else if (rawPos != lastRawPos) {
+                            lastRawPos = rawPos
+                            val smoothPos = if (rawPos >= positionMs) rawPos else positionMs
+                            anchorPos = smoothPos
+                            anchorFrameNanos = frameNanos
+                            positionMs = smoothPos
+                        } else {
+                            val elapsedMs = ((frameNanos - anchorFrameNanos) / 1_000_000.0 * speed)
+                                .toLong()
+                                .coerceIn(0L, 60L)
+                            val predicted = anchorPos + elapsedMs
+                            if (predicted > positionMs) {
+                                positionMs = predicted
+                            }
                         }
                     }
+                } else {
+                    val rawPos = player.currentPosition.coerceAtLeast(0L)
+                    lastRawPos = rawPos
+                    anchorPos = rawPos
+                    anchorFrameNanos = 0L
+                    positionMs = rawPos
+                    delay(50.milliseconds)
                 }
             } else {
                 val rawPos = player.currentPosition.coerceAtLeast(0L)
@@ -168,18 +183,7 @@ fun SyncedLyricsList(
         }
     }
 
-    val wordGroupsByLine = remember(lines, isWordSynced) {
-        if (isWordSynced) lines.map { line -> buildWordGroupsForLine(line) } else emptyList()
-    }
-
-    val playbackState = remember(lines, isWordSynced, positionMs) {
-        resolvePlaybackState(lines, isWordSynced, positionMs)
-    }
-    val activeIndex = playbackState.activeIndex
-    val interludeAfterIndex = playbackState.interludeAfterIndex
-    val interludeProgress = playbackState.interludeProgress
-
-    var userScrolledRecently by remember { mutableStateOf(false) }
+    var userScrolledRecently by remember { mutableStateOf(value = false) }
 
     LaunchedEffect(lazyListState.isScrollInProgress) {
         if (lazyListState.isScrollInProgress) {
@@ -223,6 +227,13 @@ fun SyncedLyricsList(
         else -> 0.5f
     }
 
+    val density = LocalDensity.current
+    val activeLiftPx = with(density) { -2.dp.toPx() }
+    val interludeProgressProvider = remember(lines, isWordSynced) {
+        { resolveInterludeProgress(lines, isWordSynced, positionMs) }
+    }
+    val positionProvider = remember { { positionMs } }
+
     LazyColumn(
         state = lazyListState,
         modifier = modifier
@@ -233,7 +244,7 @@ fun SyncedLyricsList(
     ) {
         itemsIndexed(
             items = lines,
-            key = { index, line -> "${index}_${line.startTimeMs}" }
+            key = { index, [_, startTimeMs] -> "${index}_$startTimeMs" }
         ) { index, line ->
             val isActive = index == activeIndex
             val distance = if (activeIndex >= 0) abs(index - activeIndex) else abs(index - scrollTargetIndex)
@@ -248,12 +259,6 @@ fun SyncedLyricsList(
                 isActive -> 1.04f
                 distance == 1 -> 0.96f
                 else -> 0.92f
-            }
-            val targetBlurDp = when {
-                isActive -> 0f
-                distance == 1 -> 0.6f
-                distance == 2 -> 1.4f
-                else -> 2.2f
             }
 
             val animatedAlpha by animateFloatAsState(
@@ -272,46 +277,33 @@ fun SyncedLyricsList(
                 ),
                 label = "BetterLyricLineScale"
             )
-            val animatedBlur by animateFloatAsState(
-                targetValue = targetBlurDp,
-                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-                label = "BetterLyricLineBlur"
+            val animatedLineLiftPx by animateFloatAsState(
+                targetValue = if (isActive) activeLiftPx else 0f,
+                animationSpec = spring(
+                    dampingRatio = 0.78f,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "BetterLyricLineLift"
             )
 
             Column(
                 modifier = Modifier.fillMaxWidth()
             ) {
-                if (index == 0 && interludeAfterIndex == -1 && playbackState.isBeforeFirstLine) {
+                if (index == 0 && interludeAfterIndex == -1 && isBeforeFirstLine) {
                     BetterLyricsInterludeIndicator(
                         visible = true,
-                        progress = interludeProgress,
+                        progressProvider = interludeProgressProvider,
                         textColor = colorPalette.text,
                         horizontalAlignment = horizontalAlignment
                     )
                 }
 
-                val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && animatedBlur > 0.1f) {
-                    Modifier.blur(animatedBlur.dp)
-                } else {
-                    Modifier
-                }
-
-                val lineLiftTargetPx = with(LocalDensity.current) { if (isActive) -2.dp.toPx() else 0f }
-                val animatedLineLiftPx by animateFloatAsState(
-                    targetValue = lineLiftTargetPx,
-                    animationSpec = spring(
-                        dampingRatio = 0.78f,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    label = "BetterLyricLineLift"
-                )
-
                 Column(
                     horizontalAlignment = horizontalAlignment,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(blurModifier)
                         .graphicsLayer {
+                            alpha = animatedAlpha
                             translationY = animatedLineLiftPx
                             scaleX = animatedScale
                             scaleY = animatedScale
@@ -326,7 +318,7 @@ fun SyncedLyricsList(
                     if (isActive && isWordSynced && wordGroups.isNotEmpty()) {
                         BetterLyricsActiveLine(
                             wordGroups = wordGroups,
-                            positionMs = positionMs,
+                            positionProvider = positionProvider,
                             textColor = colorPalette.text,
                             horizontalAlignment = horizontalAlignment
                         )
@@ -346,9 +338,7 @@ fun SyncedLyricsList(
                                 } else null
                             ),
                             textAlign = textAlign,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .alpha(animatedAlpha)
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
 
@@ -364,15 +354,17 @@ fun SyncedLyricsList(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 3.dp)
-                                .alpha(if (isActive) 0.72f else animatedAlpha * 0.65f)
+                                .graphicsLayer {
+                                    alpha = if (isActive) 0.72f else 0.65f
+                                }
                         )
                     }
                 }
 
-                if (interludeAfterIndex == index && !playbackState.isBeforeFirstLine) {
+                if (interludeAfterIndex == index && !isBeforeFirstLine) {
                     BetterLyricsInterludeIndicator(
                         visible = true,
-                        progress = interludeProgress,
+                        progressProvider = interludeProgressProvider,
                         textColor = colorPalette.text,
                         horizontalAlignment = horizontalAlignment
                     )
@@ -382,14 +374,14 @@ fun SyncedLyricsList(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BetterLyricsActiveLine(
     wordGroups: List<LyricWordGroup>,
-    positionMs: Long,
+    positionProvider: () -> Long,
     textColor: Color,
     horizontalAlignment: Alignment.Horizontal
 ) {
+    val positionMs = positionProvider()
     val density = LocalDensity.current
     val maxLiftPx = with(density) { 2.8.dp.toPx() }
     val dimColor = textColor.copy(alpha = 0.36f)
@@ -410,7 +402,6 @@ private fun BetterLyricsActiveLine(
                 else -> ((positionMs - startMs).toFloat() / duration).coerceIn(0f, 1f)
             }
 
-            // Better Lyrics gentle upward float + pop while active, settling softly after sung
             val settleProgress = if (positionMs >= endMs) {
                 ((positionMs - endMs).toFloat() / 240f).coerceIn(0f, 1f)
             } else {
@@ -430,11 +421,6 @@ private fun BetterLyricsActiveLine(
             }
 
             val wordScale = 1f + (0.055f * popCurve)
-            val glowAlpha = when {
-                rawProgress <= 0f -> 0f
-                rawProgress < 1f -> 0.62f * popCurve
-                else -> 0.22f * (1f - settleProgress)
-            }
 
             val wordModifier = Modifier.graphicsLayer {
                 translationY = -maxLiftPx * liftFactor
@@ -455,13 +441,7 @@ private fun BetterLyricsActiveLine(
                         color = textColor,
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
-                        lineHeight = 31.sp,
-                        shadow = if (glowAlpha > 0.02f) {
-                            Shadow(
-                                color = textColor.copy(alpha = glowAlpha),
-                                blurRadius = 14f
-                            )
-                        } else null
+                        lineHeight = 31.sp
                     )
                     else -> {
                         val edgeStart = (rawProgress - 0.08f).coerceIn(0f, 0.98f)
@@ -476,11 +456,7 @@ private fun BetterLyricsActiveLine(
                             brush = brush,
                             fontSize = 21.sp,
                             fontWeight = FontWeight.Bold,
-                            lineHeight = 31.sp,
-                            shadow = Shadow(
-                                color = textColor.copy(alpha = glowAlpha),
-                                blurRadius = 16f
-                            )
+                            lineHeight = 31.sp
                         )
                     }
                 }
@@ -491,7 +467,6 @@ private fun BetterLyricsActiveLine(
                     modifier = wordModifier
                 )
             } else {
-                // Keep split syllables / Indic conjuncts inside one AnnotatedString so shaping never breaks
                 val annotated = buildAnnotatedString {
                     group.tokens.forEach { syllable ->
                         val sylDur = (syllable.endTimeMs - syllable.startTimeMs).coerceAtLeast(1L)
@@ -516,13 +491,7 @@ private fun BetterLyricsActiveLine(
                     text = annotated,
                     style = TextStyle(
                         fontSize = 21.sp,
-                        lineHeight = 31.sp,
-                        shadow = if (glowAlpha > 0.02f) {
-                            Shadow(
-                                color = textColor.copy(alpha = glowAlpha),
-                                blurRadius = 14f
-                            )
-                        } else null
+                        lineHeight = 31.sp
                     ),
                     modifier = wordModifier
                 )
@@ -534,7 +503,7 @@ private fun BetterLyricsActiveLine(
 @Composable
 private fun BetterLyricsInterludeIndicator(
     visible: Boolean,
-    progress: Float,
+    progressProvider: () -> Float,
     textColor: Color,
     horizontalAlignment: Alignment.Horizontal
 ) {
@@ -571,20 +540,20 @@ private fun BetterLyricsInterludeIndicator(
                 for (dot in 0 until 3) {
                     val thresholdStart = dot / 3f
                     val thresholdEnd = (dot + 1) / 3f
-                    val dotFill = ((progress - thresholdStart) / (thresholdEnd - thresholdStart))
-                        .coerceIn(0f, 1f)
-                    val dotAlpha = 0.28f + (0.72f * dotFill)
-                    val dotScale = if (dotFill in 0.01f..0.99f) pulse else 0.9f + (0.15f * dotFill)
-
                     Box(
                         modifier = Modifier
                             .size(9.dp)
                             .graphicsLayer {
+                                val progress = progressProvider()
+                                val dotFill = ((progress - thresholdStart) / (thresholdEnd - thresholdStart))
+                                    .coerceIn(0f, 1f)
+                                val dotScale = if (dotFill in 0.01f..0.99f) pulse else 0.9f + (0.15f * dotFill)
+                                alpha = 0.28f + (0.72f * dotFill)
                                 scaleX = dotScale
                                 scaleY = dotScale
                             }
                             .clip(CircleShape)
-                            .background(textColor.copy(alpha = dotAlpha))
+                            .background(textColor)
                     )
                 }
             }
@@ -592,83 +561,119 @@ private fun BetterLyricsInterludeIndicator(
     }
 }
 
-private data class LyricsPlaybackState(
+private data class LyricsPlaybackIndices(
     val activeIndex: Int,
     val interludeAfterIndex: Int,
-    val interludeProgress: Float,
     val isBeforeFirstLine: Boolean
 )
 
-private fun resolvePlaybackState(
+private fun findActiveCandidateIndex(lines: List<BetterLyricLine>, positionMs: Long): Int {
+    var low = 0
+    var high = lines.lastIndex
+    var candidate = 0
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        if (lines[mid].startTimeMs <= positionMs) {
+            candidate = mid
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    return candidate
+}
+
+private fun resolvePlaybackIndices(
     lines: List<BetterLyricLine>,
     isWordSynced: Boolean,
     positionMs: Long
-): LyricsPlaybackState {
+): LyricsPlaybackIndices {
     if (lines.isEmpty()) {
-        return LyricsPlaybackState(-1, -1, 0f, false)
+        return LyricsPlaybackIndices(
+            activeIndex = -1,
+            interludeAfterIndex = -1,
+            isBeforeFirstLine = false
+        )
     }
 
     val firstStart = lines.first().startTimeMs
     if (positionMs < firstStart) {
         val showIntro = firstStart > 3_000L
-        val progress = if (firstStart > 0L) (positionMs.toFloat() / firstStart).coerceIn(0f, 1f) else 0f
-        return LyricsPlaybackState(
+        return LyricsPlaybackIndices(
             activeIndex = -1,
             interludeAfterIndex = if (showIntro) -1 else -2,
-            interludeProgress = progress,
             isBeforeFirstLine = showIntro
         )
     }
 
-    var candidate = 0
-    for (i in lines.indices) {
-        if (lines[i].startTimeMs <= positionMs) {
-            candidate = i
-        } else {
-            break
-        }
-    }
-
+    val candidate = findActiveCandidateIndex(lines, positionMs)
     val current = lines[candidate]
-    val next = lines.getOrNull(candidate + 1)
-    if (next != null) {
-        if (isWordSynced && current.words.isNotEmpty()) {
-            val wordFinish = current.words.last().endTimeMs.coerceAtLeast(current.startTimeMs)
-            val gapDuration = next.startTimeMs - wordFinish
-            if (gapDuration > 4_000L && positionMs > wordFinish + 450L) {
-                val interludeStart = wordFinish + 450L
-                val interludeLen = (next.startTimeMs - interludeStart).coerceAtLeast(1L)
-                val progress = ((positionMs - interludeStart).toFloat() / interludeLen).coerceIn(0f, 1f)
-                return LyricsPlaybackState(
-                    activeIndex = -1,
-                    interludeAfterIndex = candidate,
-                    interludeProgress = progress,
-                    isBeforeFirstLine = false
-                )
-            }
-        } else if (current.endTimeMs > current.startTimeMs && current.endTimeMs < next.startTimeMs) {
-            // Line-synced LRC with an explicit blank break marker ([mm:ss.xx]) ending the vocal line
-            val gapDuration = next.startTimeMs - current.endTimeMs
-            if (gapDuration > 3_000L && positionMs > current.endTimeMs + 350L) {
-                val interludeStart = current.endTimeMs + 350L
-                val interludeLen = (next.startTimeMs - interludeStart).coerceAtLeast(1L)
-                val progress = ((positionMs - interludeStart).toFloat() / interludeLen).coerceIn(0f, 1f)
-                return LyricsPlaybackState(
-                    activeIndex = -1,
-                    interludeAfterIndex = candidate,
-                    interludeProgress = progress,
-                    isBeforeFirstLine = false
-                )
-            }
-        }
-    }
-
-    return LyricsPlaybackState(
+    val next = lines.getOrNull(candidate + 1) ?: return LyricsPlaybackIndices(
         activeIndex = candidate,
         interludeAfterIndex = -2,
-        interludeProgress = 0f,
         isBeforeFirstLine = false
     )
+    if (isWordSynced && current.words.isNotEmpty()) {
+        val wordFinish = current.words.last().endTimeMs.coerceAtLeast(current.startTimeMs)
+        val gapDuration = next.startTimeMs - wordFinish
+        if (gapDuration > 4_000L && positionMs > wordFinish + 450L) {
+            return LyricsPlaybackIndices(
+                activeIndex = -1,
+                interludeAfterIndex = candidate,
+                isBeforeFirstLine = false
+            )
+        }
+    } else if (current.endTimeMs > current.startTimeMs && current.endTimeMs < next.startTimeMs) {
+        val gapDuration = next.startTimeMs - current.endTimeMs
+        if (gapDuration > 3_000L && positionMs > current.endTimeMs + 350L) {
+            return LyricsPlaybackIndices(
+                activeIndex = -1,
+                interludeAfterIndex = candidate,
+                isBeforeFirstLine = false
+            )
+        }
+    }
+
+    return LyricsPlaybackIndices(
+        activeIndex = candidate,
+        interludeAfterIndex = -2,
+        isBeforeFirstLine = false
+    )
+}
+
+private fun resolveInterludeProgress(
+    lines: List<BetterLyricLine>,
+    isWordSynced: Boolean,
+    positionMs: Long
+): Float {
+    if (lines.isEmpty()) return 0f
+
+    val firstStart = lines.first().startTimeMs
+    if (positionMs < firstStart) {
+        return if (firstStart > 0L) (positionMs.toFloat() / firstStart).coerceIn(0f, 1f) else 0f
+    }
+
+    val candidate = findActiveCandidateIndex(lines, positionMs)
+    val current = lines[candidate]
+    val next = lines.getOrNull(candidate + 1) ?: return 0f
+
+    if (isWordSynced && current.words.isNotEmpty()) {
+        val wordFinish = current.words.last().endTimeMs.coerceAtLeast(current.startTimeMs)
+        val gapDuration = next.startTimeMs - wordFinish
+        if (gapDuration > 4_000L && positionMs > wordFinish + 450L) {
+            val interludeStart = wordFinish + 450L
+            val interludeLen = (next.startTimeMs - interludeStart).coerceAtLeast(1L)
+            return ((positionMs - interludeStart).toFloat() / interludeLen).coerceIn(0f, 1f)
+        }
+    } else if (current.endTimeMs > current.startTimeMs && current.endTimeMs < next.startTimeMs) {
+        val gapDuration = next.startTimeMs - current.endTimeMs
+        if (gapDuration > 3_000L && positionMs > current.endTimeMs + 350L) {
+            val interludeStart = current.endTimeMs + 350L
+            val interludeLen = (next.startTimeMs - interludeStart).coerceAtLeast(1L)
+            return ((positionMs - interludeStart).toFloat() / interludeLen).coerceIn(0f, 1f)
+        }
+    }
+    return 0f
 }
 
 private fun buildWordGroupsForLine(line: BetterLyricLine): List<LyricWordGroup> {

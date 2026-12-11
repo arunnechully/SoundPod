@@ -38,13 +38,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.core.ui.LocalAppearance
 import com.github.innertube.models.NavigationEndpoint
-import com.github.piper.InteractionContext
-import com.github.piper.SearchTargetType
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.models.LocalMenuState
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.ui.animations.LoadingAnimation
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.components.ShimmerHost
@@ -151,7 +148,7 @@ fun FollowingScreen(
                         }
                     }
 
-                    if (viewModel.isPiperMature && popularArtists.isNotEmpty()) {
+                    if (popularArtists.isNotEmpty()) {
                         item {
                             Text(
                                 text = stringResource(R.string.you_might_also_like),
@@ -168,10 +165,6 @@ fun FollowingScreen(
                                         modifier = Modifier.width(116.dp),
                                         artist = artist,
                                         onClick = {
-                                            PiperManager.onSuggestionOpened(
-                                                targetType = SearchTargetType.ARTIST,
-                                                artist = artist
-                                            )
                                             onArtistClick(artist.key)
                                         }
                                     )
@@ -239,10 +232,6 @@ fun FollowingScreen(
                                         modifier = Modifier.width(140.dp),
                                         album = album,
                                         onClick = {
-                                            PiperManager.onSuggestionOpened(
-                                                targetType = SearchTargetType.ALBUM,
-                                                album = album
-                                            )
                                             onAlbumClick(album.key)
                                         }
                                     )
@@ -307,11 +296,6 @@ fun FollowingScreen(
                                     SongItem(
                                         song = song,
                                         onClick = {
-                                            PiperManager.onSuggestionOpened(
-                                                targetType = SearchTargetType.TRACK,
-                                                song = song
-                                            )
-                                            PiperManager.setPendingInteractionContext(InteractionContext.RECOMMENDATION)
                                             val mediaItem = song.asMediaItem
                                             binder?.stopRadio()
                                             binder?.player?.forcePlay(mediaItem)
@@ -352,8 +336,8 @@ fun FollowingScreen(
                         }
                     }
 
-                    // Suggested Artists Section (only shown once Piper is mature)
-                    if (viewModel.isPiperMature && suggestedArtists.isNotEmpty()) {
+                    // Suggested Artists Section
+                    if (suggestedArtists.isNotEmpty()) {
                         item {
                             Spacer(modifier = Modifier.height(24.dp))
                             Text(
@@ -371,10 +355,6 @@ fun FollowingScreen(
                                         modifier = Modifier.width(100.dp),
                                         artist = artist,
                                         onClick = {
-                                            PiperManager.onSuggestionOpened(
-                                                targetType = SearchTargetType.ARTIST,
-                                                artist = artist
-                                            )
                                             onArtistClick(artist.key)
                                         }
                                     )

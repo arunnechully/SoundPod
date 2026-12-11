@@ -46,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -65,7 +67,6 @@ import com.github.soundpod.db
 import com.github.soundpod.github.DownloadProgressBar
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.models.SongLikeData
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.query
 import com.github.soundpod.ui.animations.LoadingAnimation
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
@@ -262,9 +263,19 @@ fun YoutubeMusicPlayer(
                             animationSpec = tween(durationMillis = 250),
                             label = "YoutubeLyricsCrossfade",
                             modifier = Modifier.fillMaxSize()
-                        ) { (_, state) ->
+                        ) { [_, state] ->
                             Box(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent(PointerEventPass.Initial)
+                                                    .changes
+                                                    .forEach { it.consume() }
+                                            }
+                                        }
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 when (state) {
@@ -273,8 +284,7 @@ fun YoutubeMusicPlayer(
                                         SyncedLyricsList(
                                             lines = state.lines,
                                             isWordSynced = state.isWordSynced,
-                                            player = player,
-                                            onLineClick = { startMs -> player.seekTo(startMs) }
+                                            player = player
                                         )
                                     }
 
@@ -416,7 +426,6 @@ fun YoutubeMusicPlayer(
                         val songId = currentItem.mediaId
                         val newLikedAt =
                             if (likedAt == null) System.currentTimeMillis() else null
-                        PiperManager.onMediaItemLiked(currentItem, newLikedAt != null)
                         query {
                             if (db.like(songId, newLikedAt) == 0) {
                                 db.insert(currentItem) { song ->
@@ -429,7 +438,6 @@ fun YoutubeMusicPlayer(
                         val currentItem = player.currentMediaItem ?: return@PlayerTabs
                         val songId = currentItem.mediaId
                         val isCurrentlyBlacklisted = blacklistedAt != null
-                        PiperManager.onMediaItemDisliked(currentItem, !isCurrentlyBlacklisted)
                         query {
                             val newBlacklistedAt =
                                 if (isCurrentlyBlacklisted) null else System.currentTimeMillis()

@@ -2,12 +2,11 @@ name: Nightly Release (GitHub Flavor)
 
 on:
   schedule:
-    # Every day at 02:00 UTC
-    - cron: '0 2 * * *'
+    - cron: '30 20 * * *'
   workflow_dispatch:
     inputs:
       force:
-        description: 'Build even if this versionCode was already released'
+        description: 'Build even if main has no new commits since the last nightly'
         required: false
         type: boolean
         default: false
@@ -26,22 +25,48 @@ jobs:
       should_build: ${{ steps.check.outputs.should_build }}
       version_code: ${{ steps.check.outputs.version_code }}
       version_name: ${{ steps.check.outputs.version_name }}
+      last_nightly_tag: ${{ steps.check.outputs.last_nightly_tag }}
+      last_release_sha: ${{ steps.check.outputs.last_release_sha }}
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Check Version Code Against Released Nightlies
+      - name: Check Main Branch Commits Against Latest Nightly
         id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORCE: ${{ inputs.force }}
         run: |
-          VERSION_CODE=$(grep -m 1 -oE 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+')
+          BASE_VERSION_CODE=$(grep -m 1 -oE 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+')
           VERSION_NAME=$(grep -m 1 'versionName[[:space:]]*=' app/build.gradle.kts | cut -d '"' -f 2)
-          if [ -z "$VERSION_CODE" ]; then
+          if [ -z "$BASE_VERSION_CODE" ]; then
             echo "Could not read versionCode from app/build.gradle.kts"
             exit 1
+          fi
+
+          HEAD_SHA=$(git rev-parse HEAD)
+
+          LATEST_NIGHTLY_TAG=$(gh release list --limit 50 --exclude-drafts \
+            --json tagName,createdAt \
+            | jq -r '[.[] | select(.tagName | startswith("nightly-v"))] | sort_by(.createdAt) | reverse | .[0].tagName // empty' || true)
+
+          LAST_RELEASE_SHA=""
+          if [ -n "$LATEST_NIGHTLY_TAG" ]; then
+            LAST_RELEASE_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${LATEST_NIGHTLY_TAG}" --jq '.sha' 2>/dev/null || true)
+          fi
+
+          LAST_NIGHTLY_CODE=""
+          if [[ "$LATEST_NIGHTLY_TAG" =~ ^nightly-v([0-9]+)$ ]]; then
+            LAST_NIGHTLY_CODE="${BASH_REMATCH[1]}"
+          fi
+
+          VERSION_CODE="$BASE_VERSION_CODE"
+          if [ -n "$LAST_NIGHTLY_CODE" ]; then
+            NEXT_FROM_LAST=$((LAST_NIGHTLY_CODE + 1))
+            if [ "$NEXT_FROM_LAST" -gt "$VERSION_CODE" ]; then
+              VERSION_CODE="$NEXT_FROM_LAST"
+            fi
           fi
 
           TAG="nightly-v${VERSION_CODE}"
@@ -50,26 +75,35 @@ jobs:
             echo "versionName '${VERSION_NAME}' is not a nightly version (expected e.g. 2.1.0-nightly), skipping build"
             SHOULD_BUILD=false
           elif [ "$FORCE" = "true" ]; then
-            echo "Force build requested, ignoring existing release for ${TAG}"
+            echo "Force build requested, building ${TAG} at ${HEAD_SHA}"
             SHOULD_BUILD=true
-          elif gh release view "$TAG" >/dev/null 2>&1; then
-            echo "versionCode ${VERSION_CODE} was already released as ${TAG}, skipping build"
+          elif [ -z "$LATEST_NIGHTLY_TAG" ] || [ -z "$LAST_RELEASE_SHA" ]; then
+            echo "No previous nightly release commit found, building ${TAG} at ${HEAD_SHA}"
+            SHOULD_BUILD=true
+          elif [ "$HEAD_SHA" = "$LAST_RELEASE_SHA" ]; then
+            echo "No new commits on main since ${LATEST_NIGHTLY_TAG} (${LAST_RELEASE_SHA}), skipping build"
             SHOULD_BUILD=false
           else
-            echo "versionCode ${VERSION_CODE} has not been released yet, building"
+            echo "New commits detected on main (${LAST_RELEASE_SHA} -> ${HEAD_SHA}), building ${TAG}"
             SHOULD_BUILD=true
           fi
 
           echo "should_build=$SHOULD_BUILD" >> $GITHUB_OUTPUT
           echo "version_code=$VERSION_CODE" >> $GITHUB_OUTPUT
           echo "version_name=$VERSION_NAME" >> $GITHUB_OUTPUT
+          echo "last_nightly_tag=$LATEST_NIGHTLY_TAG" >> $GITHUB_OUTPUT
+          echo "last_release_sha=$LAST_RELEASE_SHA" >> $GITHUB_OUTPUT
 
           {
             echo "### Nightly check"
             echo ""
             echo "- Version: \`$VERSION_NAME\`"
-            echo "- Version code: \`$VERSION_CODE\`"
-            echo "- Release tag: \`$TAG\`"
+            echo "- Base version code: \`$BASE_VERSION_CODE\`"
+            echo "- Next nightly version code: \`$VERSION_CODE\`"
+            echo "- Target release tag: \`$TAG\`"
+            echo "- Main HEAD: \`$HEAD_SHA\`"
+            echo "- Latest nightly tag: \`${LATEST_NIGHTLY_TAG:-none}\`"
+            echo "- Latest nightly commit: \`${LAST_RELEASE_SHA:-none}\`"
             echo "- Build: \`$SHOULD_BUILD\`"
           } >> $GITHUB_STEP_SUMMARY
 
@@ -106,7 +140,9 @@ jobs:
         run: |
           chmod +x gradlew
           SHORT_SHA="${GITHUB_SHA::7}"
-          ./gradlew assembleGithubNightly -PnightlySha="$SHORT_SHA"
+          ./gradlew assembleGithubNightly \
+            -PnightlySha="$SHORT_SHA" \
+            -PnightlyVersionCode="${{ needs.check.outputs.version_code }}"
 
       - name: Align, Sign, and Collect APK
         id: package_apk
@@ -149,55 +185,137 @@ jobs:
           echo "release_version_name=$RELEASE_VERSION_NAME" >> $GITHUB_OUTPUT
           echo "apk_name=$APK_NAME" >> $GITHUB_OUTPUT
 
+      - name: Prepare Nightly Release Notes
+        id: prepare_notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUNNER_TEMP: ${{ runner.temp }}
+          VERSION_CODE: ${{ needs.check.outputs.version_code }}
+          VERSION_NAME: ${{ steps.package_apk.outputs.version_name }}
+          TAG: nightly-v${{ needs.check.outputs.version_code }}
+          PREV_TAG: ${{ needs.check.outputs.last_nightly_tag }}
+          LAST_RELEASE_SHA: ${{ needs.check.outputs.last_release_sha }}
+        run: |
+          CHANGELOG_FILE="fastlane/metadata/android/en-US/changelogs/nightly${VERSION_CODE}.txt"
+          NOTES_FILE="$RUNNER_TEMP/nightly_release_notes.md"
+
+          {
+            echo "Automated nightly build of the \`github\` flavor."
+            echo ""
+            echo "- Version: \`${VERSION_NAME}\` (code \`${VERSION_CODE}\`)"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Built: ${GITHUB_RUN_ID}"
+          } > "$NOTES_FILE"
+
+          HAS_CHANGELOG=false
+          if [ -f "$CHANGELOG_FILE" ]; then
+            CHANGELOG_CONTENT="$(cat "$CHANGELOG_FILE")"
+            if [ -n "$CHANGELOG_CONTENT" ]; then
+              HAS_CHANGELOG=true
+              printf "\n## What's Changed\n\n%s\n" "$CHANGELOG_CONTENT" >> "$NOTES_FILE"
+            fi
+          else
+            echo "Warning: Nightly changelog file '${CHANGELOG_FILE}' not found"
+          fi
+
+          AUTO_NOTES=""
+          if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$TAG" ]; then
+            AUTO_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="$TAG" \
+              -f target_commitish="${GITHUB_SHA}" \
+              -f previous_tag_name="$PREV_TAG" \
+              --jq '.body' || true)
+          elif [ -n "$LAST_RELEASE_SHA" ] && [ "$LAST_RELEASE_SHA" != "$GITHUB_SHA" ]; then
+            COMMIT_LOG=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${LAST_RELEASE_SHA}...${GITHUB_SHA}" \
+              --jq '.commits[] | "* \(.commit.message | split("\n")[0]) by @\(.author.login // .commit.author.name) (\(.sha[:7]))"' || true)
+            if [ -n "$COMMIT_LOG" ]; then
+              AUTO_NOTES=$(printf "### Commit Log\n\n%s\n\n**Full Changelog**: https://github.com/%s/compare/%s...%s" \
+                "$COMMIT_LOG" "$GITHUB_REPOSITORY" "${LAST_RELEASE_SHA::7}" "${GITHUB_SHA::7}")
+            fi
+          else
+            AUTO_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="$TAG" \
+              -f target_commitish="${GITHUB_SHA}" \
+              --jq '.body' || true)
+          fi
+
+          if [ -n "$AUTO_NOTES" ]; then
+            if [ "$HAS_CHANGELOG" = "true" ]; then
+              AUTO_NOTES=$(printf "%s\n" "$AUTO_NOTES" | sed '1s/^## What'\''s Changed$/### Commit Log/')
+            fi
+            printf "\n%s\n" "$AUTO_NOTES" >> "$NOTES_FILE"
+          elif [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$TAG" ]; then
+            printf "\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n" \
+              "$GITHUB_REPOSITORY" "$PREV_TAG" "$TAG" >> "$NOTES_FILE"
+          fi
+
+          if [ ! -f "$NOTES_FILE" ] || [ ! -s "$NOTES_FILE" ]; then
+            echo "Nightly release notes file '$NOTES_FILE' is missing or empty"
+            exit 1
+          fi
+
+          echo "notes_file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK to Workflow Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.package_apk.outputs.apk_name }}
           path: release-apks/*.apk
 
-      - name: Delete Existing Nightly Release
-        if: github.event.inputs.force == 'true'
+      - name: Delete Existing Nightly Release for Current Tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: nightly-v${{ needs.check.outputs.version_code }}
-        run: gh release delete "$TAG" --yes --cleanup-tag || true
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Deleting existing release, APK assets, and tag for ${TAG}"
+            gh release delete "$TAG" --yes --cleanup-tag || true
+          fi
+          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" >/dev/null 2>&1 || true
 
       - name: Publish GitHub Nightly Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nightly-v${{ needs.check.outputs.version_code }}
           name: Pre-Release v${{ steps.package_apk.outputs.release_version_name }}
-          body: |
-            Automated nightly build of the `github` flavor.
-
-            - Version: `${{ steps.package_apk.outputs.version_name }}` (code `${{ needs.check.outputs.version_code }}`)
-            - Commit: ${{ github.sha }}
-            - Built: ${{ github.run_id }}
+          body_path: ${{ steps.prepare_notes.outputs.notes_file }}
           files: release-apks/*.apk
           prerelease: true
           make_latest: false
           generate_release_notes: false
 
-      - name: Prune Old Nightly Releases
+      - name: Delete Old Nightly Releases and Tags
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT_TAG: nightly-v${{ needs.check.outputs.version_code }}
         run: |
-          # Keep the 3 most recent nightly releases, delete the rest
-          OLD_TAGS=$(gh release list --limit 200 --exclude-drafts \
-            --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | startswith("nightly-v"))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName')
+          # Keep only the single current nightly release/tag, delete all older ones and their APKs
+          OLD_RELEASES=$(gh release list --limit 200 --exclude-drafts \
+            --json tagName \
+            | jq -r --arg current "$CURRENT_TAG" '.[] | select(.tagName != $current and (.tagName | startswith("nightly-v"))) | .tagName')
 
-          if [ -z "$OLD_TAGS" ]; then
-            echo "No old nightly releases to delete"
-            exit 0
+          if [ -n "$OLD_RELEASES" ]; then
+            while IFS= read -r OLD_TAG; do
+              if [ -n "$OLD_TAG" ]; then
+                echo "Deleting old nightly release, APKs, and tag: $OLD_TAG"
+                gh release delete "$OLD_TAG" --yes --cleanup-tag || true
+              fi
+            done <<< "$OLD_RELEASES"
           fi
 
-          while IFS= read -r TAG; do
-            if [ -n "$TAG" ]; then
-              echo "Deleting old nightly release: $TAG"
-              gh release delete "$TAG" --yes --cleanup-tag || true
-            fi
-          done <<< "$OLD_TAGS"
+          # Also remove any orphaned nightly-v* git tags other than the current one
+          ORPHAN_TAGS=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/nightly-v" \
+            --jq '.[] | .ref | sub("^refs/tags/"; "")' 2>/dev/null \
+            | grep -Fxv "$CURRENT_TAG" || true)
+
+          if [ -n "$ORPHAN_TAGS" ]; then
+            while IFS= read -r ORPHAN_TAG; do
+              if [ -n "$ORPHAN_TAG" ]; then
+                echo "Deleting orphaned nightly tag: $ORPHAN_TAG"
+                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${ORPHAN_TAG}" >/dev/null 2>&1 || true
+              fi
+            done <<< "$ORPHAN_TAGS"
+          fi
 
       - name: Clean up Keystore
         if: always()

@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -109,6 +110,22 @@ extensions.configure<ApplicationExtension>("android") {
     }
 }
 
+extensions.configure<ApplicationAndroidComponentsExtension>("androidComponents") {
+    val nightlyVersionCode = providers.gradleProperty("nightlyVersionCode")
+        .orNull
+        ?.trim()
+        ?.toIntOrNull()
+        ?.takeIf { it > 0 }
+
+    if (nightlyVersionCode != null) {
+        onVariants(selector().withBuildType("nightly")) { variant ->
+            variant.outputs.forEach { output ->
+                output.versionCode.set(nightlyVersionCode)
+            }
+        }
+    }
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -147,6 +164,8 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.ui.geometry)
     implementation(libs.kotlin.coroutines)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.content.negotiation)
@@ -159,7 +178,6 @@ dependencies {
     implementation(project(":github"))
     implementation(project(":innertube"))
     implementation(project(":better-lyrics"))
-    implementation(project(":piper"))
 
     implementation(libs.documentfile)
     implementation(libs.newpipe.extractor)

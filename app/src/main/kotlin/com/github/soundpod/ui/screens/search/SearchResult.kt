@@ -18,13 +18,11 @@ import androidx.navigation.NavController
 import com.github.innertube.Innertube
 import com.github.innertube.requests.searchPage
 import com.github.innertube.utils.from
-import com.github.piper.SearchTargetType
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.models.ActionInfo
 import com.github.soundpod.models.LocalMenuState
-import com.github.soundpod.piper.PiperManager
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.common.StaticScreenLayout
@@ -109,18 +107,8 @@ fun SearchResult(
                                 SongItem(
                                     song = song,
                                     onClick = {
-                                        val mediaItem = song.asMediaItem
-                                        PiperManager.recordSearchSelection(
-                                            query = query,
-                                            targetType = SearchTargetType.TRACK,
-                                            mediaItem = mediaItem,
-                                            albumId = song.album?.endpoint?.browseId,
-                                            albumTitle = song.album?.name,
-                                            artistId = song.authors?.firstOrNull()?.endpoint?.browseId,
-                                            artistName = song.authors?.firstOrNull()?.name
-                                        )
                                         binder?.stopRadio()
-                                        binder?.player?.forcePlay(mediaItem)
+                                        binder?.player?.forcePlay(song.asMediaItem)
                                         binder?.setupRadio(song.info?.endpoint, song.info?.name, song.authors?.firstOrNull()?.name)
                                     },
                                     onLongClick = {
@@ -175,16 +163,8 @@ fun SearchResult(
                                 VideoItem(
                                     video = video,
                                     onClick = {
-                                        val mediaItem = video.asMediaItem
-                                        PiperManager.recordSearchSelection(
-                                            query = query,
-                                            targetType = SearchTargetType.TRACK,
-                                            mediaItem = mediaItem,
-                                            artistId = video.authors?.firstOrNull()?.endpoint?.browseId,
-                                            artistName = video.authors?.firstOrNull()?.name
-                                        )
                                         binder?.stopRadio()
-                                        binder?.player?.forcePlay(mediaItem)
+                                        binder?.player?.forcePlay(video.asMediaItem)
                                         binder?.setupRadio(video.info?.endpoint)
                                     },
                                     onLongClick = {
@@ -228,14 +208,6 @@ fun SearchResult(
                             AlbumItem(
                                 album = album,
                                 onClick = {
-                                    PiperManager.recordSearchSelection(
-                                        query = query,
-                                        targetType = SearchTargetType.ALBUM,
-                                        albumId = album.key,
-                                        albumTitle = album.info?.name,
-                                        artistId = album.authors?.firstOrNull()?.endpoint?.browseId,
-                                        artistName = album.authors?.firstOrNull()?.name
-                                    )
                                     onAlbumClick(album.key)
                                 }
                             )
@@ -268,12 +240,6 @@ fun SearchResult(
                             ArtistItem(
                                 artist = artist,
                                 onClick = {
-                                    PiperManager.recordSearchSelection(
-                                        query = query,
-                                        targetType = SearchTargetType.ARTIST,
-                                        artistId = artist.key,
-                                        artistName = artist.info?.name
-                                    )
                                     onArtistClick(artist.key)
                                 }
                             )
@@ -304,12 +270,6 @@ fun SearchResult(
                             PlaylistItem(
                                 playlist = playlist,
                                 onClick = {
-                                    PiperManager.recordSearchSelection(
-                                        query = query,
-                                        targetType = SearchTargetType.PLAYLIST,
-                                        playlistId = playlist.key,
-                                        playlistTitle = playlist.info?.name
-                                    )
                                     onPlaylistClick(playlist.key)
                                 }
                             )

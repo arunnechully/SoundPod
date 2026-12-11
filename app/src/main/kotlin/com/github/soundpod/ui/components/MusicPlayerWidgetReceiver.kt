@@ -5,6 +5,12 @@ import android.content.Context
 import android.content.Intent
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import com.github.soundpod.service.PlayerService
+import com.github.soundpod.service.WidgetUpdater
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class MusicPlayerWidgetReceiver : GlanceAppWidgetReceiver() {
 
@@ -17,9 +23,20 @@ class MusicPlayerWidgetReceiver : GlanceAppWidgetReceiver() {
     ) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
 
-        val syncIntent = Intent("com.github.soundpod.SYNC_WIDGET").apply {
-            setPackage(context.packageName)
+        if (PlayerService.isRunning) {
+            val syncIntent = Intent(PlayerService.ACTION_SYNC_WIDGET).apply {
+                setPackage(context.packageName)
+            }
+            context.sendBroadcast(syncIntent)
+        } else {
+            val pendingResult = goAsync()
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                try {
+                    WidgetUpdater.syncFromPreferences(context)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
         }
-        context.sendBroadcast(syncIntent)
     }
 }

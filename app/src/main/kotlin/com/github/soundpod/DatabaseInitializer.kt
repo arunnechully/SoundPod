@@ -83,6 +83,8 @@ abstract class DatabaseInitializer : RoomDatabase() {
     abstract fun database(): Database
 
     companion object {
+        const val DATABASE_NAME = "data.db"
+
         @Volatile
         private var INSTANCE: DatabaseInitializer? = null
 
@@ -91,7 +93,7 @@ abstract class DatabaseInitializer : RoomDatabase() {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     DatabaseInitializer::class.java,
-                    "data.db"
+                    DATABASE_NAME
                 )
                     .addMigrations(
                         From8To9Migration(),
