@@ -1,12 +1,10 @@
 package com.github.soundpod.ui.screens.player.lyrics
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -114,21 +112,11 @@ fun LyricsOverlay(
                 }
 
                 is LyricsData.Unsynced -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(24.dp)
-                    ) {
-                        item {
-                            Text(
-                                text = currentLyrics.text,
-                                color = colorPalette.text,
-                                fontSize = 18.sp,
-                                lineHeight = 32.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
+                    UnsyncedLyricsList(
+                        text = currentLyrics.text,
+                        player = player,
+                        durationMs = knownDurationMs
+                    )
                 }
 
                 LyricsData.None -> {

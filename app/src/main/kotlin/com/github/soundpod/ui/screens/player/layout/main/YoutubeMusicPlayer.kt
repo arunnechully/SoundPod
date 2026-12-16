@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -51,7 +50,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,6 +74,7 @@ import com.github.soundpod.ui.screens.player.PlayerMetrics
 import com.github.soundpod.ui.screens.player.PlayerSeekBarDefault
 import com.github.soundpod.ui.screens.player.PlayerTabs
 import com.github.soundpod.ui.screens.player.lyrics.SyncedLyricsList
+import com.github.soundpod.ui.screens.player.lyrics.UnsyncedLyricsList
 import com.github.soundpod.ui.styling.Dimensions
 import com.github.soundpod.utils.LyricsData
 import com.github.soundpod.utils.forceSeekToNext
@@ -85,7 +84,6 @@ import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.shuffleQueue
 import com.github.soundpod.utils.toast
 import com.github.soundpod.utils.trackLoopEnabledKey
-import com.github.soundpod.utils.verticalFadingEdge
 import com.github.soundpod.viewmodels.LyricsViewModel
 import com.github.soundpod.viewmodels.PlayerViewModel
 import kotlinx.coroutines.Dispatchers
@@ -289,26 +287,15 @@ fun YoutubeMusicPlayer(
                                     }
 
                                     is LyricsData.Unsynced -> {
-                                        LazyColumn(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .verticalFadingEdge(),
+                                        UnsyncedLyricsList(
+                                            text = state.text,
+                                            player = player,
+                                            durationMs = knownDurationMs,
                                             contentPadding = PaddingValues(
                                                 horizontal = 24.dp,
                                                 vertical = 16.dp
                                             )
-                                        ) {
-                                            item {
-                                                Text(
-                                                    text = state.text,
-                                                    color = colorPalette.text,
-                                                    fontSize = 18.sp,
-                                                    lineHeight = 32.sp,
-                                                    textAlign = TextAlign.Center,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                            }
-                                        }
+                                        )
                                     }
 
                                     LyricsData.None -> {
