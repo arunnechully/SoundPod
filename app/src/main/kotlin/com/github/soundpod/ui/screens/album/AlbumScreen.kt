@@ -1,8 +1,6 @@
 package com.github.soundpod.ui.screens.album
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -28,7 +26,6 @@ import com.github.soundpod.ui.components.common.ParallaxScreenLayout
 import com.github.soundpod.viewmodels.AlbumViewModel
 
 @UnstableApi
-@OptIn(ExperimentalAnimationApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun AlbumScreen(
     browseId: String,

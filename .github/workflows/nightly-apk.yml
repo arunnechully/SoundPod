@@ -220,28 +220,26 @@ jobs:
             PREV_STABLE_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${PREV_STABLE_TAG}" --jq '.sha' 2>/dev/null || true)
           fi
 
-          WROTE_NIGHTLY_SECTION=false
+          WROTE_CHANGELOG=false
           if [ -n "$LAST_RELEASE_SHA" ] && [ "$LAST_RELEASE_SHA" != "$GITHUB_SHA" ] && [ "$LAST_RELEASE_SHA" != "$PREV_STABLE_SHA" ]; then
             NIGHTLY_LOG=$(format_commit_log "$LAST_RELEASE_SHA")
             if [ -n "$NIGHTLY_LOG" ]; then
-              WROTE_NIGHTLY_SECTION=true
+              WROTE_CHANGELOG=true
               printf "\n## What's Changed (%s)\n\n%s\n\n**Since Last Nightly**: https://github.com/%s/compare/%s...%s\n" \
                 "$VERSION_NAME" "$NIGHTLY_LOG" "$GITHUB_REPOSITORY" "${LAST_RELEASE_SHA::7}" "${GITHUB_SHA::7}" >> "$NOTES_FILE"
             fi
           fi
 
-          if [ -n "$PREV_STABLE_TAG" ] && [ "$PREV_STABLE_SHA" != "$GITHUB_SHA" ]; then
-            TOTAL_LOG=$(format_commit_log "$PREV_STABLE_TAG")
-            if [ -n "$TOTAL_LOG" ]; then
-              if [ "$WROTE_NIGHTLY_SECTION" = "true" ]; then
-                SECTION_TITLE="Total Changelog Since ${PREV_STABLE_TAG} (${VERSION_NAME})"
-              else
-                SECTION_TITLE="What's Changed (${VERSION_NAME})"
-              fi
-              printf "\n## %s\n\n%s\n\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n" \
-                "$SECTION_TITLE" "$TOTAL_LOG" "$GITHUB_REPOSITORY" "$PREV_STABLE_TAG" "${GITHUB_SHA::7}" >> "$NOTES_FILE"
+          if [ "$WROTE_CHANGELOG" = "false" ] && [ -n "$PREV_STABLE_TAG" ] && [ "$PREV_STABLE_SHA" != "$GITHUB_SHA" ]; then
+            STABLE_LOG=$(format_commit_log "$PREV_STABLE_TAG")
+            if [ -n "$STABLE_LOG" ]; then
+              WROTE_CHANGELOG=true
+              printf "\n## What's Changed (%s)\n\n%s\n\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n" \
+                "$VERSION_NAME" "$STABLE_LOG" "$GITHUB_REPOSITORY" "$PREV_STABLE_TAG" "${GITHUB_SHA::7}" >> "$NOTES_FILE"
             fi
-          elif [ "$WROTE_NIGHTLY_SECTION" = "false" ]; then
+          fi
+
+          if [ "$WROTE_CHANGELOG" = "false" ]; then
             AUTO_NOTES=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
               -f tag_name="$TAG" \
               -f target_commitish="${GITHUB_SHA}" \

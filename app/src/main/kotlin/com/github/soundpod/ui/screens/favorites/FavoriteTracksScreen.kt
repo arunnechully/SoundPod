@@ -5,25 +5,26 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
+import com.github.soundpod.enums.SongSortBy
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.models.Song
 import com.github.soundpod.ui.components.InHistoryMediaItemMenu
-import com.github.soundpod.ui.components.common.SettingsCard
-import com.github.soundpod.ui.components.common.StaticScreenLayout
 import com.github.soundpod.ui.components.common.SortingHeader
 import com.github.soundpod.ui.items.LocalSongItem
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.forcePlayAtIndex
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
-import com.github.soundpod.enums.SongSortBy
 
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
@@ -37,14 +38,38 @@ fun FavoriteTracksScreen(
     val menuState = LocalMenuState.current
     val playerPadding = LocalPlayerPadding.current
     val songs = viewModel.favoriteSongs
+    val (colorPalette) = LocalAppearance.current
 
-    StaticScreenLayout(
-        title = stringResource(R.string.favorite_tracks),
+    NewScreenLayout(
+        headerTitle = stringResource(R.string.favorite_tracks),
         onBackClick = onBackClick,
-        scrollable = false,
-        horizontalPadding = 0.dp
-    ) {
-        SettingsCard {
+        dropDownMenuContent = { dismissMenu ->
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(id = R.string.view_artist),
+                        color = colorPalette.text,
+                        style = typography.bodyLarge
+                    )
+                },
+                onClick = {
+                }
+            )
+
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(id = R.string.settings),
+                        color = colorPalette.text,
+                        style = typography.bodyLarge
+                    )
+                },
+                onClick = {
+                    dismissMenu()
+                }
+            )
+        },
+        content = {
             LazyColumn(
                 contentPadding = PaddingValues(top = 12.dp, bottom = playerPadding + 16.dp),
                 modifier = Modifier.fillMaxSize()
@@ -60,7 +85,9 @@ fun FavoriteTracksScreen(
                         },
                         onShuffleClick = {
                             binder?.stopRadio()
-                            binder?.player?.forcePlayAtIndex(songs.shuffled().map(Song::asMediaItem), 0)
+                            binder?.player?.forcePlayAtIndex(
+                                songs.shuffled().map(Song::asMediaItem), 0
+                            )
                         }
                     )
                 }
@@ -92,5 +119,5 @@ fun FavoriteTracksScreen(
                 }
             }
         }
-    }
+    )
 }
