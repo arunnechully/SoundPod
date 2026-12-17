@@ -89,13 +89,11 @@ fun FavoriteTracksScreen(
             val layoutInfo = listState.layoutInfo
             val totalItems = layoutInfo.totalItemsCount
             val visibleItems = layoutInfo.visibleItemsInfo
-            if (totalItems == 0 || visibleItems.isEmpty() || availableListHeightPx <= 0f) {
-                false
-            } else if (listState.canScrollBackward || listState.canScrollForward || (visibleItems.size < totalItems)) {
+            !(totalItems == 0 || visibleItems.isEmpty() || availableListHeightPx <= 0f) && if (listState.canScrollBackward || listState.canScrollForward || (visibleItems.size < totalItems)) {
                 true
             } else {
                 val contentBottomPx = visibleItems.last().let { it.offset + it.size } +
-                    layoutInfo.afterContentPadding
+                        layoutInfo.afterContentPadding
                 contentBottomPx > (availableListHeightPx + 2f)
             }
         }
