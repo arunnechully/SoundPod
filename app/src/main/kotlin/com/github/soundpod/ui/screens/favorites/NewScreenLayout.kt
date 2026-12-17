@@ -10,10 +10,13 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.overscroll
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -93,8 +96,8 @@ import com.github.soundpod.ui.components.CustomDropdownMenuScope
 import com.github.soundpod.ui.navigation.LocalDeferHeavyContent
 import com.github.soundpod.utils.isLandscape
 import com.github.soundpod.utils.thumbnail
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -117,12 +120,15 @@ fun NewScreenLayout(
     backIcon: Int = R.drawable.arrow_back,
     shape: Shape = MaterialTheme.shapes.extraLarge,
     headerTitle: String? = null,
+    scrollEnabled: Boolean = true,
+    onAvailableListHeightPx: ((Float) -> Unit)? = null,
+    overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
+    isContentScrollable: () -> Boolean = { true },
 ) {
     val (colorPalette) = LocalAppearance.current
     val density = LocalDensity.current
     val view = LocalView.current
     val landscape = isLandscape
-    val scope = rememberCoroutineScope()
 
     val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
     val topBarHeight = remember(statusBarHeight) { 64.dp + statusBarHeight }
@@ -140,7 +146,6 @@ fun NewScreenLayout(
                 .padding(bottom = innerPadding.calculateBottomPadding() + playerPadding),
         ) {
             val fullHeightPx = constraints.maxHeight.toFloat()
-            val viewportHeightDp = maxHeight
             val peekHeightPx = remember(fullHeightPx, landscape) {
                 if (landscape) {
                     (fullHeightPx * 0.50f).coerceIn(
@@ -154,32 +159,81 @@ fun NewScreenLayout(
                     )
                 }
             }
-            val maxOverscrollPx = with(density) { 140.dp.toPx() }
+            val peekHeightDp = with(density) { peekHeightPx.toDp() }
+            val availableListHeightPx = (fullHeightPx - peekHeightPx).coerceAtLeast(0f)
+            LaunchedEffect(availableListHeightPx, onAvailableListHeightPx) {
+                onAvailableListHeightPx?.invoke(availableListHeightPx)
+            }
 
             var sheetOffset by remember(peekHeightPx) { mutableFloatStateOf(peekHeightPx) }
-            var overscrollOffset by remember { mutableFloatStateOf(0f) }
-            val overscrollAnimatable = remember { Animatable(0f) }
 
-            val springBack: (Float) -> Unit = remember(scope) {
-                { initialVelocity ->
-                    scope.launch {
-                        overscrollAnimatable.snapTo(overscrollOffset)
-                        overscrollAnimatable.animateTo(
-                            targetValue = 0f,
-                            initialVelocity = initialVelocity,
-                            animationSpec = spring(
-                                dampingRatio = 0.78f,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        ) {
-                            overscrollOffset = value
-                        }
+            LaunchedEffect(scrollEnabled, peekHeightPx) {
+                if (!scrollEnabled && sheetOffset != peekHeightPx) {
+                    val sheetAnimatable = Animatable(sheetOffset)
+                    sheetAnimatable.animateTo(
+                        targetValue = peekHeightPx,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    ) {
+                        sheetOffset = value
                     }
                 }
             }
 
+            val coroutineScope = rememberCoroutineScope()
+            val maxExpandPx = with(density) { 140.dp.toPx() }
+            val maxShrinkPx = (peekHeightPx - (topBarHeightPx + with(density) { 56.dp.toPx() }))
+                .coerceIn(0f, with(density) { 96.dp.toPx() })
+
+            fun dampOverscroll(raw: Float): Float = when {
+                raw > 0f && maxExpandPx > 0f -> (maxExpandPx * raw) / (maxExpandPx + raw)
+                raw < 0f && maxShrinkPx > 0f -> -(maxShrinkPx * (-raw)) / (maxShrinkPx - raw)
+                else -> 0f
+            }
+
+            fun invertOverscroll(damped: Float): Float = when {
+                damped > 0f && maxExpandPx > 0f ->
+                    (damped * maxExpandPx) / (maxExpandPx - damped).coerceAtLeast(1f)
+                damped < 0f && maxShrinkPx > 0f ->
+                    (damped * maxShrinkPx) / (maxShrinkPx + damped).coerceAtLeast(1f)
+                else -> 0f
+            }
+
+            var rawOverscroll by remember(peekHeightPx) { mutableFloatStateOf(0f) }
+            var overscrollOffset by remember(peekHeightPx) { mutableFloatStateOf(0f) }
+            val overscrollAnimatable = remember(peekHeightPx) { Animatable(0f) }
+            var springJob by remember { mutableStateOf<Job?>(null) }
+
+            fun launchSpringBack(initialVelocity: Float = 0f) {
+                if (overscrollOffset == 0f && initialVelocity == 0f) return
+                springJob?.cancel()
+                springJob = coroutineScope.launch {
+                    overscrollAnimatable.snapTo(overscrollOffset)
+                    overscrollAnimatable.animateTo(
+                        targetValue = 0f,
+                        initialVelocity = initialVelocity,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    ) {
+                        val clamped = value.coerceIn(-maxShrinkPx, maxExpandPx)
+                        overscrollOffset = clamped
+                        rawOverscroll = invertOverscroll(clamped)
+                    }
+                    rawOverscroll = 0f
+                    overscrollOffset = 0f
+                }
+            }
+
+            val effectiveSheetOffset by remember {
+                derivedStateOf { (sheetOffset + overscrollOffset).coerceAtLeast(0f) }
+            }
+
             val isAtTop by remember {
-                derivedStateOf { (sheetOffset + overscrollOffset) <= (topBarHeightPx + 2f) }
+                derivedStateOf { effectiveSheetOffset <= (topBarHeightPx + 2f) }
             }
 
             val topBarScrimAlpha by remember(topBarHeightPx) {
@@ -187,7 +241,7 @@ fun NewScreenLayout(
                     if (topBarHeightPx <= 0f) {
                         0f
                     } else {
-                        ((topBarHeightPx - (sheetOffset + overscrollOffset)) / topBarHeightPx)
+                        ((topBarHeightPx - effectiveSheetOffset) / topBarHeightPx)
                             .coerceIn(0f, 1f)
                     }
                 }
@@ -196,7 +250,7 @@ fun NewScreenLayout(
             val useLightStatusBars by remember(thumbnailUrl) {
                 derivedStateOf {
                     val overThumbnail = (!thumbnailUrl.isNullOrBlank()) &&
-                        ((sheetOffset + overscrollOffset) > (topBarHeightPx * 0.5f))
+                        (effectiveSheetOffset > (topBarHeightPx * 0.5f))
                     !overThumbnail && !colorPalette.isDark
                 }
             }
@@ -223,37 +277,42 @@ fun NewScreenLayout(
                 }
             }
 
-            val nestedScrollConnection = remember(peekHeightPx, maxOverscrollPx) {
+            val nestedScrollConnection = remember(
+                peekHeightPx,
+                scrollEnabled,
+                overscrollEffect,
+                isContentScrollable,
+            ) {
+                var isApplyingNestedOverscroll = false
                 object : NestedScrollConnection {
                     override fun onPreScroll(
                         available: Offset,
                         source: NestedScrollSource
                     ): Offset {
-                        if (source == NestedScrollSource.UserInput) {
-                            scope.launch { overscrollAnimatable.stop() }
-                        }
-
+                        if (!scrollEnabled) return Offset.Zero
                         val delta = available.y
-                        var consumed = 0f
-
-                        if (overscrollOffset > 0f && delta < 0f) {
-                            val newOverscroll = (overscrollOffset + delta).coerceAtLeast(0f)
-                            consumed += newOverscroll - overscrollOffset
-                            overscrollOffset = newOverscroll
-                        } else if (overscrollOffset < 0f && delta > 0f) {
-                            val newOverscroll = (overscrollOffset + delta).coerceAtMost(0f)
-                            consumed += newOverscroll - overscrollOffset
-                            overscrollOffset = newOverscroll
+                        if (delta < 0f) {
+                            var totalConsumed = 0f
+                            if (rawOverscroll > 0f) {
+                                springJob?.cancel()
+                                val prevRaw = rawOverscroll
+                                val newRaw = (prevRaw + delta).coerceAtLeast(0f)
+                                rawOverscroll = newRaw
+                                overscrollOffset = dampOverscroll(newRaw)
+                                val overscrollConsumed = newRaw - prevRaw
+                                totalConsumed += overscrollConsumed
+                            }
+                            val remaining = delta - totalConsumed
+                            if (remaining < 0f && sheetOffset > 0f) {
+                                val newOffset = (sheetOffset + remaining).coerceAtLeast(0f)
+                                totalConsumed += newOffset - sheetOffset
+                                sheetOffset = newOffset
+                            }
+                            if (totalConsumed != 0f) {
+                                return Offset(0f, totalConsumed)
+                            }
                         }
-
-                        val remaining = delta - consumed
-                        if (remaining < 0f && sheetOffset > 0f) {
-                            val newOffset = (sheetOffset + remaining).coerceAtLeast(0f)
-                            consumed += newOffset - sheetOffset
-                            sheetOffset = newOffset
-                        }
-
-                        return Offset(0f, consumed)
+                        return Offset.Zero
                     }
 
                     override fun onPostScroll(
@@ -261,49 +320,74 @@ fun NewScreenLayout(
                         available: Offset,
                         source: NestedScrollSource
                     ): Offset {
+                        if (!scrollEnabled) return Offset.Zero
                         val delta = available.y
-                        if (delta == 0f) return Offset.Zero
-
-                        var totalConsumed = 0f
-                        var remaining = delta
-
-                        if (remaining > 0f && sheetOffset < peekHeightPx) {
-                            val newOffset = (sheetOffset + remaining).coerceAtMost(peekHeightPx)
-                            val sheetConsumed = newOffset - sheetOffset
+                        var sheetConsumed = 0f
+                        if (delta > 0f && sheetOffset < peekHeightPx) {
+                            val newOffset = (sheetOffset + delta).coerceAtMost(peekHeightPx)
+                            sheetConsumed = newOffset - sheetOffset
                             sheetOffset = newOffset
-                            totalConsumed += sheetConsumed
-                            remaining -= sheetConsumed
                         }
-
-                        if ((source == NestedScrollSource.UserInput) && (remaining != 0f)) {
-                            val canOverscrollDown =
-                                remaining > 0f && sheetOffset >= peekHeightPx - 0.5f
-                            val canOverscrollUp = remaining < 0f && sheetOffset <= 0.5f
-                            if (canOverscrollDown || canOverscrollUp) {
-                                val resistance =
-                                    (1f - (abs(overscrollOffset) / maxOverscrollPx))
-                                        .coerceIn(0.12f, 0.55f)
-                                overscrollOffset = (overscrollOffset + (remaining * resistance))
-                                    .coerceIn(-maxOverscrollPx, maxOverscrollPx)
-                                totalConsumed += remaining
+                        val remaining = delta - sheetConsumed
+                        if (remaining > 0f && sheetOffset >= peekHeightPx) {
+                            if (source == NestedScrollSource.UserInput) {
+                                springJob?.cancel()
+                                rawOverscroll += remaining
+                                overscrollOffset = dampOverscroll(rawOverscroll)
+                            }
+                            return Offset(0f, delta)
+                        }
+                        if (
+                            overscrollEffect != null &&
+                            !isApplyingNestedOverscroll &&
+                            !isContentScrollable() &&
+                            !overscrollEffect.isInProgress &&
+                            remaining < 0f &&
+                            sheetOffset <= 0f
+                        ) {
+                            isApplyingNestedOverscroll = true
+                            try {
+                                val overscrollConsumed = overscrollEffect.applyToScroll(
+                                    delta = Offset(0f, remaining),
+                                    source = source,
+                                ) { Offset.Zero }
+                                return Offset(0f, sheetConsumed + overscrollConsumed.y)
+                            } finally {
+                                isApplyingNestedOverscroll = false
                             }
                         }
-
-                        return Offset(0f, totalConsumed)
+                        return Offset(0f, sheetConsumed)
                     }
 
                     override suspend fun onPostFling(
                         consumed: Velocity,
                         available: Velocity
                     ): Velocity {
-                        val velocityY = available.y
-                        val hitTopEdge = velocityY > 200f && sheetOffset >= peekHeightPx - 1f
-                        val hitBottomEdge = velocityY < -200f && sheetOffset <= 1f
-
-                        if (overscrollOffset != 0f || hitTopEdge || hitBottomEdge) {
-                            val flingVelocity = (velocityY * 0.35f).coerceIn(-2500f, 2500f)
-                            springBack(flingVelocity)
-                            return available
+                        if (
+                            overscrollOffset != 0f ||
+                            (scrollEnabled && available.y > 0f && sheetOffset >= peekHeightPx)
+                        ) {
+                            val flingVelocity =
+                                if (available.y > 0f) available.y.coerceAtMost(3500f) * 0.25f else 0f
+                            launchSpringBack(initialVelocity = flingVelocity)
+                            return if (available.y > 0f) available else Velocity.Zero
+                        }
+                        if (
+                            scrollEnabled &&
+                            overscrollEffect != null &&
+                            !isApplyingNestedOverscroll &&
+                            !isContentScrollable() &&
+                            !overscrollEffect.isInProgress &&
+                            available.y < 0f &&
+                            sheetOffset <= 0f
+                        ) {
+                            isApplyingNestedOverscroll = true
+                            try {
+                                overscrollEffect.applyToFling(available) { Velocity.Zero }
+                                return available
+                            } finally {
+                                isApplyingNestedOverscroll = false
+                            }
                         }
                         return Velocity.Zero
                     }
@@ -370,6 +454,47 @@ fun NewScreenLayout(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        state = rememberDraggableState { delta ->
+                            springJob?.cancel()
+                            if (!scrollEnabled) {
+                                rawOverscroll += delta
+                                overscrollOffset = dampOverscroll(rawOverscroll)
+                            } else if (delta > 0f) {
+                                val newOffset = (sheetOffset + delta).coerceAtMost(peekHeightPx)
+                                val consumed = newOffset - sheetOffset
+                                sheetOffset = newOffset
+                                val remaining = delta - consumed
+                                if (remaining > 0f) {
+                                    rawOverscroll += remaining
+                                    overscrollOffset = dampOverscroll(rawOverscroll)
+                                }
+                            } else if (delta < 0f) {
+                                var remaining = delta
+                                if (rawOverscroll > 0f) {
+                                    val prevRaw = rawOverscroll
+                                    val newRaw = (prevRaw + remaining).coerceAtLeast(0f)
+                                    rawOverscroll = newRaw
+                                    overscrollOffset = dampOverscroll(newRaw)
+                                    remaining -= (newRaw - prevRaw)
+                                }
+                                if (remaining < 0f) {
+                                    sheetOffset = (sheetOffset + remaining).coerceAtLeast(0f)
+                                }
+                            }
+                        },
+                        onDragStopped = { velocity ->
+                            if (overscrollOffset != 0f) {
+                                val flingVelocity = if (!scrollEnabled) {
+                                    velocity.coerceIn(-1800f, 1800f) * 0.15f
+                                } else {
+                                    0f
+                                }
+                                launchSpringBack(initialVelocity = flingVelocity)
+                            }
+                        },
+                    )
                     .then(
                         if (recordForBlur) {
                             Modifier.drawWithContent {
@@ -383,16 +508,27 @@ fun NewScreenLayout(
                         }
                     )
             ) {
-                val topBackdropHeightPx = (sheetOffset + overscrollOffset).coerceAtLeast(0f)
-                if (topBackdropHeightPx > 0f && thumbnailRequest != null) {
-                    val backdropHeightPx = peekHeightPx + overscrollOffset.coerceAtLeast(0f)
+                if (effectiveSheetOffset > 0f && thumbnailRequest != null) {
+                    val thumbnailHeightDp = with(density) {
+                        if (overscrollOffset != 0f) {
+                            effectiveSheetOffset.toDp()
+                        } else {
+                            peekHeightDp
+                        }
+                    }
+                    val thumbnailOffsetY = if (overscrollOffset != 0f) {
+                        0
+                    } else {
+                        (sheetOffset - peekHeightPx).coerceAtMost(0f).roundToInt()
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(with(density) { backdropHeightPx.toDp() })
+                            .height(thumbnailHeightDp)
                             .offset {
-                                IntOffset(0, (sheetOffset - peekHeightPx).coerceAtMost(0f).roundToInt())
+                                IntOffset(0, thumbnailOffsetY)
                             }
+                            .clipToBounds()
                             .background(colorPalette.mainBackground)
                     ) {
                         AsyncImage(
@@ -446,89 +582,60 @@ fun NewScreenLayout(
 
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight(unbounded = true, align = Alignment.Top)
-                        .offset {
-                            IntOffset(0, (sheetOffset - peekHeightPx + overscrollOffset).roundToInt())
-                        }
+                        .fillMaxSize()
                         .nestedScroll(nestedScrollConnection)
                 ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(with(density) { peekHeightPx.toDp() })
-                        .background(headerBrush)
-                        .draggable(
-                            orientation = Orientation.Vertical,
-                            onDragStarted = {
-                                scope.launch { overscrollAnimatable.stop() }
-                            },
-                            state = rememberDraggableState { delta ->
-                                var remaining = delta
-                                if (overscrollOffset > 0f && remaining < 0f) {
-                                    val newOverscroll =
-                                        (overscrollOffset + remaining).coerceAtLeast(0f)
-                                    remaining -= (newOverscroll - overscrollOffset)
-                                    overscrollOffset = newOverscroll
-                                } else if (overscrollOffset < 0f && remaining > 0f) {
-                                    val newOverscroll =
-                                        (overscrollOffset + remaining).coerceAtMost(0f)
-                                    remaining -= (newOverscroll - overscrollOffset)
-                                    overscrollOffset = newOverscroll
-                                }
-
-                                val newSheet = (sheetOffset + remaining).coerceIn(0f, peekHeightPx)
-                                val sheetDelta = newSheet - sheetOffset
-                                sheetOffset = newSheet
-                                remaining -= sheetDelta
-
-                                if (remaining != 0f) {
-                                    val resistance =
-                                        (1f - (abs(overscrollOffset) / maxOverscrollPx))
-                                            .coerceIn(0.12f, 0.55f)
-                                    overscrollOffset = (overscrollOffset + (remaining * resistance))
-                                        .coerceIn(-maxOverscrollPx, maxOverscrollPx)
-                                }
-                            },
-                            onDragStopped = { velocity ->
-                                val hitTopEdge = velocity > 200f && sheetOffset >= peekHeightPx - 1f
-                                val hitBottomEdge = velocity < -200f && sheetOffset <= 1f
-                                if (overscrollOffset != 0f || hitTopEdge || hitBottomEdge) {
-                                    val flingVelocity = (velocity * 0.35f).coerceIn(-2500f, 2500f)
-                                    springBack(flingVelocity)
-                                }
+                    val headerOverlayHeightDp = with(density) {
+                        if (overscrollOffset != 0f) {
+                            effectiveSheetOffset.toDp()
+                        } else {
+                            peekHeightDp
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(with(density) { effectiveSheetOffset.toDp() })
+                            .clipToBounds(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .wrapContentHeight(unbounded = true, align = Alignment.Bottom)
+                                .height(headerOverlayHeightDp)
+                                .background(headerBrush),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            if (!headerTitle.isNullOrBlank()) {
+                                Text(
+                                    text = headerTitle,
+                                    style = typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = colorPalette.text,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(
+                                        start = 24.dp,
+                                        end = 24.dp,
+                                        bottom = 12.dp,
+                                    )
+                                )
                             }
-                        ),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    if (!headerTitle.isNullOrBlank()) {
-                        Text(
-                            text = headerTitle,
-                            style = typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = colorPalette.text,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(
-                                start = 24.dp,
-                                end = 24.dp,
-                                bottom = 12.dp,
-                            )
-                        )
+                        }
+                    }
+
+                    footerHeaderContent?.invoke()
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .overscroll(overscrollEffect)
+                            .background(colorPalette.mainBackground)
+                    ) {
+                        content()
                     }
                 }
-
-                footerHeaderContent?.invoke()
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(viewportHeightDp)
-                        .background(colorPalette.mainBackground)
-                ) {
-                    content()
-                }
-            }
             }
 
             // Soft blur behind system status bar icons only (above TopAppBar icons)

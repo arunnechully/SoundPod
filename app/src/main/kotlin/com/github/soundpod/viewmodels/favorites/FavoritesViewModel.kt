@@ -206,6 +206,15 @@ class FavoritesViewModel : ViewModel() {
             }
     }
 
+    fun removeFavorite(songId: String) {
+        val updated = rawFavoriteSongs.value.filterNot { it.id == songId }
+        rawFavoriteSongs.value = updated
+        viewModelScope.launch(Dispatchers.IO) {
+            db.like(songId, null)
+            FavoritesJsonCache.write(appContext, updated)
+        }
+    }
+
     private fun buildSongSubtitle(song: Song): String = when {
         song.artistsText != null && song.durationText != null ->
             "${song.artistsText} • ${song.durationText}"

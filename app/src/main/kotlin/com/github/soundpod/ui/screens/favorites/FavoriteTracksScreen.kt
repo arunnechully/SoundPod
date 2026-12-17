@@ -1,10 +1,10 @@
 package com.github.soundpod.ui.screens.favorites
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberOverscrollEffect
+import androidx.compose.foundation.withoutVisualEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,63 +14,54 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconButtonShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.github.core.ui.LocalAppearance
-import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
-import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.ui.components.CustomDropdownMenu
-import com.github.soundpod.ui.components.InHistoryMediaItemMenu
 import com.github.soundpod.utils.forcePlayAtIndex
 import com.github.soundpod.utils.forcePlayFromBeginning
-import com.github.soundpod.viewmodels.favorites.FavoriteSongUiItem
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun FavoriteTracksScreen(
     onBackClick: () -> Unit,
@@ -85,11 +76,38 @@ fun FavoriteTracksScreen(
     val firstThumbnailUrl = viewModel.favoriteSongs
         .firstOrNull { !it.thumbnailUrl.isNullOrBlank() }
         ?.thumbnailUrl
+    val listState = rememberLazyListState()
+    var availableListHeightPx by remember { mutableFloatStateOf(0f) }
+    val canScroll by remember(listState) {
+        derivedStateOf {
+            val layoutInfo = listState.layoutInfo
+            val totalItems = layoutInfo.totalItemsCount
+            val visibleItems = layoutInfo.visibleItemsInfo
+            if (totalItems == 0 || visibleItems.isEmpty() || availableListHeightPx <= 0f) {
+                false
+            } else if (listState.canScrollBackward || listState.canScrollForward || (visibleItems.size < totalItems)) {
+                true
+            } else {
+                val contentBottomPx = visibleItems.last().let { it.offset + it.size } +
+                    layoutInfo.afterContentPadding
+                contentBottomPx > (availableListHeightPx + 2f)
+            }
+        }
+    }
+
+    val screenOverscrollEffect = rememberOverscrollEffect()
+    val listOverscrollEffect = remember(screenOverscrollEffect) {
+        screenOverscrollEffect?.withoutVisualEffect()
+    }
 
     NewScreenLayout(
         headerTitle = stringResource(R.string.favorite_tracks),
         thumbnailUrl = firstThumbnailUrl,
         onBackClick = onBackClick,
+        scrollEnabled = canScroll,
+        onAvailableListHeightPx = { availableListHeightPx = it },
+        overscrollEffect = screenOverscrollEffect,
+        isContentScrollable = { listState.canScrollForward || listState.canScrollBackward },
         actions = {
             val shareInteractionSource = remember { MutableInteractionSource() }
             val moreInteractionSource = remember { MutableInteractionSource() }
@@ -205,8 +223,9 @@ fun FavoriteTracksScreen(
             if (viewModel.isFavoritesLoaded) {
                 FavoriteSongsList(
                     viewModel = viewModel,
-                    onGoToAlbum = onGoToAlbum,
-                    onGoToArtist = onGoToArtist,
+                    listState = listState,
+                    scrollEnabled = canScroll,
+                    overscrollEffect = listOverscrollEffect,
                 )
             }
         }
@@ -214,23 +233,26 @@ fun FavoriteTracksScreen(
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
-@OptIn(ExperimentalAnimationApi::class)
 @Composable
 private fun FavoriteSongsList(
     viewModel: FavoritesViewModel,
-    onGoToAlbum: (String) -> Unit,
-    onGoToArtist: (String) -> Unit,
+    listState: LazyListState,
+    scrollEnabled: Boolean,
+    overscrollEffect: OverscrollEffect?,
 ) {
     val (colorPalette) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
-    val menuState = LocalMenuState.current
-    val playerPadding = LocalPlayerPadding.current
     val items = viewModel.favoriteSongItems
     val mediaItems = viewModel.favoriteMediaItems
     val thumbSizePx = viewModel.listThumbSizePx
+    val dividerColor = colorPalette.text.copy(alpha = 0.22f)
+    var revealedSongId by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
-        contentPadding = PaddingValues(top = 4.dp, bottom = playerPadding + 16.dp),
+        state = listState,
+        userScrollEnabled = scrollEnabled,
+        overscrollEffect = overscrollEffect,
+        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         if (items.isNotEmpty()) {
@@ -321,6 +343,12 @@ private fun FavoriteSongsList(
                         }
                     }
                 }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    thickness = 0.8.dp,
+                    color = dividerColor,
+                )
             }
         }
         itemsIndexed(
@@ -328,117 +356,40 @@ private fun FavoriteSongsList(
             key = { _, item -> item.song.id },
             contentType = { _, _ -> "song" },
         ) { index, item ->
-            val onOpenMenu = remember(item.song, onGoToAlbum, onGoToArtist) {
-                {
-                    menuState.display {
-                        InHistoryMediaItemMenu(
-                            song = item.song,
-                            onDismiss = menuState::hide,
-                            onGoToAlbum = onGoToAlbum,
-                            onGoToArtist = onGoToArtist,
-                        )
-                    }
+            Column(modifier = Modifier.animateItem()) {
+                FavoriteTracksItem(
+                    item = item,
+                    thumbSizePx = thumbSizePx,
+                    isRevealed = revealedSongId == item.song.id,
+                    onRevealChange = { revealed ->
+                        revealedSongId = if (revealed) {
+                            item.song.id
+                        } else if (revealedSongId == item.song.id) {
+                            null
+                        } else {
+                            revealedSongId
+                        }
+                    },
+                    onClick = {
+                        revealedSongId = null
+                        binder?.stopRadio()
+                        binder?.player?.forcePlayAtIndex(mediaItems, index)
+                    },
+                    onRemove = {
+                        if (revealedSongId == item.song.id) {
+                            revealedSongId = null
+                        }
+                        viewModel.removeFavorite(item.song.id)
+                    },
+                )
+                if (index < items.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 76.dp, end = 16.dp),
+                        thickness = 0.8.dp,
+                        color = dividerColor,
+                    )
                 }
             }
-            FavoriteSongRow(
-                item = item,
-                thumbSizePx = thumbSizePx,
-                onClick = {
-                    binder?.stopRadio()
-                    binder?.player?.forcePlayAtIndex(mediaItems, index)
-                },
-                onLongClick = onOpenMenu,
-            )
-        }
-    }
-}
-
-@Composable
-private fun FavoriteSongRow(
-    item: FavoriteSongUiItem,
-    thumbSizePx: Int,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    var showFallbackIcon by remember(item.thumbnailUrl) {
-        mutableStateOf(item.thumbnailUrl == null)
-    }
-    val imageRequest = remember(item.thumbnailUrl, thumbSizePx) {
-        item.thumbnailUrl?.let { url ->
-            ImageRequest.Builder(context)
-                .data(url)
-                .size(thumbSizePx)
-                .crossfade(false)
-                .build()
-        }
-    }
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 68.dp)
-            .clip(MaterialTheme.shapes.large)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(56.dp)
-                .clip(MaterialTheme.shapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            if (showFallbackIcon) {
-                Icon(
-                    painter = painterResource(R.drawable.app_icon),
-                    contentDescription = null,
-                    modifier = Modifier.size(28.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                )
-            }
-            if (imageRequest != null) {
-                AsyncImage(
-                    model = imageRequest,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    onSuccess = { showFallbackIcon = false },
-                    onError = { showFallbackIcon = true },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.song.title,
-                style = typography.bodyLarge,
-                lineHeight = 16.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (item.subtitle.isNotEmpty()) {
-                Text(
-                    text = item.subtitle,
-                    style = typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        IconButton(onClick = onLongClick) {
-            Icon(
-                imageVector = Icons.Outlined.MoreVert,
-                contentDescription = "More options",
-            )
         }
     }
 }
