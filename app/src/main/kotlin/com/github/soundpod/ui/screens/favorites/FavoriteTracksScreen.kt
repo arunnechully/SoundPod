@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerServiceBinder
@@ -63,6 +64,7 @@ import com.github.soundpod.R
 import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.utils.forcePlayAtIndex
 import com.github.soundpod.utils.forcePlayFromBeginning
+import com.github.soundpod.viewmodels.favorites.FavoriteSongUiItem
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.minutes
@@ -79,22 +81,22 @@ fun FavoriteTracksScreen(
     )
 ) {
     val (colorPalette) = LocalAppearance.current
-    val firstThumbnailUrl = viewModel.favoriteSongs
-        .firstOrNull { !it.thumbnailUrl.isNullOrBlank() }
-        ?.thumbnailUrl
+    val favoriteSongs = viewModel.favoriteSongs
+    val firstThumbnailUrl = favoriteSongs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
     val listState = rememberLazyListState()
     var availableListHeightPx by remember { mutableFloatStateOf(0f) }
-    val canScroll by remember(listState) {
+    val canScroll by remember {
         derivedStateOf {
             val layoutInfo = listState.layoutInfo
             val totalItems = layoutInfo.totalItemsCount
             val visibleItems = layoutInfo.visibleItemsInfo
-            !(totalItems == 0 || visibleItems.isEmpty() || availableListHeightPx <= 0f) && if (listState.canScrollBackward || listState.canScrollForward || (visibleItems.size < totalItems)) {
+            if (totalItems == 0 || visibleItems.isEmpty() || availableListHeightPx <= 0f) {
+                false
+            } else if (listState.canScrollBackward || listState.canScrollForward || visibleItems.size < totalItems) {
                 true
             } else {
-                val contentBottomPx = visibleItems.last().let { it.offset + it.size } +
-                        layoutInfo.afterContentPadding
-                contentBottomPx > (availableListHeightPx + 2f)
+                val last = visibleItems.last()
+                (last.offset + last.size + layoutInfo.afterContentPadding) > (availableListHeightPx + 2f)
             }
         }
     }
@@ -103,16 +105,17 @@ fun FavoriteTracksScreen(
     val listOverscrollEffect = remember(screenOverscrollEffect) {
         screenOverscrollEffect?.withoutVisualEffect()
     }
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val lastUpdatedAt = viewModel.lastUpdatedAt
-    LaunchedEffect(lastUpdatedAt) {
-        if (lastUpdatedAt == null) return@LaunchedEffect
+    val hasFavorites = favoriteSongs.isNotEmpty()
+    var nowMillis by remember(lastUpdatedAt) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(lastUpdatedAt, hasFavorites) {
+        if (lastUpdatedAt == null || !hasFavorites) return@LaunchedEffect
         while (true) {
             nowMillis = System.currentTimeMillis()
             delay(1.minutes)
         }
     }
-    val updatedSubtitle = if (viewModel.favoriteSongs.isNotEmpty() && lastUpdatedAt != null) {
+    val updatedSubtitle = if (hasFavorites && lastUpdatedAt != null) {
         val diffMs = (nowMillis - lastUpdatedAt).coerceAtLeast(0L)
         val totalMinutes = diffMs / 60_000L
         val totalHours = diffMs / 3_600_000L
@@ -127,19 +130,22 @@ fun FavoriteTracksScreen(
         null
     }
 
+    val onAvailableListHeightPx = remember { { value: Float -> availableListHeightPx = value } }
+    val isContentScrollable = remember { { listState.canScrollForward || listState.canScrollBackward } }
+
     NewScreenLayout(
         headerTitle = stringResource(R.string.favorite_tracks),
         headerSubtitle = updatedSubtitle,
         thumbnailUrl = firstThumbnailUrl,
         onBackClick = onBackClick,
         scrollEnabled = canScroll,
-        onAvailableListHeightPx = { availableListHeightPx = it },
+        onAvailableListHeightPx = onAvailableListHeightPx,
         overscrollEffect = screenOverscrollEffect,
-        isContentScrollable = { listState.canScrollForward || listState.canScrollBackward },
+        isContentScrollable = isContentScrollable,
         actions = {
             val shareInteractionSource = remember { MutableInteractionSource() }
             val moreInteractionSource = remember { MutableInteractionSource() }
-            var showDropDown by remember { mutableStateOf(value = false) }
+            var showDropDown by remember { mutableStateOf(false) }
             val actionButtonColors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = colorPalette.iconColor,
@@ -217,16 +223,14 @@ fun FavoriteTracksScreen(
                                 },
                             ) {
                                 DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = "Add to Playlist",
-                                                color = colorPalette.text,
-                                                style = typography.bodyLarge,
-                                            )
-                                        },
-                                onClick = {
-                                    showDropDown = false
-                                },
+                                    text = {
+                                        Text(
+                                            text = "Add to Playlist",
+                                            color = colorPalette.text,
+                                            style = typography.bodyLarge,
+                                        )
+                                    },
+                                    onClick = { showDropDown = false },
                                 )
                                 DropdownMenuItem(
                                     text = {
@@ -236,9 +240,7 @@ fun FavoriteTracksScreen(
                                             style = typography.bodyLarge,
                                         )
                                     },
-                                    onClick = {
-                                        showDropDown = false
-                                    },
+                                    onClick = { showDropDown = false },
                                 )
                             }
                         }
@@ -250,10 +252,14 @@ fun FavoriteTracksScreen(
         content = {
             if (viewModel.isFavoritesLoaded) {
                 FavoriteSongsList(
-                    viewModel = viewModel,
+                    items = viewModel.favoriteSongItems,
+                    mediaItems = viewModel.favoriteMediaItems,
+                    totalDurationSeconds = viewModel.totalFavoriteDurationSeconds,
+                    thumbSizePx = viewModel.listThumbSizePx,
                     listState = listState,
                     scrollEnabled = canScroll,
                     overscrollEffect = listOverscrollEffect,
+                    onRemoveFavorite = viewModel::removeFavorite,
                 )
             }
         }
@@ -263,17 +269,18 @@ fun FavoriteTracksScreen(
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun FavoriteSongsList(
-    viewModel: FavoritesViewModel,
+    items: List<FavoriteSongUiItem>,
+    mediaItems: List<MediaItem>,
+    totalDurationSeconds: Long,
+    thumbSizePx: Int,
     listState: LazyListState,
     scrollEnabled: Boolean,
     overscrollEffect: OverscrollEffect?,
+    onRemoveFavorite: (String) -> Unit,
 ) {
     val (colorPalette) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
-    val items = viewModel.favoriteSongItems
-    val mediaItems = viewModel.favoriteMediaItems
-    val thumbSizePx = viewModel.listThumbSizePx
-    val dividerColor = colorPalette.text.copy(alpha = 0.22f)
+    val dividerColor = remember(colorPalette.text) { colorPalette.text.copy(alpha = 0.22f) }
     var revealedSongId by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
@@ -296,6 +303,34 @@ private fun FavoriteSongsList(
                     containerColor = colorPalette.iconColor,
                     contentColor = colorPalette.background4,
                 )
+                val onShuffle = remember(mediaItems, binder) {
+                    {
+                        if (mediaItems.isNotEmpty()) {
+                            binder?.stopRadio()
+                            binder?.player?.forcePlayFromBeginning(mediaItems.shuffled())
+                        }
+                    }
+                }
+                val onPlay = remember(mediaItems, binder) {
+                    {
+                        if (mediaItems.isNotEmpty()) {
+                            binder?.stopRadio()
+                            binder?.player?.forcePlayFromBeginning(mediaItems)
+                        }
+                    }
+                }
+                val onDownload = remember(mediaItems, binder) {
+                    {
+                        val downloadManager = binder?.downloadManager
+                        if (downloadManager != null) {
+                            mediaItems.forEach { item ->
+                                if (!downloadManager.isDownloaded(item.mediaId)) {
+                                    downloadManager.download(item)
+                                }
+                            }
+                        }
+                    }
+                }
 
                 Box(
                     contentAlignment = Alignment.Center,
@@ -308,12 +343,7 @@ private fun FavoriteSongsList(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         FilledIconButton(
-                            onClick = {
-                                if (mediaItems.isNotEmpty()) {
-                                    binder?.stopRadio()
-                                    binder?.player?.forcePlayFromBeginning(mediaItems.shuffled())
-                                }
-                            },
+                            onClick = onShuffle,
                             shape = CircleShape,
                             colors = iconButtonColors,
                             modifier = Modifier.size(44.dp),
@@ -326,18 +356,12 @@ private fun FavoriteSongsList(
                         }
 
                         Button(
-                            onClick = {
-                                if (mediaItems.isNotEmpty()) {
-                                    binder?.stopRadio()
-                                    binder?.player?.forcePlayFromBeginning(mediaItems)
-                                }
-                            },
+                            onClick = onPlay,
                             shape = CircleShape,
                             colors = playButtonColors,
                             elevation = null,
                             contentPadding = PaddingValues(horizontal = 32.dp),
-                            modifier = Modifier
-                                .height(44.dp),
+                            modifier = Modifier.height(44.dp),
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.play),
@@ -347,19 +371,12 @@ private fun FavoriteSongsList(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = stringResource(id = R.string.play),
-                                style = typography.labelLarge
+                                style = typography.labelLarge,
                             )
                         }
 
                         FilledIconButton(
-                            onClick = {
-                                val downloadManager = binder?.downloadManager ?: return@FilledIconButton
-                                mediaItems.forEach { item ->
-                                    if (!downloadManager.isDownloaded(item.mediaId)) {
-                                        downloadManager.download(item)
-                                    }
-                                }
-                            },
+                            onClick = onDownload,
                             shape = CircleShape,
                             colors = iconButtonColors,
                             modifier = Modifier.size(44.dp),
@@ -391,12 +408,10 @@ private fun FavoriteSongsList(
                     thumbSizePx = thumbSizePx,
                     isRevealed = revealedSongId == item.song.id,
                     onRevealChange = { revealed ->
-                        revealedSongId = if (revealed) {
-                            item.song.id
-                        } else if (revealedSongId == item.song.id) {
-                            null
-                        } else {
-                            revealedSongId
+                        revealedSongId = when {
+                            revealed -> item.song.id
+                            revealedSongId == item.song.id -> null
+                            else -> revealedSongId
                         }
                     },
                     onClick = {
@@ -408,7 +423,7 @@ private fun FavoriteSongsList(
                         if (revealedSongId == item.song.id) {
                             revealedSongId = null
                         }
-                        viewModel.removeFavorite(item.song.id)
+                        onRemoveFavorite(item.song.id)
                     },
                 )
                 if (index < items.lastIndex) {
@@ -430,8 +445,7 @@ private fun FavoriteSongsList(
                     count = items.size,
                     items.size,
                 )
-                val totalSeconds = viewModel.totalFavoriteDurationSeconds
-                val totalMinutes = totalSeconds / 60L
+                val totalMinutes = totalDurationSeconds / 60L
                 val hours = (totalMinutes / 60L).toInt()
                 val minutes = (totalMinutes % 60L).toInt()
                 val durationText = when {
@@ -442,10 +456,10 @@ private fun FavoriteSongsList(
                     }
                     hours > 0 -> pluralStringResource(R.plurals.number_of_hours, hours, hours)
                     minutes > 0 -> pluralStringResource(R.plurals.number_of_minutes, minutes, minutes)
-                    totalSeconds > 0L -> pluralStringResource(
+                    totalDurationSeconds > 0L -> pluralStringResource(
                         R.plurals.number_of_seconds,
-                        totalSeconds.toInt(),
-                        totalSeconds.toInt(),
+                        totalDurationSeconds.toInt(),
+                        totalDurationSeconds.toInt(),
                     )
                     else -> null
                 }
