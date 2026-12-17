@@ -14,13 +14,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,6 +70,8 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -82,14 +82,17 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.github.core.ui.LocalAppearance
-import com.github.core.ui.favoritesIcon
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.R
 import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.ui.components.CustomDropdownMenuScope
 import com.github.soundpod.ui.navigation.LocalDeferHeavyContent
 import com.github.soundpod.utils.isLandscape
+import com.github.soundpod.utils.thumbnail
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -137,22 +140,20 @@ fun NewScreenLayout(
                 .padding(bottom = innerPadding.calculateBottomPadding() + playerPadding),
         ) {
             val fullHeightPx = constraints.maxHeight.toFloat()
-            val viewportWidthDp = maxWidth
             val viewportHeightDp = maxHeight
             val peekHeightPx = remember(fullHeightPx, landscape) {
                 if (landscape) {
-                    (fullHeightPx * 0.45f).coerceIn(
-                        with(density) { 180.dp.toPx() },
-                        with(density) { 250.dp.toPx() }
+                    (fullHeightPx * 0.50f).coerceIn(
+                        with(density) { 200.dp.toPx() },
+                        with(density) { 280.dp.toPx() }
                     )
                 } else {
-                    (fullHeightPx * 0.42f).coerceIn(
-                        with(density) { 320.dp.toPx() },
-                        with(density) { 440.dp.toPx() }
+                    (fullHeightPx * 0.50f).coerceIn(
+                        with(density) { 380.dp.toPx() },
+                        with(density) { 500.dp.toPx() }
                     )
                 }
             }
-            val peekHeightDp = with(density) { peekHeightPx.toDp() }
             val maxOverscrollPx = with(density) { 140.dp.toPx() }
 
             var sheetOffset by remember(peekHeightPx) { mutableFloatStateOf(peekHeightPx) }
@@ -192,9 +193,11 @@ fun NewScreenLayout(
                 }
             }
 
-            val useLightStatusBars by remember {
+            val useLightStatusBars by remember(thumbnailUrl) {
                 derivedStateOf {
-                    !colorPalette.isDark || (sheetOffset + overscrollOffset) > (topBarHeightPx * 0.5f)
+                    val overThumbnail = (!thumbnailUrl.isNullOrBlank()) &&
+                        ((sheetOffset + overscrollOffset) > (topBarHeightPx * 0.5f))
+                    !overThumbnail && !colorPalette.isDark
                 }
             }
 
@@ -309,18 +312,53 @@ fun NewScreenLayout(
 
             var showDropDown by remember { mutableStateOf(value = false) }
 
-            val headerBrush = remember(colorPalette.mainBackground) {
-                val fadeStart = 0.60f
-                val steps = 12
+            val context = LocalContext.current
+            var useFallbackThumbnail by remember(thumbnailUrl) { mutableStateOf(false) }
+            val resolvedThumbnailUrl = remember(thumbnailUrl, useFallbackThumbnail) {
+                if (useFallbackThumbnail) thumbnailUrl else thumbnailUrl?.thumbnail(512)
+            }
+            val thumbnailRequest = remember(resolvedThumbnailUrl) {
+                resolvedThumbnailUrl?.let { url ->
+                    ImageRequest.Builder(context)
+                        .data(url)
+                        .crossfade(enable = true)
+                        .build()
+                }
+            }
+
+            val blurMaskBrush = remember {
+                val blurStart = 0.62f
+                val blurFull = 0.92f
+                val steps = 14
                 val stops = buildList {
-                    add(0.0f to Color.White)
-                    add(fadeStart to Color.White)
+                    add(0.0f to Color.Transparent)
+                    add(blurStart to Color.Transparent)
                     for (i in 1..steps) {
                         val t = i.toFloat() / steps.toFloat()
                         val smoothT = t * t * (3f - (2f * t))
-                        val stopPos = fadeStart + ((1f - fadeStart) * t)
-                        add(stopPos to lerp(Color.White, colorPalette.mainBackground, smoothT))
+                        val stopPos = blurStart + ((blurFull - blurStart) * t)
+                        add(stopPos to Color.Black.copy(alpha = smoothT))
                     }
+                    add(1.0f to Color.Black)
+                }.toTypedArray()
+                Brush.verticalGradient(*stops)
+            }
+
+            val headerBrush = remember(colorPalette.mainBackground) {
+                val fadeStart = 0.66f
+                val fadeEnd = 1.0f
+                val transparentMainBg = colorPalette.mainBackground.copy(alpha = 0f)
+                val steps = 18
+                val stops = buildList {
+                    add(0.0f to transparentMainBg)
+                    add(fadeStart to transparentMainBg)
+                    for (i in 1..steps) {
+                        val t = i.toFloat() / steps.toFloat()
+                        val smoothT = t * t * (3f - (2f * t))
+                        val stopPos = fadeStart + ((fadeEnd - fadeStart) * t)
+                        add(stopPos to lerp(transparentMainBg, colorPalette.mainBackground, smoothT))
+                    }
+                    add(1.0f to colorPalette.mainBackground)
                 }.toTypedArray()
                 Brush.verticalGradient(*stops)
             }
@@ -346,13 +384,64 @@ fun NewScreenLayout(
                     )
             ) {
                 val topBackdropHeightPx = (sheetOffset + overscrollOffset).coerceAtLeast(0f)
-                if (topBackdropHeightPx > 0f) {
+                if (topBackdropHeightPx > 0f && thumbnailRequest != null) {
+                    val backdropHeightPx = peekHeightPx + overscrollOffset.coerceAtLeast(0f)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(with(density) { topBackdropHeightPx.toDp() })
-                            .background(Color.White)
-                    )
+                            .height(with(density) { backdropHeightPx.toDp() })
+                            .offset {
+                                IntOffset(0, (sheetOffset - peekHeightPx).coerceAtMost(0f).roundToInt())
+                            }
+                            .background(colorPalette.mainBackground)
+                    ) {
+                        AsyncImage(
+                            model = thumbnailRequest,
+                            contentDescription = headerTitle,
+                            contentScale = ContentScale.Crop,
+                            onError = {
+                                if (!useFallbackThumbnail && (resolvedThumbnailUrl != thumbnailUrl)) {
+                                    useFallbackThumbnail = true
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            AsyncImage(
+                                model = thumbnailRequest,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        compositingStrategy = CompositingStrategy.Offscreen
+                                    }
+                                    .drawWithContent {
+                                        drawContent()
+                                        drawRect(
+                                            brush = blurMaskBrush,
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
+                                    .blur(
+                                        radius = 22.dp,
+                                        edgeTreatment = BlurredEdgeTreatment.Rectangle,
+                                    ),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(statusBarHeight + 48.dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to Color.Black.copy(alpha = 0.24f),
+                                        0.6f to Color.Black.copy(alpha = 0.08f),
+                                        1.0f to Color.Transparent,
+                                    )
+                                )
+                        )
+                    }
                 }
 
                 Column(
@@ -410,40 +499,22 @@ fun NewScreenLayout(
                                 }
                             }
                         ),
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(
-                            top = statusBarHeight + (peekHeightDp * 0.04f),
-                            bottom = peekHeightDp * 0.12f,
-                        )
-                    ) {
-                        val heartIconSize = minOf(
-                            viewportWidthDp * 0.55f,
-                            viewportHeightDp * 0.25f,
-                        )
-
-                        Icon(
-                            painter = painterResource(id = R.drawable.heart),
-                            contentDescription = headerTitle,
-                            tint = colorPalette.favoritesIcon,
-                            modifier = Modifier.size(heartIconSize),
-                        )
-
-                        if (!headerTitle.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(25.dp))
-                            Text(
-                                text = headerTitle,
-                                style = typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = colorPalette.text,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 24.dp)
+                    if (!headerTitle.isNullOrBlank()) {
+                        Text(
+                            text = headerTitle,
+                            style = typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = colorPalette.text,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(
+                                start = 24.dp,
+                                end = 24.dp,
+                                bottom = 12.dp,
                             )
-                        }
+                        )
                     }
                 }
 
@@ -462,26 +533,33 @@ fun NewScreenLayout(
 
             // Soft blur behind system status bar icons only (above TopAppBar icons)
             if (statusBarHeight > 0.dp) {
-                val statusBarTint = lerp(
-                    Color.White,
-                    colorPalette.mainBackground,
-                    topBarScrimAlpha
-                )
+                val statusBarFadeBrush = remember {
+                    val fadeStart = 0.35f
+                    val steps = 10
+                    val stops = buildList {
+                        add(0.0f to Color.Black)
+                        add(fadeStart to Color.Black)
+                        for (i in 1..steps) {
+                            val t = i.toFloat() / steps.toFloat()
+                            val smoothT = t * t * (3f - (2f * t))
+                            val stopPos = fadeStart + ((1f - fadeStart) * t)
+                            add(stopPos to Color.Black.copy(alpha = 1f - smoothT))
+                        }
+                    }.toTypedArray()
+                    Brush.verticalGradient(*stops)
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(statusBarHeight + 16.dp)
+                        .height(statusBarHeight + 28.dp)
                         .graphicsLayer {
                             compositingStrategy = CompositingStrategy.Offscreen
                         }
                         .drawWithContent {
                             drawContent()
                             drawRect(
-                                brush = Brush.verticalGradient(
-                                    0.0f to Color.Black,
-                                    0.65f to Color.Black,
-                                    1.0f to Color.Transparent
-                                ),
+                                brush = statusBarFadeBrush,
                                 blendMode = BlendMode.DstIn
                             )
                         }
@@ -491,7 +569,7 @@ fun NewScreenLayout(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clipToBounds()
-                                .blur(radius = 14.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                                .blur(radius = 20.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
                                 .drawWithContent {
                                     drawLayer(contentLayer)
                                 }
@@ -499,20 +577,24 @@ fun NewScreenLayout(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(statusBarTint.copy(alpha = 0.25f))
+                                .background(
+                                    colorPalette.mainBackground.copy(alpha = 0.42f * topBarScrimAlpha)
+                                )
                         )
                     } else {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(statusBarTint.copy(alpha = 0.78f))
+                                .background(
+                                    colorPalette.mainBackground.copy(alpha = 0.82f * topBarScrimAlpha)
+                                )
                         )
                     }
                 }
             }
 
             val topBarContentColor = lerp(
-                Color(0xFF1C1C1E),
+                if (thumbnailUrl.isNullOrBlank()) colorPalette.text else Color.White,
                 colorPalette.text,
                 topBarScrimAlpha
             )

@@ -14,17 +14,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -63,9 +69,11 @@ import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.ui.components.InHistoryMediaItemMenu
 import com.github.soundpod.utils.forcePlayAtIndex
+import com.github.soundpod.utils.forcePlayFromBeginning
 import com.github.soundpod.viewmodels.favorites.FavoriteSongUiItem
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun FavoriteTracksScreen(
     onBackClick: () -> Unit,
@@ -77,9 +85,14 @@ fun FavoriteTracksScreen(
     )
 ) {
     val (colorPalette) = LocalAppearance.current
+    val binder = LocalPlayerServiceBinder.current
+    val firstThumbnailUrl = viewModel.favoriteSongs
+        .firstOrNull { !it.thumbnailUrl.isNullOrBlank() }
+        ?.thumbnailUrl
 
     NewScreenLayout(
         headerTitle = stringResource(R.string.favorite_tracks),
+        thumbnailUrl = firstThumbnailUrl,
         onBackClick = onBackClick,
         actions = {
             val shareInteractionSource = remember { MutableInteractionSource() }
@@ -192,6 +205,131 @@ fun FavoriteTracksScreen(
                 )
             }
         },
+        footerHeaderContent = {
+            val shuffleInteractionSource = remember { MutableInteractionSource() }
+            val playInteractionSource = remember { MutableInteractionSource() }
+            val downloadInteractionSource = remember { MutableInteractionSource() }
+            val groupIconButtonColors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = colorPalette.iconColor,
+            )
+            val playButtonColors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = colorPalette.text,
+            )
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colorPalette.mainBackground)
+                    .padding(top = 4.dp, bottom = 8.dp),
+            ) {
+                ButtonGroup(
+                    overflowIndicator = {},
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    customItem(
+                        buttonGroupContent = {
+                            FilledIconButton(
+                                onClick = {
+                                    val mediaItems = viewModel.favoriteMediaItems
+                                    if (mediaItems.isNotEmpty()) {
+                                        binder?.stopRadio()
+                                        binder?.player?.forcePlayFromBeginning(mediaItems.shuffled())
+                                    }
+                                },
+                                shapes = IconButtonShapes(
+                                    shape = ButtonGroupDefaults.connectedLeadingButtonShape,
+                                    pressedShape = ButtonGroupDefaults.connectedLeadingButtonPressShape,
+                                ),
+                                colors = groupIconButtonColors,
+                                interactionSource = shuffleInteractionSource,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .animateWidth(shuffleInteractionSource),
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.shuffle),
+                                    contentDescription = stringResource(id = R.string.shuffle),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                        menuContent = {},
+                    )
+
+                    customItem(
+                        buttonGroupContent = {
+                            Button(
+                                onClick = {
+                                    val mediaItems = viewModel.favoriteMediaItems
+                                    if (mediaItems.isNotEmpty()) {
+                                        binder?.stopRadio()
+                                        binder?.player?.forcePlayFromBeginning(mediaItems)
+                                    }
+                                },
+                                shapes = ButtonShapes(
+                                    shape = CircleShape,
+                                    pressedShape = ButtonGroupDefaults.connectedMiddleButtonPressShape,
+                                ),
+                                colors = playButtonColors,
+                                elevation = null,
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                interactionSource = playInteractionSource,
+                                modifier = Modifier
+                                    .height(44.dp)
+                                    .animateWidth(playInteractionSource),
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.play),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(id = R.string.play),
+                                    style = typography.labelLarge,
+                                )
+                            }
+                        },
+                        menuContent = {},
+                    )
+
+                    customItem(
+                        buttonGroupContent = {
+                            FilledIconButton(
+                                onClick = {
+                                    val downloadManager = binder?.downloadManager ?: return@FilledIconButton
+                                    viewModel.favoriteMediaItems.forEach { item ->
+                                        if (!downloadManager.isDownloaded(item.mediaId)) {
+                                            downloadManager.download(item)
+                                        }
+                                    }
+                                },
+                                shapes = IconButtonShapes(
+                                    shape = ButtonGroupDefaults.connectedTrailingButtonShape,
+                                    pressedShape = ButtonGroupDefaults.connectedTrailingButtonPressShape,
+                                ),
+                                colors = groupIconButtonColors,
+                                interactionSource = downloadInteractionSource,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .animateWidth(downloadInteractionSource),
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.download),
+                                    contentDescription = stringResource(id = R.string.download),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                        menuContent = {},
+                    )
+                }
+            }
+        },
         content = {
             if (viewModel.isFavoritesLoaded) {
                 FavoriteSongsList(
@@ -252,7 +390,6 @@ private fun FavoriteSongsList(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FavoriteSongRow(
     item: FavoriteSongUiItem,

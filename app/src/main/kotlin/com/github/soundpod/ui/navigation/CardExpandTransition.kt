@@ -228,7 +228,6 @@ fun FavoriteCardExpandOverlay(
         val startBounds = active.boundsInHost
         val startCornerPx = with(density) { active.cornerRadius.toPx() }
 
-        // Subtle backdrop scrim rendered in draw phase (zero recompositions per frame)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -239,8 +238,6 @@ fun FavoriteCardExpandOverlay(
                     }
                 },
         )
-
-        // Expanding container styled like SharedPlayer.kt; layout/graphics updates stay out of composition
         Box(
             modifier = Modifier
                 .offset {
