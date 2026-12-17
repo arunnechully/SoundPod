@@ -2,6 +2,7 @@ package com.github.soundpod.viewmodels.favorites
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -44,10 +45,12 @@ private data class PreparedFavoriteTracks(
     val songs: List<Song>,
     val items: List<FavoriteSongUiItem>,
     val mediaItems: List<MediaItem>,
+    val totalDurationSeconds: Long,
 )
 
 class FavoritesViewModel : ViewModel() {
     private val rawFavoriteSongs = MutableStateFlow<List<Song>>(emptyList())
+    private val lastUpdatedAtFlow = MutableStateFlow<Long?>(null)
     private val prewarmedUrls = HashSet<String>()
 
     val listThumbSizePx: Int =
@@ -58,6 +61,10 @@ class FavoritesViewModel : ViewModel() {
     var favoriteSongItems: List<FavoriteSongUiItem> by mutableStateOf(emptyList())
         private set
     var favoriteMediaItems: List<MediaItem> by mutableStateOf(emptyList())
+        private set
+    var totalFavoriteDurationSeconds: Long by mutableLongStateOf(0L)
+        private set
+    var lastUpdatedAt: Long? by mutableStateOf(null)
         private set
     var isFavoritesLoaded: Boolean by mutableStateOf(false)
         private set
@@ -72,11 +79,22 @@ class FavoritesViewModel : ViewModel() {
     var sortOrder by mutableStateOf(SortOrder.Ascending)
 
     init {
+        viewModelScope.launch {
+            lastUpdatedAtFlow.collectLatest { timestamp ->
+                lastUpdatedAt = timestamp
+            }
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
             val cachedFromJson = FavoritesJsonCache.read(appContext)
             var currentSongs: List<Song> = cachedFromJson ?: db.favoritesOnce().also { generated ->
                 FavoritesJsonCache.write(appContext, generated)
             }
+            val initialUpdatedAt = FavoritesJsonCache.readLastUpdatedAt(appContext)
+                ?: currentSongs.mapNotNull { it.likedAt }.maxOrNull()?.also { latestLikedAt ->
+                    FavoritesJsonCache.writeLastUpdatedAt(appContext, latestLikedAt)
+                }
+            lastUpdatedAtFlow.value = initialUpdatedAt
             rawFavoriteSongs.value = currentSongs
             prewarmThumbnails(currentSongs)
 
@@ -123,6 +141,9 @@ class FavoritesViewModel : ViewModel() {
 
                 currentSongs = updatedSongs
                 rawFavoriteSongs.value = updatedSongs
+                val updatedAt = System.currentTimeMillis()
+                lastUpdatedAtFlow.value = updatedAt
+                FavoritesJsonCache.writeLastUpdatedAt(appContext, updatedAt)
                 FavoritesJsonCache.write(appContext, updatedSongs)
                 prewarmThumbnails(updatedSongs)
             }
@@ -154,16 +175,19 @@ class FavoritesViewModel : ViewModel() {
                         )
                     }
                     val mediaItems = finalList.map(Song::asMediaItem)
+                    val totalDurationSeconds = finalList.sumOf { parseDurationSeconds(it.durationText) }
                     PreparedFavoriteTracks(
                         songs = finalList,
                         items = uiItems,
                         mediaItems = mediaItems,
+                        totalDurationSeconds = totalDurationSeconds,
                     )
                 }
             }.collectLatest { prepared ->
                 favoriteSongs = prepared.songs
                 favoriteSongItems = prepared.items
                 favoriteMediaItems = prepared.mediaItems
+                totalFavoriteDurationSeconds = prepared.totalDurationSeconds
                 isFavoritesLoaded = true
             }
         }
@@ -208,9 +232,12 @@ class FavoritesViewModel : ViewModel() {
 
     fun removeFavorite(songId: String) {
         val updated = rawFavoriteSongs.value.filterNot { it.id == songId }
+        val updatedAt = System.currentTimeMillis()
         rawFavoriteSongs.value = updated
+        lastUpdatedAtFlow.value = updatedAt
         viewModelScope.launch(Dispatchers.IO) {
             db.like(songId, null)
+            FavoritesJsonCache.writeLastUpdatedAt(appContext, updatedAt)
             FavoritesJsonCache.write(appContext, updated)
         }
     }
@@ -221,5 +248,16 @@ class FavoritesViewModel : ViewModel() {
         song.artistsText != null -> song.artistsText
         song.durationText != null -> song.durationText
         else -> ""
+    }
+
+    private fun parseDurationSeconds(durationText: String?): Long {
+        val raw = durationText?.trim()?.takeIf { it.isNotEmpty() } ?: return 0L
+        val parts = raw.split(":").mapNotNull { it.toLongOrNull() }
+        return when (parts.size) {
+            1 -> parts[0].coerceAtLeast(0L)
+            2 -> (parts[0] * 60L + parts[1]).coerceAtLeast(0L)
+            3 -> (parts[0] * 3600L + parts[1] * 60L + parts[2]).coerceAtLeast(0L)
+            else -> 0L
+        }
     }
 }

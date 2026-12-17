@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import java.io.File
+import androidx.core.content.edit
 
 @Serializable
 private data class CachedFavoriteSong(
@@ -48,6 +49,8 @@ private data class CachedFavoriteSong(
 @OptIn(ExperimentalSerializationApi::class)
 object FavoritesJsonCache {
     private const val CACHE_FILE_NAME = "favorites_tracks.json"
+    private const val PREFS_NAME = "favorites_cache_prefs"
+    private const val KEY_LAST_UPDATED_AT = "last_updated_at"
     private val json = Json {
         ignoreUnknownKeys = true
     }
@@ -82,5 +85,18 @@ object FavoritesJsonCache {
                 temp.delete()
             }
         }
+    }
+
+    fun readLastUpdatedAt(context: Context): Long? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.contains(KEY_LAST_UPDATED_AT)) return null
+        return prefs.getLong(KEY_LAST_UPDATED_AT, 0L).takeIf { it > 0L }
+    }
+
+    fun writeLastUpdatedAt(context: Context, timestampMillis: Long) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit {
+                putLong(KEY_LAST_UPDATED_AT, timestampMillis)
+            }
     }
 }

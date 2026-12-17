@@ -37,18 +37,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -60,6 +64,8 @@ import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.utils.forcePlayAtIndex
 import com.github.soundpod.utils.forcePlayFromBeginning
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.minutes
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -99,9 +105,33 @@ fun FavoriteTracksScreen(
     val listOverscrollEffect = remember(screenOverscrollEffect) {
         screenOverscrollEffect?.withoutVisualEffect()
     }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val lastUpdatedAt = viewModel.lastUpdatedAt
+    LaunchedEffect(lastUpdatedAt) {
+        if (lastUpdatedAt == null) return@LaunchedEffect
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(1.minutes)
+        }
+    }
+    val updatedSubtitle = if (viewModel.favoriteSongs.isNotEmpty() && lastUpdatedAt != null) {
+        val diffMs = (nowMillis - lastUpdatedAt).coerceAtLeast(0L)
+        val totalMinutes = diffMs / 60_000L
+        val totalHours = diffMs / 3_600_000L
+        val totalDays = diffMs / 86_400_000L
+        when {
+            totalMinutes < 1L -> stringResource(R.string.updated_just_now)
+            totalMinutes < 60L -> stringResource(R.string.updated_ago, "${totalMinutes}m")
+            totalHours < 24L -> stringResource(R.string.updated_ago, "${totalHours}h")
+            else -> stringResource(R.string.updated_ago, "${totalDays}d")
+        }
+    } else {
+        null
+    }
 
     NewScreenLayout(
         headerTitle = stringResource(R.string.favorite_tracks),
+        headerSubtitle = updatedSubtitle,
         thumbnailUrl = firstThumbnailUrl,
         onBackClick = onBackClick,
         scrollEnabled = canScroll,
@@ -265,8 +295,8 @@ private fun FavoriteSongsList(
                     contentColor = colorPalette.iconColor,
                 )
                 val playButtonColors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = colorPalette.text,
+                    containerColor = colorPalette.iconColor,
+                    contentColor = colorPalette.background4,
                 )
 
                 Box(
@@ -307,8 +337,9 @@ private fun FavoriteSongsList(
                             shape = CircleShape,
                             colors = playButtonColors,
                             elevation = null,
-                            contentPadding = PaddingValues(horizontal = 28.dp),
-                            modifier = Modifier.height(44.dp),
+                            contentPadding = PaddingValues(horizontal = 32.dp),
+                            modifier = Modifier
+                                .height(44.dp),
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.play),
@@ -318,7 +349,7 @@ private fun FavoriteSongsList(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = stringResource(id = R.string.play),
-                                style = typography.labelLarge,
+                                style = typography.labelLarge
                             )
                         }
 
@@ -389,6 +420,51 @@ private fun FavoriteSongsList(
                         color = dividerColor,
                     )
                 }
+            }
+        }
+        if (items.isNotEmpty()) {
+            item(
+                key = "summary_footer",
+                contentType = "summary",
+            ) {
+                val songCountText = pluralStringResource(
+                    id = R.plurals.number_of_songs,
+                    count = items.size,
+                    items.size,
+                )
+                val totalSeconds = viewModel.totalFavoriteDurationSeconds
+                val totalMinutes = totalSeconds / 60L
+                val hours = (totalMinutes / 60L).toInt()
+                val minutes = (totalMinutes % 60L).toInt()
+                val durationText = when {
+                    hours > 0 && minutes > 0 -> {
+                        val hoursPart = pluralStringResource(R.plurals.number_of_hours, hours, hours)
+                        val minutesPart = pluralStringResource(R.plurals.number_of_minutes, minutes, minutes)
+                        "$hoursPart $minutesPart"
+                    }
+                    hours > 0 -> pluralStringResource(R.plurals.number_of_hours, hours, hours)
+                    minutes > 0 -> pluralStringResource(R.plurals.number_of_minutes, minutes, minutes)
+                    totalSeconds > 0L -> pluralStringResource(
+                        R.plurals.number_of_seconds,
+                        totalSeconds.toInt(),
+                        totalSeconds.toInt(),
+                    )
+                    else -> null
+                }
+                val summaryText = if (durationText != null) {
+                    "$songCountText, $durationText"
+                } else {
+                    songCountText
+                }
+                Text(
+                    text = summaryText,
+                    style = typography.bodySmall,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                )
             }
         }
     }

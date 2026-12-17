@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -120,6 +121,7 @@ fun NewScreenLayout(
     backIcon: Int = R.drawable.arrow_back,
     shape: Shape = MaterialTheme.shapes.extraLarge,
     headerTitle: String? = null,
+    headerSubtitle: String? = null,
     scrollEnabled: Boolean = true,
     onAvailableListHeightPx: ((Float) -> Unit)? = null,
     overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
@@ -607,19 +609,34 @@ fun NewScreenLayout(
                             contentAlignment = Alignment.BottomCenter,
                         ) {
                             if (!headerTitle.isNullOrBlank()) {
-                                Text(
-                                    text = headerTitle,
-                                    style = typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = colorPalette.text,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier.padding(
                                         start = 24.dp,
                                         end = 24.dp,
-                                        bottom = 12.dp,
+                                        bottom = 10.dp,
+                                    ),
+                                ) {
+                                    Text(
+                                        text = headerTitle,
+                                        style = typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = colorPalette.text,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                )
+                                    if (!headerSubtitle.isNullOrBlank()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = headerSubtitle,
+                                            style = typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
