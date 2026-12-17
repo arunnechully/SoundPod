@@ -44,6 +44,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -51,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -81,10 +83,12 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.github.core.ui.LocalAppearance
+import com.github.core.ui.favoritesIcon
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.R
 import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.ui.components.CustomDropdownMenuScope
+import com.github.soundpod.ui.navigation.LocalDeferHeavyContent
 import com.github.soundpod.utils.isLandscape
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -133,6 +137,7 @@ fun NewScreenLayout(
                 .padding(bottom = innerPadding.calculateBottomPadding() + playerPadding),
         ) {
             val fullHeightPx = constraints.maxHeight.toFloat()
+            val viewportWidthDp = maxWidth
             val viewportHeightDp = maxHeight
             val peekHeightPx = remember(fullHeightPx, landscape) {
                 if (landscape) {
@@ -141,12 +146,13 @@ fun NewScreenLayout(
                         with(density) { 250.dp.toPx() }
                     )
                 } else {
-                    (fullHeightPx * 0.40f).coerceIn(
-                        with(density) { 300.dp.toPx() },
-                        with(density) { 420.dp.toPx() }
+                    (fullHeightPx * 0.42f).coerceIn(
+                        with(density) { 320.dp.toPx() },
+                        with(density) { 440.dp.toPx() }
                     )
                 }
             }
+            val peekHeightDp = with(density) { peekHeightPx.toDp() }
             val maxOverscrollPx = with(density) { 140.dp.toPx() }
 
             var sheetOffset by remember(peekHeightPx) { mutableFloatStateOf(peekHeightPx) }
@@ -186,14 +192,24 @@ fun NewScreenLayout(
                 }
             }
 
-            // Keep system status bar icons dark on the white header, then restore theme appearance as list scrolls under it
             val useLightStatusBars by remember {
                 derivedStateOf {
                     !colorPalette.isDark || (sheetOffset + overscrollOffset) > (topBarHeightPx * 0.5f)
                 }
             }
 
-            if (!view.isInEditMode) {
+            val deferParent = LocalDeferHeavyContent.current
+            var enablePostSettleEffects by remember { mutableStateOf(!deferParent) }
+            LaunchedEffect(deferParent) {
+                if (deferParent) {
+                    enablePostSettleEffects = false
+                } else {
+                    withFrameNanos { }
+                    enablePostSettleEffects = true
+                }
+            }
+
+            if (!view.isInEditMode && enablePostSettleEffects) {
                 DisposableEffect(view, useLightStatusBars, colorPalette.isDark) {
                     val window = view.context.findActivity()?.window
                     val controller = window?.let { WindowCompat.getInsetsController(it, view) }
@@ -309,7 +325,8 @@ fun NewScreenLayout(
                 Brush.verticalGradient(*stops)
             }
 
-            val recordForBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            val recordForBlur =
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) && enablePostSettleEffects
             val contentLayer = rememberGraphicsLayer()
 
             Box(
@@ -328,7 +345,6 @@ fun NewScreenLayout(
                         }
                     )
             ) {
-                // Keep top backdrop white behind the header (including when pulling down in overscroll)
                 val topBackdropHeightPx = (sheetOffset + overscrollOffset).coerceAtLeast(0f)
                 if (topBackdropHeightPx > 0f) {
                     Box(
@@ -339,7 +355,6 @@ fun NewScreenLayout(
                     )
                 }
 
-                // Single unified container moving white heart header and themed song list together
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -401,25 +416,28 @@ fun NewScreenLayout(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(
-                            top = statusBarHeight + 16.dp,
-                            bottom = if (landscape) 24.dp else 56.dp
+                            top = statusBarHeight + (peekHeightDp * 0.04f),
+                            bottom = peekHeightDp * 0.12f,
                         )
                     ) {
-                        val heartIconSize = if (landscape) 72.dp else 104.dp
+                        val heartIconSize = minOf(
+                            viewportWidthDp * 0.55f,
+                            viewportHeightDp * 0.25f,
+                        )
 
                         Icon(
                             painter = painterResource(id = R.drawable.heart),
                             contentDescription = headerTitle,
-                            tint = Color(0xFFFA243C),
-                            modifier = Modifier.size(heartIconSize)
+                            tint = colorPalette.favoritesIcon,
+                            modifier = Modifier.size(heartIconSize),
                         )
 
                         if (!headerTitle.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(25.dp))
                             Text(
                                 text = headerTitle,
                                 style = typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = Color(0xFF1C1C1E),
+                                color = colorPalette.text,
                                 textAlign = TextAlign.Center,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,

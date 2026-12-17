@@ -1,6 +1,10 @@
 package com.github.soundpod.ui.screens.album
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -23,6 +27,7 @@ import androidx.media3.common.util.UnstableApi
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
 import com.github.soundpod.ui.components.common.ParallaxScreenLayout
+import com.github.soundpod.ui.navigation.LocalDeferHeavyContent
 import com.github.soundpod.viewmodels.AlbumViewModel
 
 @UnstableApi
@@ -129,10 +134,17 @@ fun AlbumScreen(
         thumbnailUrl = album?.thumbnailUrl,
         headerTitle = album?.title.orEmpty(),
         content = {
-            AlbumSongs(
-                browseId = browseId,
-                onGoToArtist = onGoToArtist
-            )
+            val deferContent = LocalDeferHeavyContent.current
+            AnimatedVisibility(
+                visible = !deferContent,
+                enter = fadeIn(animationSpec = tween(durationMillis = 160)),
+                exit = ExitTransition.None,
+            ) {
+                AlbumSongs(
+                    browseId = browseId,
+                    onGoToArtist = onGoToArtist
+                )
+            }
         },
         onBackClick = onBack,
     )

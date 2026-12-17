@@ -1,21 +1,33 @@
 package com.github.soundpod.ui.screens.favorites
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconButtonShapes
 import androidx.compose.material3.MaterialTheme
@@ -28,38 +40,42 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
-import com.github.soundpod.enums.SongSortBy
 import com.github.soundpod.models.LocalMenuState
-import com.github.soundpod.models.Song
 import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.ui.components.InHistoryMediaItemMenu
-import com.github.soundpod.ui.components.common.SortingHeader
-import com.github.soundpod.ui.items.LocalSongItem
-import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.forcePlayAtIndex
+import com.github.soundpod.viewmodels.favorites.FavoriteSongUiItem
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
 
-@OptIn(ExperimentalAnimationApi::class)
 @Composable
 fun FavoriteTracksScreen(
     onBackClick: () -> Unit,
     onGoToAlbum: (String) -> Unit,
     onGoToArtist: (String) -> Unit,
-    viewModel: FavoritesViewModel = viewModel()
+    viewModel: FavoritesViewModel = viewModel(
+        viewModelStoreOwner = (LocalActivity.current as? ViewModelStoreOwner)
+            ?: checkNotNull(LocalViewModelStoreOwner.current)
+    )
 ) {
-    val binder = LocalPlayerServiceBinder.current
-    val menuState = LocalMenuState.current
-    val playerPadding = LocalPlayerPadding.current
-    val songs = viewModel.favoriteSongs
     val (colorPalette) = LocalAppearance.current
 
     NewScreenLayout(
@@ -177,54 +193,152 @@ fun FavoriteTracksScreen(
             }
         },
         content = {
-            LazyColumn(
-                contentPadding = PaddingValues(top = 12.dp, bottom = playerPadding + 16.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-//                item(key = "header") {
-//                    SortingHeader(
-//                        sortBy = viewModel.sortBy,
-//                        changeSortBy = { viewModel.sortBy = it },
-//                        sortByEntries = SongSortBy.entries.toList(),
-//                        onPlayClick = {
-//                            binder?.stopRadio()
-//                            binder?.player?.forcePlayAtIndex(songs.map(Song::asMediaItem), 0)
-//                        },
-//                        onShuffleClick = {
-//                            binder?.stopRadio()
-//                            binder?.player?.forcePlayAtIndex(
-//                                songs.shuffled().map(Song::asMediaItem), 0
-//                            )
-//                        }
-//                    )
-//                }
-
-                itemsIndexed(
-                    items = songs,
-                    key = { _, song -> song.id }
-                ) { index, song ->
-                    LocalSongItem(
-                        song = song,
-                        onClick = {
-                            binder?.stopRadio()
-                            binder?.player?.forcePlayAtIndex(
-                                songs.map(Song::asMediaItem),
-                                index
-                            )
-                        },
-                        onLongClick = {
-                            menuState.display {
-                                InHistoryMediaItemMenu(
-                                    song = song,
-                                    onDismiss = menuState::hide,
-                                    onGoToAlbum = onGoToAlbum,
-                                    onGoToArtist = onGoToArtist
-                                )
-                            }
-                        }
-                    )
-                }
+            if (viewModel.isFavoritesLoaded) {
+                FavoriteSongsList(
+                    viewModel = viewModel,
+                    onGoToAlbum = onGoToAlbum,
+                    onGoToArtist = onGoToArtist,
+                )
             }
         }
     )
+}
+
+@OptIn(ExperimentalAnimationApi::class)
+@Composable
+private fun FavoriteSongsList(
+    viewModel: FavoritesViewModel,
+    onGoToAlbum: (String) -> Unit,
+    onGoToArtist: (String) -> Unit,
+) {
+    val binder = LocalPlayerServiceBinder.current
+    val menuState = LocalMenuState.current
+    val playerPadding = LocalPlayerPadding.current
+    val items = viewModel.favoriteSongItems
+    val mediaItems = viewModel.favoriteMediaItems
+    val thumbSizePx = viewModel.listThumbSizePx
+
+    LazyColumn(
+        contentPadding = PaddingValues(top = 12.dp, bottom = playerPadding + 16.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        itemsIndexed(
+            items = items,
+            key = { _, item -> item.song.id },
+            contentType = { _, _ -> "song" },
+        ) { index, item ->
+            val onOpenMenu = remember(item.song, onGoToAlbum, onGoToArtist) {
+                {
+                    menuState.display {
+                        InHistoryMediaItemMenu(
+                            song = item.song,
+                            onDismiss = menuState::hide,
+                            onGoToAlbum = onGoToAlbum,
+                            onGoToArtist = onGoToArtist,
+                        )
+                    }
+                }
+            }
+            FavoriteSongRow(
+                item = item,
+                thumbSizePx = thumbSizePx,
+                onClick = {
+                    binder?.stopRadio()
+                    binder?.player?.forcePlayAtIndex(mediaItems, index)
+                },
+                onLongClick = onOpenMenu,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FavoriteSongRow(
+    item: FavoriteSongUiItem,
+    thumbSizePx: Int,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    var showFallbackIcon by remember(item.thumbnailUrl) {
+        mutableStateOf(item.thumbnailUrl == null)
+    }
+    val imageRequest = remember(item.thumbnailUrl, thumbSizePx) {
+        item.thumbnailUrl?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(thumbSizePx)
+                .crossfade(false)
+                .build()
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .clip(MaterialTheme.shapes.large)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(56.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            if (showFallbackIcon) {
+                Icon(
+                    painter = painterResource(R.drawable.app_icon),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                )
+            }
+            if (imageRequest != null) {
+                AsyncImage(
+                    model = imageRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { showFallbackIcon = false },
+                    onError = { showFallbackIcon = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(16.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.song.title,
+                style = typography.bodyLarge,
+                lineHeight = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.subtitle.isNotEmpty()) {
+                Text(
+                    text = item.subtitle,
+                    style = typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        IconButton(onClick = onLongClick) {
+            Icon(
+                imageVector = Icons.Outlined.MoreVert,
+                contentDescription = "More options",
+            )
+        }
+    }
 }

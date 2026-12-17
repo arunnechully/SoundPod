@@ -74,7 +74,6 @@ import com.github.soundpod.github.UpdateCheckWorker
 import com.github.soundpod.ui.navigation.MainNavigation
 import com.github.soundpod.ui.navigation.Routes
 import com.github.soundpod.ui.navigation.SettingsDestinations
-import com.github.soundpod.ui.screens.home.FavoritesTracksFragment
 import com.github.soundpod.ui.screens.home.HistoryFragment
 import com.github.soundpod.ui.screens.player.SharedPlayer
 import com.github.soundpod.ui.screens.search.SearchFragment
@@ -291,7 +290,10 @@ class MainActivity : FragmentActivity() {
                                             context.startActivity(intent)
                                         },
                                         onNavigateToFavoritesTracks = {
-                                            openFavoritesFragment()
+                                            navController.navigate(route = Routes.FavoriteTracks) {
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
                                         },
                                         onNavigateToSearch = {
                                             openSearchFragment()
@@ -495,23 +497,6 @@ class MainActivity : FragmentActivity() {
             )
             .replace(R.id.search_fragment_container, HistoryFragment(), HistoryFragment.TAG)
             .addToBackStack(HistoryFragment.TAG)
-            .commit()
-    }
-
-    private fun openFavoritesFragment() {
-        if (supportFragmentManager.isStateSaved) return
-        if (supportFragmentManager.findFragmentByTag(FavoritesTracksFragment.TAG) != null) return
-
-        supportFragmentManager.beginTransaction()
-            .setReorderingAllowed(true)
-            .setCustomAnimations(
-                R.animator.search_enter,
-                0,
-                0,
-                R.animator.search_pop_exit
-            )
-            .replace(R.id.search_fragment_container, FavoritesTracksFragment(), FavoritesTracksFragment.TAG)
-            .addToBackStack(FavoritesTracksFragment.TAG)
             .commit()
     }
 

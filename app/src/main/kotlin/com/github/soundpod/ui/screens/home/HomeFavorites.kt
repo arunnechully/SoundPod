@@ -1,5 +1,6 @@
 package com.github.soundpod.ui.screens.home
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,23 +17,33 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
-import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.FavoritesCard
+import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.common.StaticScreenLayout
-import com.github.soundpod.utils.asMediaItem
+import com.github.soundpod.ui.navigation.FavoriteExpandTarget
+import com.github.soundpod.ui.navigation.LocalCardExpandController
 import com.github.soundpod.utils.forcePlayFromBeginning
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
+
+private class CardCoordinatesHolder {
+    var coordinates: LayoutCoordinates? = null
+}
 
 @Composable
 fun HomeFavorites(
@@ -43,7 +54,10 @@ fun HomeFavorites(
     isEmbedded: Boolean = false
 ) {
     val binder = LocalPlayerServiceBinder.current
-    val viewModel: FavoritesViewModel = viewModel()
+    val viewModel: FavoritesViewModel = viewModel(
+        viewModelStoreOwner = (LocalActivity.current as? ViewModelStoreOwner)
+            ?: checkNotNull(LocalViewModelStoreOwner.current)
+    )
 
     val content = @Composable {
         FavoritesMainContent(
@@ -53,7 +67,7 @@ fun HomeFavorites(
             onFavoriteArtistClick = onFavoriteArtistClick,
             onPlayTracks = {
                 binder?.stopRadio()
-                binder?.player?.forcePlayFromBeginning(viewModel.favoriteSongs.map { it.asMediaItem })
+                binder?.player?.forcePlayFromBeginning(viewModel.favoriteMediaItems)
             }
         )
     }
@@ -111,6 +125,7 @@ fun FavoritesMainContent(
         }
     } else {
         val playerPadding = LocalPlayerPadding.current
+        val expandController = LocalCardExpandController.current
 
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 150.dp),
@@ -125,20 +140,38 @@ fun FavoritesMainContent(
             modifier = Modifier.fillMaxSize()
         ) {
             if (viewModel.favoriteSongs.isNotEmpty()) {
-                item {
+                item(key = "favorite_tracks") {
                     val songCount = viewModel.favoriteSongs.size
-                    FavoritesCard(
-                        title = stringResource(R.string.favorite_tracks),
-                        subtitle = pluralStringResource(
-                            id = R.plurals.number_of_songs,
-                            count = songCount,
+                    val title = stringResource(R.string.favorite_tracks)
+                    val subtitle = pluralStringResource(
+                        id = R.plurals.number_of_songs,
+                        count = songCount,
+                        songCount
+                    )
+                    val thumbnailUrls = viewModel.favoriteSongs
+                        .mapNotNull { it.thumbnailUrl }
+                        .take(1)
+                    val coordsHolder = remember { CardCoordinatesHolder() }
 
-                            songCount
-                        ),
+                    FavoritesCard(
+                        modifier = Modifier.onGloballyPositioned { coordsHolder.coordinates = it },
+                        title = title,
+                        subtitle = subtitle,
                         icon = IconSource.Vector(imageVector = Icons.Default.MusicNote),
-                        thumbnailUrls = viewModel.favoriteSongs.mapNotNull { it.thumbnailUrl }
-                            .take(1),
-                        onClick = onFavoriteTracksClick,
+                        thumbnailUrls = thumbnailUrls,
+                        onClick = {
+                            val opened = expandController?.open(
+                                target = FavoriteExpandTarget.FavoriteTracks,
+                                cardCoordinates = coordsHolder.coordinates,
+                                cardColor = colorPalette.cardColor,
+                                title = title,
+                                subtitle = subtitle,
+                                thumbnailUrl = thumbnailUrls.firstOrNull(),
+                            ) == true
+                            if (!opened) {
+                                onFavoriteTracksClick()
+                            }
+                        },
                         onPlayClick = onPlayTracks
                     )
                 }
@@ -148,12 +181,30 @@ fun FavoritesMainContent(
                 items = viewModel.favoriteAlbums,
                 key = { "album_${it.id}" }
             ) { album ->
+                val title = album.title ?: ""
+                val label = stringResource(R.string.album)
+                val thumbnailUrls = listOfNotNull(album.thumbnailUrl)
+                val coordsHolder = remember { CardCoordinatesHolder() }
+
                 FavoritesCard(
-                    title = album.title ?: "",
-                    label = stringResource(R.string.album),
+                    modifier = Modifier.onGloballyPositioned { coordsHolder.coordinates = it },
+                    title = title,
+                    label = label,
                     icon = IconSource.Vector(imageVector = Icons.Default.MusicNote),
-                    thumbnailUrls = listOfNotNull(album.thumbnailUrl),
-                    onClick = { onFavoriteAlbumClick(album.id) }
+                    thumbnailUrls = thumbnailUrls,
+                    onClick = {
+                        val opened = expandController?.open(
+                            target = FavoriteExpandTarget.Album(album.id),
+                            cardCoordinates = coordsHolder.coordinates,
+                            cardColor = colorPalette.cardColor,
+                            title = title,
+                            label = label,
+                            thumbnailUrl = thumbnailUrls.firstOrNull(),
+                        ) == true
+                        if (!opened) {
+                            onFavoriteAlbumClick(album.id)
+                        }
+                    }
                 )
             }
 
@@ -161,12 +212,30 @@ fun FavoritesMainContent(
                 items = viewModel.favoriteArtists,
                 key = { "artist_${it.id}" }
             ) { artist ->
+                val title = artist.name ?: ""
+                val label = stringResource(R.string.artist)
+                val thumbnailUrls = listOfNotNull(artist.thumbnailUrl)
+                val coordsHolder = remember { CardCoordinatesHolder() }
+
                 FavoritesCard(
-                    title = artist.name ?: "",
-                    label = stringResource(R.string.artist),
+                    modifier = Modifier.onGloballyPositioned { coordsHolder.coordinates = it },
+                    title = title,
+                    label = label,
                     icon = IconSource.Vector(imageVector = Icons.Default.MusicNote),
-                    thumbnailUrls = listOfNotNull(artist.thumbnailUrl),
-                    onClick = { onFavoriteArtistClick(artist.id) }
+                    thumbnailUrls = thumbnailUrls,
+                    onClick = {
+                        val opened = expandController?.open(
+                            target = FavoriteExpandTarget.Artist(artist.id),
+                            cardCoordinates = coordsHolder.coordinates,
+                            cardColor = colorPalette.cardColor,
+                            title = title,
+                            label = label,
+                            thumbnailUrl = thumbnailUrls.firstOrNull(),
+                        ) == true
+                        if (!opened) {
+                            onFavoriteArtistClick(artist.id)
+                        }
+                    }
                 )
             }
         }

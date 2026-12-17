@@ -1,6 +1,10 @@
 package com.github.soundpod.ui.screens.artist
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -42,6 +46,7 @@ import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.R
 import com.github.soundpod.ui.components.common.ParallaxScreenLayout
+import com.github.soundpod.ui.navigation.LocalDeferHeavyContent
 import com.github.soundpod.viewmodels.ArtistViewModel
 import kotlinx.coroutines.launch
 
@@ -178,7 +183,12 @@ fun ArtistScreen(
             }
         },
         content = {
-            if (tabs.isNotEmpty()) {
+            val deferContent = LocalDeferHeavyContent.current
+            AnimatedVisibility(
+                visible = !deferContent && tabs.isNotEmpty(),
+                enter = fadeIn(animationSpec = tween(durationMillis = 160)),
+                exit = ExitTransition.None,
+            ) {
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier

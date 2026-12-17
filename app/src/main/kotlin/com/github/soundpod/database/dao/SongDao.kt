@@ -9,6 +9,11 @@ import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.Song
 import kotlinx.coroutines.flow.Flow
 
+data class FavoriteSongEntry(
+    val id: String,
+    val likedAt: Long?,
+)
+
 interface SongDao {
     @Query("SELECT * FROM Song WHERE id NOT LIKE 'content://%' AND totalPlayTimeMs > 0 ORDER BY ROWID ASC")
     @RewriteQueriesToDropUnusedColumns
@@ -119,6 +124,17 @@ interface SongDao {
     @Query("SELECT * FROM Song WHERE likedAt IS NOT NULL ORDER BY likedAt DESC")
     @RewriteQueriesToDropUnusedColumns
     fun favorites(): Flow<List<Song>>
+
+    @Query("SELECT id, likedAt FROM Song WHERE likedAt IS NOT NULL ORDER BY likedAt DESC")
+    fun favoriteSongEntries(): Flow<List<FavoriteSongEntry>>
+
+    @Query("SELECT * FROM Song WHERE likedAt IS NOT NULL ORDER BY likedAt DESC")
+    @RewriteQueriesToDropUnusedColumns
+    suspend fun favoritesOnce(): List<Song>
+
+    @Query("SELECT * FROM Song WHERE id IN (:ids)")
+    @RewriteQueriesToDropUnusedColumns
+    suspend fun getSongsByIds(ids: List<String>): List<Song>
 
     @Query("SELECT * FROM Song WHERE id = :id")
     fun song(id: String): Flow<Song?>
