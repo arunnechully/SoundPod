@@ -1,5 +1,6 @@
 package com.github.soundpod.ui.screens.favorites
 
+import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.typography
@@ -56,18 +58,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.github.core.ui.LocalAppearance
+import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
+import com.github.soundpod.db
 import com.github.soundpod.viewmodels.favorites.FavoriteSongUiItem
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val DeletePillRed = Color(0xFFE53935)
 
+@OptIn(UnstableApi::class)
 @Composable
 fun FavoriteTracksItem(
     item: FavoriteSongUiItem,
@@ -83,6 +93,7 @@ fun FavoriteTracksItem(
     val density = LocalDensity.current
     val hapticFeedback = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val binder = LocalPlayerServiceBinder.current
 
     val pillEndPaddingDp = 16.dp
     val pillGapDp = 10.dp
@@ -108,6 +119,17 @@ fun FavoriteTracksItem(
                 .crossfade(enable = false)
                 .build()
         }
+    }
+
+    var isDownloaded by remember(item.song.id) { mutableStateOf(false) }
+    LaunchedEffect(item.song.id, binder) {
+        val downloadManager = binder?.downloadManager
+        combine(
+            db.isDownloaded(item.song.id),
+            binder?.downloadChanges?.onStart { emit(Unit) } ?: flowOf(Unit),
+        ) { downloadedInDb, _ ->
+            downloadedInDb && downloadManager?.isDownloaded(item.song.id) == true
+        }.distinctUntilChanged().collect { isDownloaded = it }
     }
 
     LaunchedEffect(isRevealed, revealWidthPx) {
@@ -264,8 +286,9 @@ fun FavoriteTracksItem(
                         if (startedRevealed) {
                             val reSwipeDeleteThreshold = revealWidthPx + reSwipeExtraPx
                             val swipedLeftAgain = (-current >= reSwipeDeleteThreshold) ||
-                                ((velocity < -450f) && (-current > revealWidthPx * 1.15f))
-                            val swipedRightToClose = (velocity > 350f) || (-current < revealWidthPx * 0.6f)
+                                    ((velocity < -450f) && (-current > revealWidthPx * 1.15f))
+                            val swipedRightToClose =
+                                (velocity > 350f) || (-current < revealWidthPx * 0.6f)
 
                             when {
                                 swipedLeftAgain -> triggerRemove()
@@ -273,6 +296,7 @@ fun FavoriteTracksItem(
                                     onRevealChange(false)
                                     animateToTarget(0f)
                                 }
+
                                 else -> {
                                     onRevealChange(true)
                                     animateToTarget(-revealWidthPx)
@@ -285,8 +309,9 @@ fun FavoriteTracksItem(
                                 revealWidthPx * 2.2f
                             }
                             val hardSwipeDelete = (-current >= hardDeleteThreshold) ||
-                                ((velocity < -2200f) && (-current >= revealWidthPx * 1.25f))
-                            val gentleReveal = (-current >= revealWidthPx * 0.4f) || (velocity < -350f)
+                                    ((velocity < -2200f) && (-current >= revealWidthPx * 1.25f))
+                            val gentleReveal =
+                                (-current >= revealWidthPx * 0.4f) || (velocity < -350f)
 
                             when {
                                 hardSwipeDelete -> triggerRemove()
@@ -294,6 +319,7 @@ fun FavoriteTracksItem(
                                     onRevealChange(true)
                                     animateToTarget(-revealWidthPx)
                                 }
+
                                 else -> {
                                     onRevealChange(false)
                                     animateToTarget(0f)
@@ -361,6 +387,25 @@ fun FavoriteTracksItem(
                     )
                 }
             }
+
+            if (isDownloaded) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    painter = painterResource(id = R.drawable.circle_check_filled),
+                    contentDescription = stringResource(id = R.string.downloaded),
+                    tint = colorPalette.iconColor,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Icon(
+                imageVector = Icons.Outlined.MoreVert,
+                contentDescription = null,
+                tint = colorPalette.iconColor,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

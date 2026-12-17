@@ -3,8 +3,6 @@ package com.github.soundpod.ui.screens.favorites
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.rememberOverscrollEffect
-import androidx.compose.foundation.withoutVisualEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +19,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.withoutVisualEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Button
@@ -61,12 +61,17 @@ import androidx.media3.common.util.UnstableApi
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
+import com.github.soundpod.db
 import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.utils.forcePlayAtIndex
 import com.github.soundpod.utils.forcePlayFromBeginning
 import com.github.soundpod.viewmodels.favorites.FavoriteSongUiItem
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlin.time.Duration.Companion.minutes
 
 @Suppress("UNUSED_PARAMETER")
@@ -282,6 +287,25 @@ private fun FavoriteSongsList(
     val binder = LocalPlayerServiceBinder.current
     val dividerColor = remember(colorPalette.text) { colorPalette.text.copy(alpha = 0.22f) }
     var revealedSongId by remember { mutableStateOf<String?>(null) }
+    var allSongsDownloaded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(items, binder) {
+        val songIds = items.map { it.song.id }
+        if (songIds.isEmpty()) {
+            allSongsDownloaded = false
+            return@LaunchedEffect
+        }
+        val downloadManager = binder?.downloadManager
+        combine(
+            db.downloadedSongIds(),
+            binder?.downloadChanges?.onStart { emit(Unit) } ?: flowOf(Unit),
+        ) { downloadedIds, _ ->
+            val downloadedSet = downloadedIds.toHashSet()
+            songIds.all { id ->
+                id in downloadedSet && downloadManager?.isDownloaded(id) == true
+            }
+        }.distinctUntilChanged().collect { allSongsDownloaded = it }
+    }
 
     LazyColumn(
         state = listState,
@@ -382,8 +406,20 @@ private fun FavoriteSongsList(
                             modifier = Modifier.size(44.dp),
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.download),
-                                contentDescription = stringResource(id = R.string.download),
+                                painter = painterResource(
+                                    id = if (allSongsDownloaded) {
+                                        R.drawable.check
+                                    } else {
+                                        R.drawable.download
+                                    }
+                                ),
+                                contentDescription = stringResource(
+                                    id = if (allSongsDownloaded) {
+                                        R.string.downloaded
+                                    } else {
+                                        R.string.download
+                                    }
+                                ),
                                 modifier = Modifier.size(20.dp),
                             )
                         }

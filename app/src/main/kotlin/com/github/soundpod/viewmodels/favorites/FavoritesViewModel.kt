@@ -242,13 +242,7 @@ class FavoritesViewModel : ViewModel() {
         }
     }
 
-    private fun buildSongSubtitle(song: Song): String = when {
-        song.artistsText != null && song.durationText != null ->
-            "${song.artistsText} • ${song.durationText}"
-        song.artistsText != null -> song.artistsText
-        song.durationText != null -> song.durationText
-        else -> ""
-    }
+    private fun buildSongSubtitle(song: Song): String = song.artistsText.orEmpty()
 
     private fun parseDurationSeconds(durationText: String?): Long {
         val raw = durationText?.trim()?.takeIf { it.isNotEmpty() } ?: return 0L
