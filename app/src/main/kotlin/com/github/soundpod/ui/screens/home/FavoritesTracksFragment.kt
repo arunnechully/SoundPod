@@ -74,6 +74,7 @@ class FavoritesTracksFragment : Fragment() {
                                         parentFragmentManager.popBackStack()
                                     }
                                 },
+
 //                                onFavoriteTracksClick = {
 //                                    mainActivity?.navigateToFavoriteTracksAction?.invoke()
 //                                },

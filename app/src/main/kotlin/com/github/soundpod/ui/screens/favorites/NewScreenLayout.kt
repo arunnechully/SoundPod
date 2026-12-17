@@ -32,8 +32,10 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Scaffold
@@ -505,12 +507,21 @@ fun NewScreenLayout(
                 ),
                 navigationIcon = {
                     onBackClick?.let {
-                        IconButton(onClick = it) {
+                        FilledIconButton(
+                            onClick = it,
+                            colors = IconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = colorPalette.iconColor,
+                                disabledContainerColor = colorPalette.iconColor,
+                                disabledContentColor = colorPalette.iconColor,
+                            )
+                        ) {
                             Icon(
                                 painter = painterResource(backIcon),
                                 contentDescription = "Back",
-                                modifier = Modifier.size(18.dp),
-                                tint = topBarContentColor,
+                                modifier = Modifier
+                                    .size(18.dp),
+                                tint = colorPalette.iconColor,
                             )
                         }
                     }
