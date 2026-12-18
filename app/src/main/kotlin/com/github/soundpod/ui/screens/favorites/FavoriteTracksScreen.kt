@@ -1,13 +1,13 @@
 package com.github.soundpod.ui.screens.favorites
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,9 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.withoutVisualEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Button
@@ -36,9 +34,7 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,27 +89,6 @@ fun FavoriteTracksScreen(
         ?.takeIf { it.isNotBlank() }
         ?.let(ThumbnailCache::songKey)
     val listState = rememberLazyListState()
-    var availableListHeightPx by remember { mutableFloatStateOf(0f) }
-    val canScroll by remember {
-        derivedStateOf {
-            val layoutInfo = listState.layoutInfo
-            val totalItems = layoutInfo.totalItemsCount
-            val visibleItems = layoutInfo.visibleItemsInfo
-            if (totalItems == 0 || visibleItems.isEmpty() || availableListHeightPx <= 0f) {
-                false
-            } else if (listState.canScrollBackward || listState.canScrollForward || visibleItems.size < totalItems) {
-                true
-            } else {
-                val last = visibleItems.last()
-                (last.offset + last.size + layoutInfo.afterContentPadding) > (availableListHeightPx + 2f)
-            }
-        }
-    }
-
-    val screenOverscrollEffect = rememberOverscrollEffect()
-    val listOverscrollEffect = remember(screenOverscrollEffect) {
-        screenOverscrollEffect?.withoutVisualEffect()
-    }
     val lastUpdatedAt = viewModel.lastUpdatedAt
     val hasFavorites = favoriteSongs.isNotEmpty()
     var nowMillis by remember(lastUpdatedAt) { mutableLongStateOf(System.currentTimeMillis()) }
@@ -138,19 +114,12 @@ fun FavoriteTracksScreen(
         null
     }
 
-    val onAvailableListHeightPx = remember { { value: Float -> availableListHeightPx = value } }
-    val isContentScrollable = remember { { listState.canScrollForward || listState.canScrollBackward } }
+    val headerTitle = stringResource(R.string.favorite_tracks)
 
     NewScreenLayout(
-        headerTitle = stringResource(R.string.favorite_tracks),
-        headerSubtitle = updatedSubtitle,
         thumbnailUrl = firstThumbnailUrl,
-        thumbnailCacheKey = firstThumbnailCacheKey,
+        listState = listState,
         onBackClick = onBackClick,
-        scrollEnabled = canScroll,
-        onAvailableListHeightPx = onAvailableListHeightPx,
-        overscrollEffect = screenOverscrollEffect,
-        isContentScrollable = isContentScrollable,
         actions = {
             val shareInteractionSource = remember { MutableInteractionSource() }
             val moreInteractionSource = remember { MutableInteractionSource() }
@@ -258,19 +227,20 @@ fun FavoriteTracksScreen(
                 )
             }
         },
-        content = {
-            if (viewModel.isFavoritesLoaded) {
-                FavoriteSongsList(
-                    items = viewModel.favoriteSongItems,
-                    mediaItems = viewModel.favoriteMediaItems,
-                    totalDurationSeconds = viewModel.totalFavoriteDurationSeconds,
-                    thumbSizePx = viewModel.listThumbSizePx,
-                    listState = listState,
-                    scrollEnabled = canScroll,
-                    overscrollEffect = listOverscrollEffect,
-                    onRemoveFavorite = viewModel::removeFavorite,
-                )
-            }
+        content = { headerHeightDp ->
+            FavoriteSongsList(
+                headerHeightDp = headerHeightDp,
+                headerTitle = headerTitle,
+                headerSubtitle = updatedSubtitle,
+                thumbnailUrl = firstThumbnailUrl,
+                thumbnailCacheKey = firstThumbnailCacheKey,
+                items = if (viewModel.isFavoritesLoaded) viewModel.favoriteSongItems else emptyList(),
+                mediaItems = if (viewModel.isFavoritesLoaded) viewModel.favoriteMediaItems else emptyList(),
+                totalDurationSeconds = viewModel.totalFavoriteDurationSeconds,
+                thumbSizePx = viewModel.listThumbSizePx,
+                listState = listState,
+                onRemoveFavorite = viewModel::removeFavorite,
+            )
         }
     )
 }
@@ -278,13 +248,16 @@ fun FavoriteTracksScreen(
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun FavoriteSongsList(
+    headerHeightDp: Dp,
+    headerTitle: String,
+    headerSubtitle: String?,
+    thumbnailUrl: String?,
+    thumbnailCacheKey: String?,
     items: List<FavoriteSongUiItem>,
     mediaItems: List<MediaItem>,
     totalDurationSeconds: Long,
     thumbSizePx: Int,
     listState: LazyListState,
-    scrollEnabled: Boolean,
-    overscrollEffect: OverscrollEffect?,
     onRemoveFavorite: (String) -> Unit,
 ) {
     val (colorPalette) = LocalAppearance.current
@@ -313,11 +286,23 @@ private fun FavoriteSongsList(
 
     LazyColumn(
         state = listState,
-        userScrollEnabled = scrollEnabled,
-        overscrollEffect = overscrollEffect,
-        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(bottom = 28.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
+        item(
+            key = "header",
+            contentType = "header",
+        ) {
+            NewScreenHeader(
+                headerHeightDp = headerHeightDp,
+                headerTitle = headerTitle,
+                headerSubtitle = headerSubtitle,
+                thumbnailUrl = thumbnailUrl,
+                thumbnailCacheKey = thumbnailCacheKey,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
         if (items.isNotEmpty()) {
             item(
                 key = "actions_row",

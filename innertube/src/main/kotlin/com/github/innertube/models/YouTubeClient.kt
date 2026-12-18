@@ -3,7 +3,6 @@ package com.github.innertube.models
 import com.github.innertube.Innertube
 import java.util.Locale
 
-@Suppress("SpellCheckingInspection")
 enum class YouTubeClient(
     val clientName: String,
     val clientVersion: String,
@@ -19,36 +18,13 @@ enum class YouTubeClient(
         platform = "DESKTOP",
         clientId = "67"
     ),
-    IOS(
-        clientName = "IOS",
-        clientVersion = "19.45.4",
-        userAgent = "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X; en_US)"
-    ),
-    MWEB(
-        clientName = "MWEB",
-        clientVersion = "2.20250416.01.00",
-        userAgent = "Mozilla/5.0 (Linux; Android 14; SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36"
-    ),
-    ANDROID(
-        clientName = "ANDROID",
-        clientVersion = "20.10.38",
-        userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14; en_US; SM-S928B Build/UP1A.231005.007)",
+    ANDROID_VR(
+        clientName = "ANDROID_VR",
+        clientVersion = "1.74.31",
+        userAgent = "com.google.android.apps.youtube.vr.oculus/1.74.31 (Linux; U; Android 14; eureka-user Build/SQ3A.220605.009.A1) gzip",
         platform = "MOBILE",
         osVersion = "14",
-        clientId = "1"
-    ),
-    ANDROID_MUSIC(
-        clientName = "ANDROID_MUSIC",
-        clientVersion = "7.07.51",
-        userAgent = "com.google.android.apps.youtube.music/7.07.51 (Linux; U; Android 14; en_US; SM-S928B Build/UP1A.231005.007)"
-    ),
-    MAC_SAFARI_WEB_REMIX(
-        clientName = "WEB_REMIX",
-        clientVersion = "1.20260818.08.00",
-        userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15,gzip(gfe)",
-        platform = "DESKTOP",
-        osVersion = "10_15_7",
-        clientId = "67"
+        clientId = "28"
     );
     fun toContext(
         localized: Boolean = true,
@@ -60,21 +36,16 @@ enum class YouTubeClient(
             clientName = clientName,
             clientVersion = clientVersion,
             clientId = clientId ?: when (this) {
-                IOS -> "5"
-                ANDROID -> "1"
-                ANDROID_MUSIC -> "21"
-                MWEB -> "2"
-                else -> "67"
+                ANDROID_VR -> "28"
+                WEB_REMIX -> "67"
             },
             osVersion = osVersion ?: when (this) {
-                ANDROID, ANDROID_MUSIC -> "14"
-                IOS -> "17.6"
-                MWEB -> "14"
-                else -> "13"
+                ANDROID_VR -> "14"
+                WEB_REMIX -> "13"
             },
             platform = platform ?: when (this) {
-                IOS, ANDROID, ANDROID_MUSIC, MWEB -> "MOBILE"
-                else -> "DESKTOP"
+                ANDROID_VR -> "MOBILE"
+                WEB_REMIX -> "DESKTOP"
             },
             userAgent = userAgent,
             gl = gl?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.length == 2 && it.all(Char::isLetter) }

@@ -260,7 +260,7 @@ fun FavoriteTracksItem(
                         val threshold = if (startedRevealed) {
                             revealWidthPx + reSwipeExtraPx
                         } else if (rowWidthPx > 0f) {
-                            (rowWidthPx * 0.55f).coerceAtLeast(revealWidthPx * 2.0f)
+                            (rowWidthPx * 0.70f).coerceAtLeast(revealWidthPx * 2.0f)
                         } else {
                             revealWidthPx * 2.2f
                         }
@@ -299,7 +299,7 @@ fun FavoriteTracksItem(
                             }
                         } else {
                             val hardDeleteThreshold = if (rowWidthPx > 0f) {
-                                (rowWidthPx * 0.55f).coerceAtLeast(revealWidthPx * 2.0f)
+                                (rowWidthPx * 0.70f).coerceAtLeast(revealWidthPx * 2.0f)
                             } else {
                                 revealWidthPx * 2.2f
                             }

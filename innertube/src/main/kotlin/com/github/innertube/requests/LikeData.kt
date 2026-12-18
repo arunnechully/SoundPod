@@ -27,7 +27,7 @@ suspend fun Innertube.likeData(videoId: String): Result<LikeData?>? = runCatchin
     if (videoId.isBlank()) return@runCatchingNonCancellable null
 
     val response = client.post("https://www.youtube.com$NEXT") {
-        header("User-Agent", YouTubeClient.ANDROID.userAgent)
+        header("User-Agent", YouTubeClient.WEB_REMIX.userAgent)
         setBody(LikeDataBody(videoId = videoId))
         mask("frameworkUpdates.entityBatchUpdate.mutations.payload.likeCountEntity")
     }.body<LikeDataResponse>()
@@ -71,7 +71,7 @@ suspend fun Innertube.likeData(videoId: String): Result<LikeData?>? = runCatchin
 
 @Serializable
 private data class LikeDataBody(
-    val context: Context = YouTubeClient.ANDROID.toContext(localized = false),
+    val context: Context = YouTubeClient.WEB_REMIX.toContext(localized = false),
     val videoId: String
 )
 

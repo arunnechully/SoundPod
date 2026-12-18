@@ -48,7 +48,6 @@ private data class PreparedFavoriteTracks(
 
 class FavoritesViewModel : ViewModel() {
     private val rawFavoriteSongs = MutableStateFlow<List<Song>>(emptyList())
-    private val lastUpdatedAtFlow = MutableStateFlow<Long?>(null)
     private val prewarmedUrls = HashSet<String>()
 
     val listThumbSizePx: Int =
@@ -77,73 +76,14 @@ class FavoritesViewModel : ViewModel() {
     var sortOrder by mutableStateOf(SortOrder.Ascending)
 
     init {
-        viewModelScope.launch {
-            lastUpdatedAtFlow.collectLatest { timestamp ->
-                lastUpdatedAt = timestamp
-            }
-        }
-
         viewModelScope.launch(Dispatchers.IO) {
-            val cachedFromJson = FavoritesJsonCache.read(appContext)
-            var currentSongs: List<Song> = cachedFromJson ?: db.favoritesOnce().also { generated ->
-                FavoritesJsonCache.write(appContext, generated)
-            }
-            val initialUpdatedAt = FavoritesJsonCache.readLastUpdatedAt(appContext)
-                ?: currentSongs.mapNotNull { it.likedAt }.maxOrNull()?.also { latestLikedAt ->
-                    FavoritesJsonCache.writeLastUpdatedAt(appContext, latestLikedAt)
+            db.favorites().collectLatest { favorites ->
+                rawFavoriteSongs.value = favorites
+                val updatedAt = favorites.firstNotNullOfOrNull { it.likedAt }
+                withContext(Dispatchers.Main) {
+                    lastUpdatedAt = updatedAt
                 }
-            lastUpdatedAtFlow.value = initialUpdatedAt
-            rawFavoriteSongs.value = currentSongs
-            prewarmThumbnails(currentSongs)
-
-            // Only update the cached list and JSON file when a favorite song is added or removed.
-            db.favoriteSongEntries().collectLatest { entries ->
-                val currentById = currentSongs.associateBy { it.id }
-                val entryIds = entries.mapTo(HashSet(entries.size)) { it.id }
-
-                val addedIds = entries.mapNotNull { entry ->
-                    if (entry.id !in currentById) entry.id else null
-                }
-                val removedExist = currentSongs.any { it.id !in entryIds }
-                val orderOrLikedChanged = if (addedIds.isEmpty() && !removedExist) {
-                    (entries.size != currentSongs.size) || entries.indices.any { index ->
-                        val entry = entries[index]
-                        val current = currentSongs[index]
-                        (entry.id != current.id) || (entry.likedAt != current.likedAt)
-                    }
-                } else {
-                    false
-                }
-
-                if (addedIds.isEmpty() && !removedExist && !orderOrLikedChanged) {
-                    return@collectLatest
-                }
-
-                val addedById = if (addedIds.isNotEmpty()) {
-                    addedIds.chunked(500)
-                        .flatMap { chunk -> db.getSongsByIds(chunk) }
-                        .associateBy { it.id }
-                } else {
-                    emptyMap()
-                }
-
-                val updatedSongs = entries.mapNotNull { entry ->
-                    addedById[entry.id] ?: currentById[entry.id]?.let { existing ->
-                        if (existing.likedAt != entry.likedAt) {
-                            existing.copy(likedAt = entry.likedAt)
-                        } else {
-                            existing
-                        }
-                    }
-                }
-
-                currentSongs = updatedSongs
-                rawFavoriteSongs.value = updatedSongs
-                val updatedAt = System.currentTimeMillis()
-                lastUpdatedAtFlow.value = updatedAt
-                FavoritesJsonCache.writeLastUpdatedAt(appContext, updatedAt)
-                FavoritesJsonCache.write(appContext, updatedSongs)
-                prewarmThumbnails(updatedSongs)
+                prewarmThumbnails(favorites)
             }
         }
 
@@ -229,14 +169,8 @@ class FavoritesViewModel : ViewModel() {
     }
 
     fun removeFavorite(songId: String) {
-        val updated = rawFavoriteSongs.value.filterNot { it.id == songId }
-        val updatedAt = System.currentTimeMillis()
-        rawFavoriteSongs.value = updated
-        lastUpdatedAtFlow.value = updatedAt
         viewModelScope.launch(Dispatchers.IO) {
             db.like(songId, null)
-            FavoritesJsonCache.writeLastUpdatedAt(appContext, updatedAt)
-            FavoritesJsonCache.write(appContext, updated)
         }
     }
 
