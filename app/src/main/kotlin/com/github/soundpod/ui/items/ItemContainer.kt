@@ -41,6 +41,7 @@ import com.github.soundpod.models.Song
 import com.github.soundpod.ui.components.TextPlaceholder
 import com.github.soundpod.ui.styling.shimmer
 import com.github.soundpod.utils.ThumbnailCache
+import com.github.soundpod.utils.formatAuthors
 import com.github.soundpod.utils.rememberThumbnailRequest
 
 @Composable
@@ -245,7 +246,7 @@ fun SongItem(
     ListItemContainer(
         modifier = modifier,
         title = song.info?.name ?: "",
-        subtitle = song.authors?.mapNotNull { it.name }?.joinToString(" • "),
+        subtitle = song.authors.formatAuthors(),
         titleColor = titleColor,
         onClick = onClick,
         onLongClick = onLongClick,

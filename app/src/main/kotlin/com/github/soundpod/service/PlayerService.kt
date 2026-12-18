@@ -331,7 +331,10 @@ class PlayerService : InvincibleService(), Player.Listener,
     override fun onDestroy() {
         isRunning = false
         WidgetUpdater.markStopped(applicationContext)
-        runCatching { unregisterReceiver(widgetActionReceiver) }
+        try {
+            unregisterReceiver(widgetActionReceiver)
+        } catch (_: Exception) {
+        }
 
         positionSaveJob?.cancel()
         queueManager.saveQueue(isPersistentQueueEnabled, immediate = true)
@@ -724,7 +727,6 @@ class PlayerService : InvincibleService(), Player.Listener,
 
         val sleepTimerMillisLeft get() = this@PlayerService.sleepTimerManager.millisLeft
 
-        val cacheChanges get() = this@PlayerService.cacheManager.cacheChanges
         val downloadChanges get() = this@PlayerService.downloadManager.downloadChanges
         val activeDownloads get() = this@PlayerService.downloadManager.activeDownloads
 
@@ -742,28 +744,17 @@ class PlayerService : InvincibleService(), Player.Listener,
             artist: String? = null
         ) = radioManager.setupRadio(endpoint, title, artist)
         fun stopRadio() = radioManager.stop()
-
-        fun removeFromCache(songIds: List<String>) {
-            songIds.forEach { id ->
-                cacheManager.removeCache(id)
-            }
-        }
-
-        fun clearCache() {
-            cache.keys.forEach { id ->
-                cacheManager.removeCache(id)
-            }
-        }
     }
 
     private fun likeAction() = mediaItemState.value?.let { mediaItem ->
         val newLiked = !isLikedState.value
         query {
-            runCatching {
+            try {
                 db.like(
                     songId = mediaItem.mediaId,
                     likedAt = if (newLiked) System.currentTimeMillis() else null
                 )
+            } catch (_: Exception) {
             }
         }
     }

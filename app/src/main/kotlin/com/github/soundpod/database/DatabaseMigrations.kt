@@ -3,6 +3,7 @@ package com.github.soundpod.database
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE
 import androidx.core.database.getFloatOrNull
+import androidx.core.database.getLongOrNull
 import androidx.room.DeleteColumn
 import androidx.room.DeleteTable
 import androidx.room.RenameColumn
@@ -28,7 +29,10 @@ class From8To9Migration : Migration(8, 9) {
                     albumValues.put("title", cursor.getString(1))
                     db.insert("Album", CONFLICT_IGNORE, albumValues)
 
-                    db.execSQL("UPDATE Song SET albumId = '${cursor.getString(0)}' WHERE albumId = ${cursor.getLong(2)}")
+                    db.execSQL(
+                        "UPDATE Song SET albumId = ? WHERE albumId = ?",
+                        arrayOf<Any>(cursor.getString(0), cursor.getLong(2))
+                    )
                 }
             }
 
@@ -49,7 +53,10 @@ class From8To9Migration : Migration(8, 9) {
                     artistValues.put("name", cursor.getString(1))
                     db.insert("Artist", CONFLICT_IGNORE, artistValues)
 
-                    db.execSQL("UPDATE SongWithAuthors SET authorInfoId = '${cursor.getString(0)}' WHERE authorInfoId = ${cursor.getLong(2)}")
+                    db.execSQL(
+                        "UPDATE SongWithAuthors SET authorInfoId = ? WHERE authorInfoId = ?",
+                        arrayOf<Any>(cursor.getString(0), cursor.getLong(2))
+                    )
                 }
             }
 
@@ -89,7 +96,7 @@ class From14To15Migration : Migration(14, 15) {
                 while (cursor.moveToNext()) {
                     formatValues.put("songId", cursor.getString(0))
                     formatValues.put("loudnessDb", cursor.getFloatOrNull(1))
-                    formatValues.put("contentLength", cursor.getFloatOrNull(2))
+                    formatValues.put("contentLength", cursor.getLongOrNull(2))
                     db.insert("Format", CONFLICT_IGNORE, formatValues)
                 }
             }

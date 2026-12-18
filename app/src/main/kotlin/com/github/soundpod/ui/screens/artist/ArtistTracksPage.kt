@@ -29,6 +29,7 @@ import com.github.soundpod.ui.items.SongItem
 import com.github.soundpod.ui.screens.search.ItemsPage
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.forcePlayAtIndex
+import com.github.soundpod.utils.formatAuthors
 import com.github.soundpod.viewmodels.ItemsPageViewModel
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalAnimationApi::class)
@@ -66,7 +67,9 @@ fun ArtistTracksPage(
                 sortTransform = { items ->
                     val comparator = when (sortBy) {
                         SongSortBy.Title -> compareBy { it.info?.name?.lowercase() ?: "" }
-                        SongSortBy.Artist -> compareBy<Innertube.SongItem> { it -> it.authors?.mapNotNull { it.name }?.joinToString(" • ")?.lowercase() ?: "" }
+                        SongSortBy.Artist -> compareBy<Innertube.SongItem> {
+                            it.authors.formatAuthors()?.lowercase() ?: ""
+                        }
                         else -> null
                     }
                     val sorted = if (comparator != null) items.sortedWith(comparator) else items

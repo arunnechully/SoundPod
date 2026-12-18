@@ -31,7 +31,7 @@ interface AlbumDao {
     @Query("SELECT * FROM Album WHERE bookmarkedAt IS NOT NULL ORDER BY title ASC")
     fun albumsByTitleAsc(): Flow<List<Album>>
 
-    @Query("SELECT * FROM Album WHERE bookmarkedAt IS NOT NULL ORDER BY year ASC")
+    @Query("SELECT * FROM Album WHERE bookmarkedAt IS NOT NULL ORDER BY year IS NULL, year ASC")
     fun albumsByYearAsc(): Flow<List<Album>>
 
     @Query("SELECT * FROM Album WHERE bookmarkedAt IS NOT NULL ORDER BY bookmarkedAt ASC")
@@ -69,7 +69,7 @@ interface AlbumDao {
     @Query("SELECT Album.* FROM Album JOIN SongAlbumMap ON Album.id = SongAlbumMap.albumId JOIN Song ON SongAlbumMap.songId = Song.id WHERE Song.id LIKE 'content://%' GROUP BY Album.id ORDER BY Album.title DESC")
     fun localAlbumsByTitleDesc(): Flow<List<Album>>
 
-    @Query("SELECT Album.* FROM Album JOIN SongAlbumMap ON Album.id = SongAlbumMap.albumId JOIN Song ON SongAlbumMap.songId = Song.id WHERE Song.id LIKE 'content://%' GROUP BY Album.id ORDER BY Album.year ASC")
+    @Query("SELECT Album.* FROM Album JOIN SongAlbumMap ON Album.id = SongAlbumMap.albumId JOIN Song ON SongAlbumMap.songId = Song.id WHERE Song.id LIKE 'content://%' GROUP BY Album.id ORDER BY Album.year IS NULL, Album.year ASC")
     fun localAlbumsByYearAsc(): Flow<List<Album>>
 
     @Query("SELECT Album.* FROM Album JOIN SongAlbumMap ON Album.id = SongAlbumMap.albumId JOIN Song ON SongAlbumMap.songId = Song.id WHERE Song.id LIKE 'content://%' GROUP BY Album.id ORDER BY Album.year DESC")

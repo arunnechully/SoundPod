@@ -3,6 +3,7 @@ package com.github.soundpod.database.dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.github.soundpod.models.Album
 import com.github.soundpod.models.Artist
 import com.github.soundpod.models.Event
@@ -104,4 +105,44 @@ interface BackupDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBackupLyrics(lyrics: List<Lyrics>)
+
+    @Transaction
+    suspend fun clearAllForRestore() {
+        clearAllSongPlaylistMaps()
+        clearAllSongArtistMaps()
+        clearAllSongAlbumMaps()
+        clearAllEvents()
+        clearAllLyrics()
+        clearAllPlaylists()
+        clearAllAlbums()
+        clearAllArtists()
+        clearAllSongs()
+        clearAllSearchQueries()
+    }
+
+    @Transaction
+    suspend fun restoreBackup(
+        songs: List<Song>,
+        artists: List<Artist>,
+        albums: List<Album>,
+        playlists: List<Playlist>,
+        searchQueries: List<SearchQuery>,
+        songArtistMaps: List<SongArtistMap>,
+        songAlbumMaps: List<SongAlbumMap>,
+        songPlaylistMaps: List<SongPlaylistMap>,
+        events: List<Event>,
+        lyrics: List<Lyrics>,
+    ) {
+        clearAllForRestore()
+        if (songs.isNotEmpty()) insertBackupSongs(songs)
+        if (artists.isNotEmpty()) insertBackupArtists(artists)
+        if (albums.isNotEmpty()) insertBackupAlbums(albums)
+        if (playlists.isNotEmpty()) insertBackupPlaylists(playlists)
+        if (searchQueries.isNotEmpty()) insertBackupSearchQueries(searchQueries)
+        if (songArtistMaps.isNotEmpty()) insertBackupSongArtistMaps(songArtistMaps)
+        if (songAlbumMaps.isNotEmpty()) insertBackupSongAlbumMaps(songAlbumMaps)
+        if (songPlaylistMaps.isNotEmpty()) insertBackupSongPlaylistMaps(songPlaylistMaps)
+        if (events.isNotEmpty()) insertBackupEvents(events)
+        if (lyrics.isNotEmpty()) insertBackupLyrics(lyrics)
+    }
 }

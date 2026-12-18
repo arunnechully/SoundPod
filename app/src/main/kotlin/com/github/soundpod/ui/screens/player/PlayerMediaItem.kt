@@ -12,8 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
@@ -32,7 +30,7 @@ import androidx.media3.common.Player
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.utils.DisposableListener
-import com.github.soundpod.viewmodels.SongDetailViewModel
+import com.github.soundpod.utils.cleanArtistSeparators
 
 @Composable
 fun PlayerMediaItem(
@@ -55,27 +53,9 @@ fun PlayerMediaItem(
         }
     }
 
-    val songDetailViewModel = remember(player) { SongDetailViewModel() }
-    DisposableEffect(player) {
-        songDetailViewModel.attachPlayer(player)
-        onDispose { songDetailViewModel.detachPlayer() }
-    }
-    val songDetail by songDetailViewModel.detail.collectAsState()
-
-    val displayedArtist: String = remember(songDetail, currentItem) {
-        val matchingDetail = songDetail?.takeIf { it.songId == currentItem?.mediaId }
-        matchingDetail?.bestCreditLine
-            ?: run {
-                val rawArtist = currentItem?.mediaMetadata?.artist?.toString().orEmpty()
-                rawArtist
-                    .split(Regex("\\s*(?:,|&|/|;|•|·|∙|feat\\.?|ft\\.?)\\s*", RegexOption.IGNORE_CASE))
-                    .firstOrNull()
-                    ?.trim()
-                    ?.trimEnd { (it == '.') || (it == ',') || (it == '•') || (it == '·') || (it == '∙') }
-                    ?.trim()
-                    .orEmpty()
-            }
-    }
+    val displayedArtist: String = currentItem?.mediaMetadata?.artist?.toString()
+        ?.cleanArtistSeparators()
+        .orEmpty()
 
     Column(
         horizontalAlignment = contentAlignment,

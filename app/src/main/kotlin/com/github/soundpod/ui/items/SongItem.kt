@@ -17,6 +17,7 @@ import com.github.innertube.Innertube
 import com.github.soundpod.R
 import com.github.soundpod.models.Song
 import com.github.soundpod.utils.ThumbnailCache
+import com.github.soundpod.utils.formatAuthors
 import com.github.soundpod.utils.rememberThumbnailRequest
 
 @Composable
@@ -30,7 +31,7 @@ fun SongItem(
     onThumbnailContent: @Composable (BoxScope.() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null
 ) {
-    val resolvedSubtitle = song.authors?.mapNotNull { it.name }?.joinToString(" • ")?.takeIf { it.isNotBlank() }
+    val resolvedSubtitle = song.authors.formatAuthors()
 
     ListItemContainer(
         modifier = modifier,

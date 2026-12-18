@@ -3,7 +3,7 @@ package com.github.soundpod.database.dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.RewriteQueriesToDropUnusedColumns
+import androidx.room.Transaction
 import com.github.soundpod.enums.SongSortBy
 import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.Song
@@ -16,67 +16,51 @@ data class FavoriteSongEntry(
 
 interface SongDao {
     @Query("SELECT * FROM Song WHERE id NOT LIKE 'content://%' AND totalPlayTimeMs > 0 ORDER BY ROWID ASC")
-    @RewriteQueriesToDropUnusedColumns
     fun songsByRowIdAsc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id NOT LIKE 'content://%' AND totalPlayTimeMs > 0 ORDER BY ROWID DESC")
-    @RewriteQueriesToDropUnusedColumns
     fun songsByRowIdDesc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id NOT LIKE 'content://%' AND totalPlayTimeMs > 0 ORDER BY title ASC")
-    @RewriteQueriesToDropUnusedColumns
     fun songsByTitleAsc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id NOT LIKE 'content://%' AND totalPlayTimeMs > 0 ORDER BY title DESC")
-    @RewriteQueriesToDropUnusedColumns
     fun songsByTitleDesc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id NOT LIKE 'content://%' AND totalPlayTimeMs > 0 ORDER BY totalPlayTimeMs ASC")
-    @RewriteQueriesToDropUnusedColumns
     fun songsByPlayTimeAsc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id NOT LIKE 'content://%' AND totalPlayTimeMs > 0 ORDER BY totalPlayTimeMs DESC")
-    @RewriteQueriesToDropUnusedColumns
     fun songsByPlayTimeDesc(): Flow<List<Song>>
 
-    @Query("SELECT * FROM Song WHERE id NOT LIKE 'content://%' AND totalPlayTimeMs > 0 ORDER BY artistsText ASC")
-    @RewriteQueriesToDropUnusedColumns
+    @Query("SELECT * FROM Song WHERE id NOT LIKE 'content://%' AND totalPlayTimeMs > 0 ORDER BY artistsText IS NULL, artistsText ASC")
     fun songsByArtistsAsc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id NOT LIKE 'content://%' AND totalPlayTimeMs > 0 ORDER BY artistsText DESC")
-    @RewriteQueriesToDropUnusedColumns
     fun songsByArtistsDesc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id LIKE 'content://%' AND blacklistedAt IS NULL ORDER BY ROWID ASC")
-    @RewriteQueriesToDropUnusedColumns
     fun localSongsByRowIdAsc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id LIKE 'content://%' AND blacklistedAt IS NULL ORDER BY ROWID DESC")
-    @RewriteQueriesToDropUnusedColumns
     fun localSongsByRowIdDesc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id LIKE 'content://%' AND blacklistedAt IS NULL ORDER BY title ASC")
-    @RewriteQueriesToDropUnusedColumns
     fun localSongsByTitleAsc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id LIKE 'content://%' AND blacklistedAt IS NULL ORDER BY title DESC")
-    @RewriteQueriesToDropUnusedColumns
     fun localSongsByTitleDesc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id LIKE 'content://%' AND blacklistedAt IS NULL ORDER BY totalPlayTimeMs ASC")
-    @RewriteQueriesToDropUnusedColumns
     fun localSongsByPlayTimeAsc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id LIKE 'content://%' AND blacklistedAt IS NULL ORDER BY totalPlayTimeMs DESC")
-    @RewriteQueriesToDropUnusedColumns
     fun localSongsByPlayTimeDesc(): Flow<List<Song>>
 
-    @Query("SELECT * FROM Song WHERE id LIKE 'content://%' AND blacklistedAt IS NULL ORDER BY artistsText ASC")
-    @RewriteQueriesToDropUnusedColumns
+    @Query("SELECT * FROM Song WHERE id LIKE 'content://%' AND blacklistedAt IS NULL ORDER BY artistsText IS NULL, artistsText ASC")
     fun localSongsByArtistsAsc(): Flow<List<Song>>
 
     @Query("SELECT * FROM Song WHERE id LIKE 'content://%' AND blacklistedAt IS NULL ORDER BY artistsText DESC")
-    @RewriteQueriesToDropUnusedColumns
     fun localSongsByArtistsDesc(): Flow<List<Song>>
 
     fun localSongs(sortBy: SongSortBy, sortOrder: SortOrder): Flow<List<Song>> {
@@ -122,19 +106,21 @@ interface SongDao {
     }
 
     @Query("SELECT * FROM Song WHERE likedAt IS NOT NULL ORDER BY likedAt DESC")
-    @RewriteQueriesToDropUnusedColumns
     fun favorites(): Flow<List<Song>>
 
     @Query("SELECT id, likedAt FROM Song WHERE likedAt IS NOT NULL ORDER BY likedAt DESC")
     fun favoriteSongEntries(): Flow<List<FavoriteSongEntry>>
 
     @Query("SELECT * FROM Song WHERE likedAt IS NOT NULL ORDER BY likedAt DESC")
-    @RewriteQueriesToDropUnusedColumns
     suspend fun favoritesOnce(): List<Song>
 
+    suspend fun getSongsByIds(ids: List<String>): List<Song> {
+        if (ids.isEmpty()) return emptyList()
+        return ids.chunked(500).flatMap { getSongsByIdsChunk(it) }
+    }
+
     @Query("SELECT * FROM Song WHERE id IN (:ids)")
-    @RewriteQueriesToDropUnusedColumns
-    suspend fun getSongsByIds(ids: List<String>): List<Song>
+    suspend fun getSongsByIdsChunk(ids: List<String>): List<Song>
 
     @Query("SELECT * FROM Song WHERE id = :id")
     fun song(id: String): Flow<Song?>
@@ -166,8 +152,13 @@ interface SongDao {
     @Query("SELECT id FROM Song WHERE blacklistedAt IS NOT NULL")
     suspend fun getBlacklistedSongIds(): List<String>
 
+    @Transaction
+    suspend fun removeBlacklist(songIds: List<String>) {
+        songIds.chunked(500).forEach { removeBlacklistChunk(it) }
+    }
+
     @Query("UPDATE Song SET blacklistedAt = NULL WHERE id IN (:songIds)")
-    suspend fun removeBlacklist(songIds: List<String>)
+    suspend fun removeBlacklistChunk(songIds: List<String>)
 
     @Query("UPDATE Song SET blacklistedAt = NULL")
     suspend fun clearBlacklist()
@@ -199,8 +190,13 @@ interface SongDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(song: Song): Long
 
+    @Transaction
+    suspend fun removeFavorites(songIds: List<String>) {
+        songIds.chunked(500).forEach { removeFavoritesChunk(it) }
+    }
+
     @Query("UPDATE Song SET likedAt = NULL WHERE id IN (:songIds)")
-    suspend fun removeFavorites(songIds: List<String>)
+    suspend fun removeFavoritesChunk(songIds: List<String>)
 
     @Query("UPDATE Song SET likedAt = NULL")
     suspend fun clearFavorites()

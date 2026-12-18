@@ -12,6 +12,51 @@ import com.github.innertube.utils.plus
 import com.github.soundpod.models.Album
 import com.github.soundpod.models.Song
 
+private val AUTHOR_JOINER_WORDS = setOf("&", "and", "x", "×", "feat.", "ft.")
+private val AUTHOR_SEPARATOR_SYMBOLS = setOf("/", "•", "·", "∙")
+
+fun List<Innertube.Info<*>>?.formatAuthors(): String? {
+    val names = this?.mapNotNull { it.name?.trim() }?.filter { it.isNotEmpty() } ?: return null
+    if (names.isEmpty()) return null
+    return buildString {
+        names.forEachIndexed { index, part ->
+            val lower = part.lowercase()
+            when {
+                isEmpty() -> append(part)
+                part == "," || part == ";" -> append(part)
+                part in AUTHOR_SEPARATOR_SYMBOLS || lower in AUTHOR_JOINER_WORDS -> {
+                    append(' ').append(part)
+                }
+
+                else -> {
+                    val prev = names.getOrNull(index - 1).orEmpty()
+                    val prevLower = prev.lowercase()
+                    if (prev == "," || prev == ";" ||
+                        prev in AUTHOR_SEPARATOR_SYMBOLS ||
+                        prevLower in AUTHOR_JOINER_WORDS
+                    ) {
+                        append(' ')
+                    } else {
+                        append(", ")
+                    }
+                    append(part)
+                }
+            }
+        }
+    }.trim().removeSuffix("-").removeSuffix(" -").trim().ifEmpty { null }
+}
+
+private val LEFTOVER_BULLET_SEPARATOR_REGEX = Regex("\\s*[•·∙]\\s*([,;&/])\\s*[•·∙]\\s*")
+private val LEFTOVER_BULLET_REGEX = Regex("\\s*[•·∙]\\s*")
+
+fun String.cleanArtistSeparators(): String =
+    replace(LEFTOVER_BULLET_SEPARATOR_REGEX) { match ->
+        val sep = match.groupValues[1]
+        if (sep == "," || sep == ";") "$sep " else " $sep "
+    }
+        .replace(LEFTOVER_BULLET_REGEX, ", ")
+        .trim()
+
 val Innertube.SongItem.asMediaItem: MediaItem
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     get() = MediaItem.Builder()
@@ -21,7 +66,7 @@ val Innertube.SongItem.asMediaItem: MediaItem
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(info?.name)
-                .setArtist(authors?.mapNotNull { it.name }?.joinToString(" • ")?.trim()?.removeSuffix("-")?.removeSuffix(" -")?.trim())
+                .setArtist(authors.formatAuthors())
                 .setAlbumTitle(album?.name)
                 .setArtworkUri(thumbnail?.url?.toUri())
                 .setExtras(
@@ -49,7 +94,7 @@ val Innertube.VideoItem.asMediaItem: MediaItem
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(info?.name)
-                .setArtist(authors?.mapNotNull { it.name }?.joinToString(" • ")?.trim()?.removeSuffix("-")?.removeSuffix(" -")?.trim())
+                .setArtist(authors.formatAuthors())
                 .setArtworkUri(thumbnail?.url?.toUri())
                 .setExtras(
                     Bundle().apply {
@@ -77,7 +122,7 @@ fun Song.asMediaItemWithAlbum(album: Album?): MediaItem = MediaItem.Builder()
     .setMediaMetadata(
         MediaMetadata.Builder()
             .setTitle(title)
-            .setArtist(artistsText)
+            .setArtist(artistsText?.cleanArtistSeparators())
             .apply {
                 album?.title?.takeIf { it.isNotBlank() }?.let { setAlbumTitle(it) }
             }

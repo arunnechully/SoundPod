@@ -363,29 +363,18 @@ object SoundPodBackupManager {
             .distinctBy { it.songId }
             .map { Lyrics(songId = it.songId, fixed = it.fixed, synced = it.synced) }
 
-        withDbTransaction {
-            db.clearAllSongPlaylistMaps()
-            db.clearAllSongArtistMaps()
-            db.clearAllSongAlbumMaps()
-            db.clearAllEvents()
-            db.clearAllLyrics()
-            db.clearAllPlaylists()
-            db.clearAllAlbums()
-            db.clearAllArtists()
-            db.clearAllSongs()
-            db.clearAllSearchQueries()
-
-            if (songs.isNotEmpty()) db.insertBackupSongs(songs)
-            if (artists.isNotEmpty()) db.insertBackupArtists(artists)
-            if (albums.isNotEmpty()) db.insertBackupAlbums(albums)
-            if (playlists.isNotEmpty()) db.insertBackupPlaylists(playlists)
-            if (searchQueries.isNotEmpty()) db.insertBackupSearchQueries(searchQueries)
-            if (songArtistMaps.isNotEmpty()) db.insertBackupSongArtistMaps(songArtistMaps)
-            if (songAlbumMaps.isNotEmpty()) db.insertBackupSongAlbumMaps(songAlbumMaps)
-            if (songPlaylistMaps.isNotEmpty()) db.insertBackupSongPlaylistMaps(songPlaylistMaps)
-            if (events.isNotEmpty()) db.insertBackupEvents(events)
-            if (lyrics.isNotEmpty()) db.insertBackupLyrics(lyrics)
-        }
+        db.restoreBackup(
+            songs = songs,
+            artists = artists,
+            albums = albums,
+            playlists = playlists,
+            searchQueries = searchQueries,
+            songArtistMaps = songArtistMaps,
+            songAlbumMaps = songAlbumMaps,
+            songPlaylistMaps = songPlaylistMaps,
+            events = events,
+            lyrics = lyrics,
+        )
     }
 
     private suspend fun restoreLegacyDatabase(inputStream: InputStream) {

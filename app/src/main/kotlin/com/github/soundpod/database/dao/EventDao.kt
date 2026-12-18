@@ -25,10 +25,10 @@ interface EventDao {
     @RewriteQueriesToDropUnusedColumns
     fun trending(now: Long = System.currentTimeMillis()): Flow<Song?>
 
-    @Query("SELECT Song.* FROM Event JOIN Song ON Song.id = songId WHERE blacklistedAt IS NULL GROUP BY songId ORDER BY timestamp DESC LIMIT :limit")
+    @Query("SELECT Song.* FROM Event JOIN Song ON Song.id = songId WHERE blacklistedAt IS NULL GROUP BY songId ORDER BY MAX(timestamp) DESC LIMIT :limit")
     fun lastPlayed(limit: Int): Flow<List<Song>>
 
-    @Query("SELECT Song.* FROM Event JOIN Song ON Song.id = songId WHERE blacklistedAt IS NULL GROUP BY songId ORDER BY timestamp DESC LIMIT 1")
+    @Query("SELECT Song.* FROM Event JOIN Song ON Song.id = songId WHERE blacklistedAt IS NULL GROUP BY songId ORDER BY MAX(timestamp) DESC LIMIT 1")
     fun lastPlayed(): Flow<Song?>
 
     @Query("SELECT COUNT (*) FROM Event")

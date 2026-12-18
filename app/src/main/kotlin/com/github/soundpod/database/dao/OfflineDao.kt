@@ -57,9 +57,12 @@ interface OfflineDao {
 
     @Transaction
     suspend fun removeOffline(songIds: List<String>) {
-        removeOfflineFormats(songIds)
-        removePrecachedSongs(songIds)
-        removeDownloadedSongs(songIds)
+        if (songIds.isEmpty()) return
+        songIds.chunked(500).forEach { chunk ->
+            removeOfflineFormatsChunk(chunk)
+            removePrecachedSongsChunk(chunk)
+            removeDownloadedSongsChunk(chunk)
+        }
     }
 
     @Transaction
@@ -69,20 +72,35 @@ interface OfflineDao {
         clearDownloadedSongs()
     }
 
+    @Transaction
+    suspend fun removeOfflineFormats(songIds: List<String>) {
+        songIds.chunked(500).forEach { removeOfflineFormatsChunk(it) }
+    }
+
     @Query("DELETE FROM Format WHERE songId IN (:songIds)")
-    suspend fun removeOfflineFormats(songIds: List<String>)
+    suspend fun removeOfflineFormatsChunk(songIds: List<String>)
 
     @Query("DELETE FROM Format")
     suspend fun clearOfflineAllFormats()
 
+    @Transaction
+    suspend fun removePrecachedSongs(songIds: List<String>) {
+        songIds.chunked(500).forEach { removePrecachedSongsChunk(it) }
+    }
+
     @Query("DELETE FROM PrecachedSong WHERE id IN (:songIds)")
-    suspend fun removePrecachedSongs(songIds: List<String>)
+    suspend fun removePrecachedSongsChunk(songIds: List<String>)
 
     @Query("DELETE FROM PrecachedSong")
     suspend fun clearPrecachedSongs()
 
+    @Transaction
+    suspend fun removeDownloadedSongs(songIds: List<String>) {
+        songIds.chunked(500).forEach { removeDownloadedSongsChunk(it) }
+    }
+
     @Query("DELETE FROM DownloadedSong WHERE id IN (:songIds)")
-    suspend fun removeDownloadedSongs(songIds: List<String>)
+    suspend fun removeDownloadedSongsChunk(songIds: List<String>)
 
     @Query("DELETE FROM DownloadedSong")
     suspend fun clearDownloadedSongs()
