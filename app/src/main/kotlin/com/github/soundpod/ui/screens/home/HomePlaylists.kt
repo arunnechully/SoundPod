@@ -27,6 +27,7 @@ import com.github.soundpod.enums.PlaylistSortBy
 import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.Playlist
 import com.github.soundpod.ui.components.FavoritesCard
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.playlistSortByKey
 import com.github.soundpod.utils.playlistSortOrderKey
 import com.github.soundpod.utils.rememberPreference
@@ -81,6 +82,10 @@ fun HomePlaylists(
                     viewModel.offlineCount
                 ),
                 thumbnailUrls = listOfNotNull(viewModel.offlineThumbnail),
+                thumbnailCacheKeys = listOfNotNull(
+                    viewModel.offlineThumbnailSongId?.takeIf { it.isNotBlank() }
+                        ?.let(ThumbnailCache::songKey)
+                ),
                 onClick = { onBuiltInPlaylist(BuiltInPlaylist.Offline.ordinal) }
             )
         }

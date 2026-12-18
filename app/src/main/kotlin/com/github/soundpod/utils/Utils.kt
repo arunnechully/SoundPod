@@ -1,6 +1,5 @@
 package com.github.soundpod.utils
 
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
@@ -98,32 +97,6 @@ fun Song.asMediaItemWithAlbum(album: Album?): MediaItem = MediaItem.Builder()
     .setUri(id)
     .setCustomCacheKey(id)
     .build()
-
-fun String?.thumbnail(size: Int): String? {
-    if (this == null) return null
-
-    if (this.contains("i.ytimg.com")) {
-        val quality = when {
-            size <= 120 -> "default.jpg"
-            size <= 320 -> "mqdefault.jpg"
-            size <= 480 -> "hqdefault.jpg"
-            size <= 640 -> "sddefault.jpg"
-            else -> "maxresdefault.jpg"
-        }
-        return this.replace(Regex("(default|mqdefault|hqdefault|sddefault|maxresdefault|hq720)\\.jpg"), quality)
-    }
-
-    if (this.contains("googleusercontent.com") || this.contains("ggpht.com")) {
-        val cleanUrl = this.substringBefore("=")
-        return "$cleanUrl=w$size-h$size-p-l100-rj"
-    }
-
-    return this
-}
-
-fun Uri?.thumbnail(size: Int): Uri? {
-    return this?.toString()?.thumbnail(size)?.toUri()
-}
 
 fun formatAsDuration(millis: Long) = DateUtils.formatElapsedTime(millis / 1000).removePrefix("0")
 

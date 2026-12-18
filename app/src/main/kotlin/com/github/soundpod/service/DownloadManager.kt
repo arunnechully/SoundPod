@@ -19,17 +19,19 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import com.github.innertube.Innertube
+import com.github.innertube.models.Thumbnail
+import com.github.innertube.models.thumbnail
 import com.github.innertube.requests.searchPage
 import com.github.innertube.requests.song
 import com.github.innertube.utils.from
 import com.github.soundpod.R
 import com.github.soundpod.db
-import com.github.soundpod.withDbTransaction
 import com.github.soundpod.enums.DownloadQuality
 import com.github.soundpod.models.Album
 import com.github.soundpod.models.DownloadedSong
@@ -37,12 +39,13 @@ import com.github.soundpod.models.Format
 import com.github.soundpod.models.SongAlbumMap
 import com.github.soundpod.models.firstCredit
 import com.github.soundpod.models.formattedCredits
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.downloadQualityKey
 import com.github.soundpod.utils.downloadToLocalFolderKey
 import com.github.soundpod.utils.getEnum
 import com.github.soundpod.utils.preferences
-import com.github.soundpod.utils.thumbnail
 import com.github.soundpod.utils.toast
+import com.github.soundpod.withDbTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +76,6 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
-import androidx.core.graphics.scale
 
 @UnstableApi
 class DownloadManager private constructor(context: Context) {
@@ -394,13 +396,8 @@ class DownloadManager private constructor(context: Context) {
     fun isDownloaded(songId: String): Boolean = getDownloadedUri(songId) != null
 
     fun normalizeArtworkLookupKey(url: String): String {
-        if (url.contains("i.ytimg.com")) {
-            val match = YT_IMG_ID_REGEX.find(url)
-            if (match != null) {
-                return "ytimg:${match.groupValues[1]}"
-            }
-        }
-        if (url.contains("googleusercontent.com") || url.contains("ggpht.com")) {
+        ThumbnailCache.extractYtVideoId(url)?.let { return "ytimg:$it" }
+        if (Thumbnail.isGoogleImageUrl(url)) {
             return "gimg:${url.substringBefore("=")}"
         }
         return url
@@ -1331,7 +1328,6 @@ class DownloadManager private constructor(context: Context) {
         private const val CHUNK_SIZE = 256 * 1024L
         private const val OPAQUE_EXTENSION = "dat"
         private val SAFE_ID_REGEX = Regex("[A-Za-z0-9_-]+")
-        private val YT_IMG_ID_REGEX = Regex("/vi(?:_webp)?/([^/]+)/")
         private val KNOWN_EXTENSIONS = listOf("m4a", "webm", "mp4", "mp3", "ogg", "aac", "audio")
 
         @Volatile

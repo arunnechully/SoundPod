@@ -61,6 +61,7 @@ import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.ui.components.CustomDropdownMenu
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.forcePlayAtIndex
 import com.github.soundpod.utils.forcePlayFromBeginning
 import com.github.soundpod.viewmodels.favorites.FavoriteSongUiItem
@@ -85,7 +86,11 @@ fun FavoriteTracksScreen(
 ) {
     val (colorPalette) = LocalAppearance.current
     val favoriteSongs = viewModel.favoriteSongs
-    val firstThumbnailUrl = favoriteSongs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
+    val firstSongWithThumbnail = favoriteSongs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }
+    val firstThumbnailUrl = firstSongWithThumbnail?.thumbnailUrl
+    val firstThumbnailCacheKey = firstSongWithThumbnail?.id
+        ?.takeIf { it.isNotBlank() }
+        ?.let(ThumbnailCache::songKey)
     val listState = rememberLazyListState()
     var availableListHeightPx by remember { mutableFloatStateOf(0f) }
     val canScroll by remember {
@@ -140,6 +145,7 @@ fun FavoriteTracksScreen(
         headerTitle = stringResource(R.string.favorite_tracks),
         headerSubtitle = updatedSubtitle,
         thumbnailUrl = firstThumbnailUrl,
+        thumbnailCacheKey = firstThumbnailCacheKey,
         onBackClick = onBackClick,
         scrollEnabled = canScroll,
         onAvailableListHeightPx = onAvailableListHeightPx,

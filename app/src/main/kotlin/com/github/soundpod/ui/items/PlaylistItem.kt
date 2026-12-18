@@ -22,16 +22,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.github.core.ui.LocalAppearance
 import com.github.innertube.Innertube
 import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.models.PlaylistPreview
-import com.github.soundpod.ui.styling.px
-import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.utils.ThumbnailCache
+import com.github.soundpod.utils.rememberThumbnailRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 @Composable
 fun PlaylistItem(
@@ -61,7 +59,11 @@ fun PlaylistItem(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
             )
             AsyncImage(
-                model = playlist.thumbnail?.url.thumbnail(maxWidth.px),
+                model = rememberThumbnailRequest(
+                    url = playlist.thumbnail?.url,
+                    cacheKey = playlist.key.takeIf { it.isNotBlank() }
+                        ?.let(ThumbnailCache::playlistKey),
+                ),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -117,14 +119,9 @@ fun LocalPlaylistItem(
             contentAlignment = Alignment.Center
         ) {
             val thumbnailWidthDp = maxWidth
-            val thumbnailWidthPx = maxWidth.px
 
-            val thumbnails by remember {
-                db.playlistThumbnailUrls(playlist.playlist.id).distinctUntilChanged().map {
-                    it.map { url ->
-                        url.thumbnail(size = thumbnailWidthPx / 2)
-                    }
-                }
+            val thumbnails by remember(playlist.playlist.id) {
+                db.playlistThumbnailUrls(playlist.playlist.id).distinctUntilChanged()
             }.collectAsState(initial = emptyList(), context = Dispatchers.IO)
 
             Icon(
@@ -136,7 +133,7 @@ fun LocalPlaylistItem(
 
             if (thumbnails.toSet().size == 1) {
                 AsyncImage(
-                    model = thumbnails.firstOrNull()?.thumbnail(thumbnailWidthPx),
+                    model = rememberThumbnailRequest(url = thumbnails.firstOrNull()),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -152,7 +149,7 @@ fun LocalPlaylistItem(
                         Alignment.BottomEnd
                     ).forEachIndexed { index, alignment ->
                         AsyncImage(
-                            model = thumbnails.getOrNull(index),
+                            model = rememberThumbnailRequest(url = thumbnails.getOrNull(index)),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier

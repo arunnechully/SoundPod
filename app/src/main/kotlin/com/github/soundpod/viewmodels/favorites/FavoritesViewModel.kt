@@ -10,8 +10,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import coil3.imageLoader
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.github.soundpod.appContext
 import com.github.soundpod.db
 import com.github.soundpod.enums.AlbumSortBy
@@ -22,10 +20,10 @@ import com.github.soundpod.models.Album
 import com.github.soundpod.models.Artist
 import com.github.soundpod.models.PlaylistPreview
 import com.github.soundpod.models.Song
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.filterUniqueLocalAlbums
 import com.github.soundpod.utils.filterUniqueLocalArtists
-import com.github.soundpod.utils.thumbnail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -171,7 +169,7 @@ class FavoritesViewModel : ViewModel() {
                         FavoriteSongUiItem(
                             song = song,
                             subtitle = buildSongSubtitle(song),
-                            thumbnailUrl = song.thumbnailUrl?.thumbnail(listThumbSizePx),
+                            thumbnailUrl = song.thumbnailUrl,
                         )
                     }
                     val mediaItems = finalList.map(Song::asMediaItem)
@@ -216,16 +214,16 @@ class FavoritesViewModel : ViewModel() {
         val imageLoader = appContext.imageLoader
         songs.asSequence()
             .take(15)
-            .mapNotNull { it.thumbnailUrl?.thumbnail(listThumbSizePx) }
-            .forEach { url ->
-                if (prewarmedUrls.add(url)) {
-                    imageLoader.enqueue(
-                        ImageRequest.Builder(appContext)
-                            .data(url)
-                            .size(listThumbSizePx)
-                            .crossfade(false)
-                            .build(),
-                    )
+            .forEach { song ->
+                val url = song.thumbnailUrl ?: return@forEach
+                if (prewarmedUrls.add(song.id)) {
+                    ThumbnailCache.request(
+                        context = appContext,
+                        url = url,
+                        cacheKey = song.id.takeIf { it.isNotBlank() }?.let(ThumbnailCache::songKey),
+                        sizePx = listThumbSizePx,
+                        crossfade = false,
+                    )?.let(imageLoader::enqueue)
                 }
             }
     }

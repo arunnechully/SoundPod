@@ -41,11 +41,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.navigation.NavController
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerPadding
@@ -54,13 +57,11 @@ import com.github.soundpod.SettingsActivity
 import com.github.soundpod.ui.animations.PlayerBackground
 import com.github.soundpod.ui.navigation.Routes
 import com.github.soundpod.ui.navigation.SettingsDestinations
+import com.github.soundpod.ui.screens.player.layout.PlayerLayout
+import com.github.soundpod.ui.screens.player.layout.mini.MiniPlayerContent
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.isLandscape
 import kotlinx.coroutines.launch
-import androidx.media3.common.Player
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Timeline
-import com.github.soundpod.ui.screens.player.layout.mini.MiniPlayerContent
-import com.github.soundpod.ui.screens.player.layout.PlayerLayout
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,6 +100,9 @@ fun SharedPlayer(
     var currentArtworkUrl by remember {
         mutableStateOf(player?.currentMediaItem?.mediaMetadata?.artworkUri?.toString())
     }
+    var currentMediaId by remember {
+        mutableStateOf(player?.currentMediaItem?.mediaId)
+    }
 
     var hasMediaItems by remember {
         mutableStateOf((player?.mediaItemCount ?: 0) > 0)
@@ -115,6 +119,7 @@ fun SharedPlayer(
                 currentArtworkUrl = metadata?.artworkUri?.toString()
                     ?: metadata?.extras?.getString("artwork_url")
                     ?: ""
+                currentMediaId = mediaItem?.mediaId
                 hasMediaItems = player.mediaItemCount > 0
             }
 
@@ -133,6 +138,7 @@ fun SharedPlayer(
         currentArtworkUrl = player.currentMediaItem?.mediaMetadata?.artworkUri?.toString()
             ?: player.currentMediaItem?.mediaMetadata?.extras?.getString("artwork_url")
             ?: ""
+        currentMediaId = player.currentMediaItem?.mediaId
 
         onDispose {
             player.removeListener(listener)
@@ -226,6 +232,8 @@ fun SharedPlayer(
             ) {
                 PlayerBackground(
                     thumbnailUrl = currentArtworkUrl,
+                    thumbnailCacheKey = currentMediaId?.takeIf { it.isNotBlank() }
+                        ?.let(ThumbnailCache::songKey),
                     isPlaying = isPlaying,
                     expandProgress = expandProgress
                 ) {
@@ -241,7 +249,10 @@ fun SharedPlayer(
                                         val pad = activeBottomPadding.roundToPx()
 
                                         val placeable = measurable.measure(
-                                            androidx.compose.ui.unit.Constraints.fixed(screenW, screenH)
+                                            androidx.compose.ui.unit.Constraints.fixed(
+                                                screenW,
+                                                screenH
+                                            )
                                         )
 
                                         layout(constraints.maxWidth, currentH) {
@@ -324,7 +335,10 @@ fun SharedPlayer(
                                         val miniH = 60.dp.roundToPx()
 
                                         val placeable = measurable.measure(
-                                            androidx.compose.ui.unit.Constraints.fixed(screenW, miniH)
+                                            androidx.compose.ui.unit.Constraints.fixed(
+                                                screenW,
+                                                miniH
+                                            )
                                         )
 
                                         layout(constraints.maxWidth, currentH) {

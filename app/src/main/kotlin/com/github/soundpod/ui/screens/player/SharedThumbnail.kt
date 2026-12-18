@@ -56,13 +56,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import coil3.compose.AsyncImage
 import coil3.imageLoader
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import coil3.size.Size
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
-import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.utils.ThumbnailCache
+import com.github.soundpod.utils.rememberThumbnailRequest
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -84,6 +83,7 @@ private data class QueueNeighbors(
 private data class VisibleThumbnailSlot(
     val slotId: Int,
     val artworkUrl: String?,
+    val artworkCacheKey: String?,
     val offsetX: Float,
     val isCurrent: Boolean,
 )
@@ -241,27 +241,43 @@ fun SharedThumbnail(
 
     val displayedMediaItem = optimisticMediaItem ?: neighbors.current
     val artworkUrl = remember(displayedMediaItem) {
-        displayedMediaItem?.mediaMetadata?.artworkUri?.thumbnail(1024)?.toString()
+        displayedMediaItem?.mediaMetadata?.artworkUri?.toString()
+    }
+    val artworkCacheKey = remember(displayedMediaItem) {
+        displayedMediaItem?.mediaId?.takeIf { it.isNotBlank() }?.let(ThumbnailCache::songKey)
     }
     val prevArtworkUrl = remember(neighbors.prevItem) {
-        neighbors.prevItem?.mediaMetadata?.artworkUri?.thumbnail(1024)?.toString()
+        neighbors.prevItem?.mediaMetadata?.artworkUri?.toString()
+    }
+    val prevArtworkCacheKey = remember(neighbors.prevItem) {
+        neighbors.prevItem?.mediaId?.takeIf { it.isNotBlank() }?.let(ThumbnailCache::songKey)
     }
     val nextArtworkUrl = remember(neighbors.nextItem) {
-        neighbors.nextItem?.mediaMetadata?.artworkUri?.thumbnail(1024)?.toString()
+        neighbors.nextItem?.mediaMetadata?.artworkUri?.toString()
+    }
+    val nextArtworkCacheKey = remember(neighbors.nextItem) {
+        neighbors.nextItem?.mediaId?.takeIf { it.isNotBlank() }?.let(ThumbnailCache::songKey)
     }
 
-    LaunchedEffect(prevArtworkUrl, nextArtworkUrl, isSwipeEnabled) {
+    LaunchedEffect(
+        prevArtworkUrl,
+        prevArtworkCacheKey,
+        nextArtworkUrl,
+        nextArtworkCacheKey,
+        isSwipeEnabled
+    ) {
         if (!isSwipeEnabled) return@LaunchedEffect
         val imageLoader = context.imageLoader
-        listOfNotNull(prevArtworkUrl, nextArtworkUrl).forEach { url ->
-            imageLoader.enqueue(
-                ImageRequest.Builder(context)
-                    .data(url)
-                    .size(Size.ORIGINAL)
-                    .diskCacheKey(url)
-                    .memoryCacheKey(url)
-                    .build()
-            )
+        listOf(
+            prevArtworkUrl to prevArtworkCacheKey,
+            nextArtworkUrl to nextArtworkCacheKey,
+        ).forEach { entry ->
+            ThumbnailCache.request(
+                context = context,
+                url = entry.first,
+                cacheKey = entry.second,
+                size = Size.ORIGINAL,
+            )?.let(imageLoader::enqueue)
         }
     }
 
@@ -341,6 +357,7 @@ fun SharedThumbnail(
                 VisibleThumbnailSlot(
                     slotId = activeSlotId,
                     artworkUrl = artworkUrl,
+                    artworkCacheKey = artworkCacheKey,
                     offsetX = activeSwipeOffset,
                     isCurrent = true,
                 )
@@ -350,6 +367,7 @@ fun SharedThumbnail(
                     VisibleThumbnailSlot(
                         slotId = prevSlotId,
                         artworkUrl = prevArtworkUrl,
+                        artworkCacheKey = prevArtworkCacheKey,
                         offsetX = activeSwipeOffset - slideStepPx,
                         isCurrent = false,
                     )
@@ -360,6 +378,7 @@ fun SharedThumbnail(
                     VisibleThumbnailSlot(
                         slotId = nextSlotId,
                         artworkUrl = nextArtworkUrl,
+                        artworkCacheKey = nextArtworkCacheKey,
                         offsetX = activeSwipeOffset + slideStepPx,
                         isCurrent = false,
                     )
@@ -372,6 +391,7 @@ fun SharedThumbnail(
                 key(slot.slotId) {
                     ThumbnailCard(
                         artworkUrl = slot.artworkUrl,
+                        artworkCacheKey = slot.artworkCacheKey,
                         dynamicIconSize = dynamicIconSize,
                         cornerRadiusPx = currentCornerRadiusPx,
                         scale = finalScale,
@@ -436,18 +456,31 @@ fun SharedThumbnail(
 
                                         if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx)) {
                                             break
-                                        } else if (abs(totalDx) > touchSlop && abs(totalDx) >= abs(totalDy)) {
+                                        } else if (abs(totalDx) > touchSlop && abs(totalDx) >= abs(
+                                                totalDy
+                                            )
+                                        ) {
                                             lockedHorizontal = true
                                             dragStarted = true
                                             change.consume()
-                                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                            velocityTracker.addPosition(
+                                                change.uptimeMillis,
+                                                change.position
+                                            )
 
                                             val currentNeighbors = latestNeighbors
-                                            val canLeft = currentNeighbors.nextIndex != C.INDEX_UNSET
-                                            val canRight = currentNeighbors.prevIndex != C.INDEX_UNSET
+                                            val canLeft =
+                                                currentNeighbors.nextIndex != C.INDEX_UNSET
+                                            val canRight =
+                                                currentNeighbors.prevIndex != C.INDEX_UNSET
                                             val step = latestSlideStepPx.coerceAtLeast(1f)
-                                            accumulatedRawOffset = (swipeOffset.value + totalDx).coerceIn(-step, step)
-                                            val visualOffset = applyEdgeResistance(accumulatedRawOffset, canLeft, canRight)
+                                            accumulatedRawOffset =
+                                                (swipeOffset.value + totalDx).coerceIn(-step, step)
+                                            val visualOffset = applyEdgeResistance(
+                                                accumulatedRawOffset,
+                                                canLeft,
+                                                canRight
+                                            )
                                             dragScope.launch { swipeOffset.snapTo(visualOffset) }
                                         }
                                     }
@@ -457,13 +490,26 @@ fun SharedThumbnail(
                                             val dx = change.positionChange().x
                                             if (dx != 0f) {
                                                 change.consume()
-                                                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                                velocityTracker.addPosition(
+                                                    change.uptimeMillis,
+                                                    change.position
+                                                )
                                                 val currentNeighbors = latestNeighbors
-                                                val canLeft = currentNeighbors.nextIndex != C.INDEX_UNSET
-                                                val canRight = currentNeighbors.prevIndex != C.INDEX_UNSET
+                                                val canLeft =
+                                                    currentNeighbors.nextIndex != C.INDEX_UNSET
+                                                val canRight =
+                                                    currentNeighbors.prevIndex != C.INDEX_UNSET
                                                 val step = latestSlideStepPx.coerceAtLeast(1f)
-                                                accumulatedRawOffset = (accumulatedRawOffset + dx).coerceIn(-step, step)
-                                                val visualOffset = applyEdgeResistance(accumulatedRawOffset, canLeft, canRight)
+                                                accumulatedRawOffset =
+                                                    (accumulatedRawOffset + dx).coerceIn(
+                                                        -step,
+                                                        step
+                                                    )
+                                                val visualOffset = applyEdgeResistance(
+                                                    accumulatedRawOffset,
+                                                    canLeft,
+                                                    canRight
+                                                )
                                                 dragScope.launch { swipeOffset.snapTo(visualOffset) }
                                             }
                                         }
@@ -474,7 +520,8 @@ fun SharedThumbnail(
                                 if (!dragStarted) continue
 
                                 val currentOffset = swipeOffset.value
-                                val velocityX = if (dragCancelled) 0f else velocityTracker.calculateVelocity().x
+                                val velocityX =
+                                    if (dragCancelled) 0f else velocityTracker.calculateVelocity().x
                                 val step = latestSlideStepPx.coerceAtLeast(1f)
                                 val sizePx = latestExpandedSizePx.coerceAtLeast(1f)
                                 val velocityThreshold = latestVelocityThresholdPx
@@ -483,12 +530,12 @@ fun SharedThumbnail(
                                 val distanceThreshold = sizePx * 0.25f
 
                                 val goNext = !dragCancelled &&
-                                    currentNeighbors.nextIndex != C.INDEX_UNSET &&
-                                    (currentOffset < -distanceThreshold || (velocityX < -velocityThreshold && currentOffset < 0f))
+                                        currentNeighbors.nextIndex != C.INDEX_UNSET &&
+                                        (currentOffset < -distanceThreshold || (velocityX < -velocityThreshold && currentOffset < 0f))
 
                                 val goPrev = !dragCancelled &&
-                                    currentNeighbors.prevIndex != C.INDEX_UNSET &&
-                                    (currentOffset > distanceThreshold || (velocityX > velocityThreshold && currentOffset > 0f))
+                                        currentNeighbors.prevIndex != C.INDEX_UNSET &&
+                                        (currentOffset > distanceThreshold || (velocityX > velocityThreshold && currentOffset > 0f))
 
                                 when {
                                     goNext -> {
@@ -584,6 +631,7 @@ fun SharedThumbnail(
 @Composable
 private fun ThumbnailCard(
     artworkUrl: String?,
+    artworkCacheKey: String?,
     dynamicIconSize: Dp,
     cornerRadiusPx: Float,
     scale: Float,
@@ -592,8 +640,6 @@ private fun ThumbnailCard(
     error: PlaybackException? = null,
     onDismissError: (() -> Unit)? = null
 ) {
-    val context = LocalContext.current
-
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -618,22 +664,21 @@ private fun ThumbnailCard(
 
         // Animated Image Layer for smooth transitions (only animates when artworkUrl changes within the same slot)
         AnimatedContent(
-            targetState = artworkUrl,
+            targetState = artworkUrl to artworkCacheKey,
             transitionSpec = {
                 fadeIn(animationSpec = tween(600)) togetherWith
                     fadeOut(animationSpec = tween(600))
             },
             label = "ThumbnailTransition",
             modifier = Modifier.fillMaxSize()
-        ) { targetUrl ->
+        ) { target ->
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(targetUrl)
-                    .crossfade(false)
-                    .size(Size.ORIGINAL)
-                    .diskCacheKey(targetUrl)
-                    .memoryCacheKey(targetUrl)
-                    .build(),
+                model = rememberThumbnailRequest(
+                    url = target.first,
+                    cacheKey = target.second,
+                    size = Size.ORIGINAL,
+                    crossfade = false,
+                ),
                 contentDescription = "Album Art",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

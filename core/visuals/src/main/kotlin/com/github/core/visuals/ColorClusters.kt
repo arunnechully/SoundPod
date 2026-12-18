@@ -21,7 +21,8 @@ data class ColorClusters(
 suspend fun extractColorClusters(
     context: Context,
     thumbnailUrl: String?,
-    fallbackColor: Color
+    fallbackColor: Color,
+    cacheKey: String? = null,
 ): ColorClusters {
     if (thumbnailUrl.isNullOrEmpty()) {
         return ColorClusters(fallbackColor, fallbackColor, fallbackColor, fallbackColor, fallbackColor, fallbackColor)
@@ -29,6 +30,15 @@ suspend fun extractColorClusters(
 
     val request = ImageRequest.Builder(context)
         .data(thumbnailUrl)
+        .apply {
+            if (!cacheKey.isNullOrBlank() &&
+                (thumbnailUrl.startsWith("http://") || thumbnailUrl.startsWith("https://"))
+            ) {
+                diskCacheKey(cacheKey)
+                memoryCacheKey(cacheKey)
+            }
+        }
+        .size(256)
         .allowHardware(false)
         .build()
 

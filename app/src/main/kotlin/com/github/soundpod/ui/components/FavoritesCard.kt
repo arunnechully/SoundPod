@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.ui.components.common.IconSource
-import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.utils.rememberThumbnailRequest
 
 @Composable
 fun FavoritesCard(
@@ -38,6 +38,7 @@ fun FavoritesCard(
     icon: IconSource? = null,
     onClick: () -> Unit,
     thumbnailUrls: List<String> = emptyList(),
+    thumbnailCacheKeys: List<String?> = emptyList(),
     artwork: (@Composable () -> Unit)? = null,
     label: String? = null,
     subtitle: String? = null,
@@ -61,7 +62,10 @@ fun FavoritesCard(
             Box(modifier = Modifier.fillMaxSize()) {
                 if (thumbnailUrls.size == 1) {
                     AsyncImage(
-                        model = thumbnailUrls.first().thumbnail(512),
+                        model = rememberThumbnailRequest(
+                            url = thumbnailUrls.first(),
+                            cacheKey = thumbnailCacheKeys.firstOrNull(),
+                        ),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -74,7 +78,10 @@ fun FavoritesCard(
                         Alignment.BottomEnd
                     ).forEachIndexed { index, alignment ->
                         AsyncImage(
-                            model = thumbnailUrls.getOrNull(index)?.thumbnail(256),
+                            model = rememberThumbnailRequest(
+                                url = thumbnailUrls.getOrNull(index),
+                                cacheKey = thumbnailCacheKeys.getOrNull(index),
+                            ),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier

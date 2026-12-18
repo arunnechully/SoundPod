@@ -16,6 +16,7 @@ import androidx.core.content.getSystemService
 import androidx.media3.common.Player
 import com.github.soundpod.MainActivity
 import com.github.soundpod.R
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.activityPendingIntent
 import com.github.soundpod.utils.broadCastPendingIntent
 import com.github.soundpod.utils.forceSeekToNext
@@ -113,7 +114,10 @@ class PlayerNotificationManager(
                 ).build()
             )
 
-        bitmapProvider.load(mediaMetadata.artworkUri) { bitmap ->
+        val artworkCacheKey = player.currentMediaItem?.mediaId
+            ?.takeIf { it.isNotBlank() }
+            ?.let(ThumbnailCache::songKey)
+        bitmapProvider.load(mediaMetadata.artworkUri, cacheKey = artworkCacheKey) { bitmap ->
             onCoverArtReady()
             notificationManager?.notify(NOTIFICATION_ID, builder.setLargeIcon(bitmap).build())
         }

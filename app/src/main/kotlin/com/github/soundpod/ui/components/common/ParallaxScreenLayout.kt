@@ -77,6 +77,7 @@ fun ParallaxScreenLayout(
     dropDownMenuContent: @Composable (CustomDropdownMenuScope.(dismissMenu: () -> Unit) -> Unit)? = null,
     isLoading: Boolean = false,
     thumbnailUrl: String? = null,
+    thumbnailCacheKey: String? = null,
     footerHeaderContent: @Composable (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
     onBackClick: (() -> Unit)? = null,
@@ -227,7 +228,8 @@ fun ParallaxScreenLayout(
                         orientation = Orientation.Vertical,
                         state = rememberDraggableState { delta ->
                             scope.launch { offsetAnimatable.stop() }
-                            val newOffset = (sheetOffset + delta).coerceIn(topBarHeightPx, peekHeightPx)
+                            val newOffset =
+                                (sheetOffset + delta).coerceIn(topBarHeightPx, peekHeightPx)
                             sheetOffset = newOffset
                         },
                         onDragStopped = { velocity ->
@@ -252,6 +254,7 @@ fun ParallaxScreenLayout(
                     AdaptiveThumbnail(
                         isLoading = isLoading,
                         url = thumbnailUrl,
+                        cacheKey = thumbnailCacheKey,
                         modifier = Modifier.fillMaxWidth(0.55f)
                     )
                     Text(

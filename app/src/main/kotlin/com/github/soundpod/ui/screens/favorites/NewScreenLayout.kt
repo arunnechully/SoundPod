@@ -15,8 +15,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.overscroll
-import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -32,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.overscroll
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.FilledIconButton
@@ -75,7 +75,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -87,8 +86,6 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.R
@@ -96,7 +93,7 @@ import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.ui.components.CustomDropdownMenuScope
 import com.github.soundpod.ui.navigation.LocalDeferHeavyContent
 import com.github.soundpod.utils.isLandscape
-import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.utils.rememberThumbnailRequest
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -115,6 +112,7 @@ fun NewScreenLayout(
     dropDownMenuContent: @Composable (CustomDropdownMenuScope.(dismissMenu: () -> Unit) -> Unit)? = null,
     isLoading: Boolean = false,
     thumbnailUrl: String? = null,
+    thumbnailCacheKey: String? = null,
     footerHeaderContent: @Composable (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
     onBackClick: (() -> Unit)? = null,
@@ -398,19 +396,11 @@ fun NewScreenLayout(
 
             var showDropDown by remember { mutableStateOf(value = false) }
 
-            val context = LocalContext.current
-            var useFallbackThumbnail by remember(thumbnailUrl) { mutableStateOf(false) }
-            val resolvedThumbnailUrl = remember(thumbnailUrl, useFallbackThumbnail) {
-                if (useFallbackThumbnail) thumbnailUrl else thumbnailUrl?.thumbnail(512)
-            }
-            val thumbnailRequest = remember(resolvedThumbnailUrl) {
-                resolvedThumbnailUrl?.let { url ->
-                    ImageRequest.Builder(context)
-                        .data(url)
-                        .crossfade(enable = true)
-                        .build()
-                }
-            }
+            val thumbnailRequest = rememberThumbnailRequest(
+                url = thumbnailUrl,
+                cacheKey = thumbnailCacheKey,
+                crossfade = true,
+            )
 
             val blurMaskBrush = remember {
                 val blurStart = 0.62f
@@ -537,11 +527,6 @@ fun NewScreenLayout(
                             model = thumbnailRequest,
                             contentDescription = headerTitle,
                             contentScale = ContentScale.Crop,
-                            onError = {
-                                if (!useFallbackThumbnail && (resolvedThumbnailUrl != thumbnailUrl)) {
-                                    useFallbackThumbnail = true
-                                }
-                            },
                             modifier = Modifier.fillMaxSize(),
                         )
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -693,7 +678,10 @@ fun NewScreenLayout(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clipToBounds()
-                                .blur(radius = 20.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                                .blur(
+                                    radius = 20.dp,
+                                    edgeTreatment = BlurredEdgeTreatment.Rectangle
+                                )
                                 .drawWithContent {
                                     drawLayer(contentLayer)
                                 }

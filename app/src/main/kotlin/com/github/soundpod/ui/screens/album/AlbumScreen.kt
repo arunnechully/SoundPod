@@ -28,6 +28,7 @@ import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
 import com.github.soundpod.ui.components.common.ParallaxScreenLayout
 import com.github.soundpod.ui.navigation.LocalDeferHeavyContent
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.viewmodels.AlbumViewModel
 
 @UnstableApi
@@ -132,6 +133,7 @@ fun AlbumScreen(
         },
         isLoading = uiState.isLoading,
         thumbnailUrl = album?.thumbnailUrl,
+        thumbnailCacheKey = ThumbnailCache.albumKey(browseId),
         headerTitle = album?.title.orEmpty(),
         content = {
             val deferContent = LocalDeferHeavyContent.current

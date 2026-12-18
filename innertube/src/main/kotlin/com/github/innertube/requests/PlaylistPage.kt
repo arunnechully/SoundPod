@@ -1,20 +1,20 @@
 package com.github.innertube.requests
 
-import io.ktor.client.call.body
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
 import com.github.innertube.Innertube
 import com.github.innertube.models.BrowseResponse
 import com.github.innertube.models.ContinuationResponse
 import com.github.innertube.models.MusicCarouselShelfRenderer
-import com.github.innertube.models.MusicShelfRenderer
 import com.github.innertube.models.MusicPlaylistShelfRenderer
+import com.github.innertube.models.MusicShelfRenderer
 import com.github.innertube.models.NavigationEndpoint
 import com.github.innertube.models.Runs
 import com.github.innertube.models.bodies.BrowseBody
 import com.github.innertube.models.bodies.ContinuationBody
 import com.github.innertube.utils.from
 import com.github.innertube.utils.runCatchingNonCancellable
+import io.ktor.client.call.body
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 
 suspend fun Innertube.playlistPage(
     browseId: String,
@@ -127,24 +127,9 @@ suspend fun Innertube.playlistPage(
             ?: musicShelfRenderer?.title?.text
     )
 
-    val thumbnail = responsiveHeader
-        ?.thumbnail
-        ?.musicThumbnailRenderer
-        ?.thumbnail
-        ?.thumbnails
-        ?.firstOrNull()
-        ?: detailHeader
-            ?.thumbnail
-            ?.musicThumbnailRenderer
-            ?.thumbnail
-            ?.thumbnails
-            ?.firstOrNull()
-        ?: immersiveHeader
-            ?.thumbnail
-            ?.musicThumbnailRenderer
-            ?.thumbnail
-            ?.thumbnails
-            ?.firstOrNull()
+    val thumbnail = responsiveHeader?.thumbnail?.bestThumbnail
+        ?: detailHeader?.thumbnail?.bestThumbnail
+        ?: immersiveHeader?.thumbnail?.bestThumbnail
 
     val authors = (responsiveHeader
         ?.straplineTextOne

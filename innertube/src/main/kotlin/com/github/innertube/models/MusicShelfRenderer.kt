@@ -32,11 +32,6 @@ data class MusicShelfRenderer(
                             )
 
         val thumbnail: Thumbnail?
-            get() = musicResponsiveListItemRenderer
-                ?.thumbnail
-                ?.musicThumbnailRenderer
-                ?.thumbnail
-                ?.thumbnails
-                ?.lastOrNull()
+            get() = musicResponsiveListItemRenderer?.thumbnail?.bestThumbnail
     }
 }

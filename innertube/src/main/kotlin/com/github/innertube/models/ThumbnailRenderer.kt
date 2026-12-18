@@ -10,6 +10,9 @@ data class ThumbnailRenderer(
     @JsonNames("croppedSquareThumbnailRenderer")
     val musicThumbnailRenderer: MusicThumbnailRenderer?
 ) {
+    val bestThumbnail: Thumbnail?
+        get() = musicThumbnailRenderer?.thumbnail?.bestThumbnail
+
     @Serializable
     data class MusicThumbnailRenderer(
         val thumbnail: Thumbnail?
@@ -17,6 +20,9 @@ data class ThumbnailRenderer(
         @Serializable
         data class Thumbnail(
             val thumbnails: List<com.github.innertube.models.Thumbnail>?
-        )
+        ) {
+            val bestThumbnail: com.github.innertube.models.Thumbnail?
+                get() = thumbnails?.lastOrNull()
+        }
     }
 }

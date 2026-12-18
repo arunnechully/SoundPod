@@ -39,9 +39,9 @@ import com.github.innertube.Innertube
 import com.github.soundpod.R
 import com.github.soundpod.models.Song
 import com.github.soundpod.ui.components.TextPlaceholder
-import com.github.soundpod.ui.styling.px
 import com.github.soundpod.ui.styling.shimmer
-import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.utils.ThumbnailCache
+import com.github.soundpod.utils.rememberThumbnailRequest
 
 @Composable
 fun ItemContainer(
@@ -261,7 +261,11 @@ fun SongItem(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                         )
                         AsyncImage(
-                            model = song.thumbnail?.size(size.px),
+                            model = rememberThumbnailRequest(
+                                url = song.thumbnail?.url,
+                                cacheKey = song.key.takeIf { it.isNotBlank() }
+                                    ?.let(ThumbnailCache::songKey),
+                            ),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -312,7 +316,11 @@ fun LocalSongItem(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                         )
                         AsyncImage(
-                            model = song.thumbnailUrl?.thumbnail(size.px),
+                            model = rememberThumbnailRequest(
+                                url = song.thumbnailUrl,
+                                cacheKey = song.id.takeIf { it.isNotBlank() }
+                                    ?.let(ThumbnailCache::songKey),
+                            ),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -368,7 +376,11 @@ fun MediaSongItem(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                         )
                         AsyncImage(
-                            model = song.mediaMetadata.artworkUri.thumbnail(size.px),
+                            model = rememberThumbnailRequest(
+                                url = song.mediaMetadata.artworkUri?.toString(),
+                                cacheKey = song.mediaId.takeIf { it.isNotBlank() }
+                                    ?.let(ThumbnailCache::songKey),
+                            ),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier

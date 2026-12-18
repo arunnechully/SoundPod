@@ -62,8 +62,9 @@ import com.github.core.ui.LocalAppearance
 import com.github.soundpod.ui.screens.album.AlbumScreen
 import com.github.soundpod.ui.screens.artist.ArtistScreen
 import com.github.soundpod.ui.screens.favorites.FavoriteTracksScreen
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.isLandscape
-import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.utils.rememberThumbnailRequest
 import kotlin.math.roundToInt
 
 sealed class FavoriteExpandTarget {
@@ -82,6 +83,7 @@ data class ActiveCardExpand(
     val label: String? = null,
     val subtitle: String? = null,
     val thumbnailUrl: String? = null,
+    val thumbnailCacheKey: String? = null,
 )
 
 @Stable
@@ -105,6 +107,7 @@ class CardExpandController {
         label: String? = null,
         subtitle: String? = null,
         thumbnailUrl: String? = null,
+        thumbnailCacheKey: String? = null,
     ): Boolean {
         val bounds = boundsRelativeToHost(cardCoordinates) ?: return false
         if ((bounds.width <= 0f) || (bounds.height <= 0f)) return false
@@ -117,6 +120,7 @@ class CardExpandController {
             label = label,
             subtitle = subtitle,
             thumbnailUrl = thumbnailUrl,
+            thumbnailCacheKey = thumbnailCacheKey,
         )
         targetExpandProgress = 1f
         return true
@@ -345,7 +349,10 @@ fun FavoriteCardExpandOverlay(
             ) {
                 if ((!active.thumbnailUrl.isNullOrBlank()) && (active.target is FavoriteExpandTarget.FavoriteTracks)) {
                     AsyncImage(
-                        model = active.thumbnailUrl.thumbnail(512),
+                        model = rememberThumbnailRequest(
+                            url = active.thumbnailUrl,
+                            cacheKey = active.thumbnailCacheKey,
+                        ),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -405,8 +412,10 @@ fun FavoriteCardExpandOverlay(
                     }
                     .layout { measurable, _ ->
                         val p = expandState.value.coerceIn(0f, 1f)
-                        val w = lerp(startBounds.width, expandedThumbSizePx, p).roundToInt().coerceAtLeast(1)
-                        val h = lerp(startBounds.height, expandedThumbSizePx, p).roundToInt().coerceAtLeast(1)
+                        val w = lerp(startBounds.width, expandedThumbSizePx, p).roundToInt()
+                            .coerceAtLeast(1)
+                        val h = lerp(startBounds.height, expandedThumbSizePx, p).roundToInt()
+                            .coerceAtLeast(1)
                         val placeable = measurable.measure(Constraints.fixed(w, h))
                         layout(w, h) {
                             placeable.placeRelative(0, 0)
@@ -424,8 +433,16 @@ fun FavoriteCardExpandOverlay(
                     },
                 contentAlignment = Alignment.Center,
             ) {
+                val morphCacheKey = active.thumbnailCacheKey ?: when (val target = active.target) {
+                    is FavoriteExpandTarget.Album -> ThumbnailCache.albumKey(target.id)
+                    is FavoriteExpandTarget.Artist -> ThumbnailCache.artistKey(target.id)
+                    FavoriteExpandTarget.FavoriteTracks -> null
+                }
                 AsyncImage(
-                    model = active.thumbnailUrl.thumbnail(512),
+                    model = rememberThumbnailRequest(
+                        url = active.thumbnailUrl,
+                        cacheKey = morphCacheKey,
+                    ),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),

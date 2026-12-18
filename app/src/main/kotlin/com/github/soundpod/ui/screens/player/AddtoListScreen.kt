@@ -39,15 +39,13 @@ import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.Playlist
 import com.github.soundpod.models.SongPlaylistMap
 import com.github.soundpod.transaction
-import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.TextFieldDialog
+import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.screens.settings.SettingsColumn
-import com.github.soundpod.ui.styling.px
-import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.utils.rememberThumbnailRequest
 import com.github.soundpod.utils.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 @Composable
 fun AddToListScreen() {
@@ -118,11 +116,8 @@ fun AddToListScreen() {
             }
 
             items(playlists, key = { it.id }) { playlistPreview ->
-                val thumbnailWidthPx = 100.dp.px
-                val thumbnails by remember(playlistPreview.id, thumbnailWidthPx) {
-                    db.playlistThumbnailUrls(playlistPreview.id).distinctUntilChanged().map {
-                        it.map { url -> url.thumbnail(size = thumbnailWidthPx / 2) }
-                    }
+                val thumbnails by remember(playlistPreview.id) {
+                    db.playlistThumbnailUrls(playlistPreview.id).distinctUntilChanged()
                 }.collectAsState(initial = emptyList(), context = Dispatchers.IO)
 
                 PlaylistRowItem(
@@ -130,7 +125,7 @@ fun AddToListScreen() {
                     thumbnailContent = {
                         if (thumbnails.toSet().size == 1) {
                             AsyncImage(
-                                model = thumbnails.firstOrNull()?.thumbnail(thumbnailWidthPx),
+                                model = rememberThumbnailRequest(url = thumbnails.firstOrNull()),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
@@ -144,7 +139,11 @@ fun AddToListScreen() {
                                     Alignment.BottomEnd
                                 ).forEachIndexed { index, alignment ->
                                     AsyncImage(
-                                        model = thumbnails.getOrNull(index),
+                                        model = rememberThumbnailRequest(
+                                            url = thumbnails.getOrNull(
+                                                index
+                                            )
+                                        ),
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier

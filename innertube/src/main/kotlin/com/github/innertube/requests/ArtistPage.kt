@@ -1,8 +1,5 @@
 package com.github.innertube.requests
 
-import io.ktor.client.call.body
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
 import com.github.innertube.Innertube
 import com.github.innertube.models.BrowseResponse
 import com.github.innertube.models.MusicCarouselShelfRenderer
@@ -14,6 +11,9 @@ import com.github.innertube.models.bodies.BrowseBody
 import com.github.innertube.utils.findSectionByTitle
 import com.github.innertube.utils.from
 import com.github.innertube.utils.runCatchingNonCancellable
+import io.ktor.client.call.body
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 
 suspend fun Innertube.artistPage(browseId: String): Result<Innertube.ArtistPage>? =
     runCatchingNonCancellable {
@@ -81,10 +81,7 @@ suspend fun Innertube.artistPage(browseId: String): Result<Innertube.ArtistPage>
                     .header
                     ?.musicImmersiveHeaderRenderer
                     ?.thumbnail)
-                ?.musicThumbnailRenderer
-                ?.thumbnail
-                ?.thumbnails
-                ?.getOrNull(0),
+                ?.bestThumbnail,
             shuffleEndpoint = response
                 .header
                 ?.musicImmersiveHeaderRenderer

@@ -18,14 +18,15 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.github.soundpod.R
 import com.github.soundpod.ui.styling.shimmer
-import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.utils.rememberThumbnailRequest
 import com.valentinilk.shimmer.shimmer
 
 @Composable
 fun AdaptiveThumbnail(
     isLoading: Boolean,
     url: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cacheKey: String? = null,
 ) {
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
@@ -48,7 +49,7 @@ fun AdaptiveThumbnail(
             )
         } else {
             AsyncImage(
-                model = url?.thumbnail(1024),
+                model = rememberThumbnailRequest(url = url, cacheKey = cacheKey),
                 contentDescription = "Track thumbnail",
                 contentScale = ContentScale.Crop,
                 fallback = painterResource(id = R.drawable.app_icon),

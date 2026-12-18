@@ -13,12 +13,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.github.soundpod.ui.styling.shimmer
-import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.utils.rememberThumbnailRequest
 import com.valentinilk.shimmer.shimmer
 
 fun adaptiveThumbnailContent(
     isLoading: Boolean,
-    url: String?
+    url: String?,
+    cacheKey: String? = null,
 ): @Composable () -> Unit = {
     BoxWithConstraints(contentAlignment = Alignment.Center) {
         val thumbnailSizeDp = maxWidth - 64.dp
@@ -37,7 +38,7 @@ fun adaptiveThumbnailContent(
             )
         } else {
             AsyncImage(
-                model = url?.thumbnail(1024),
+                model = rememberThumbnailRequest(url = url, cacheKey = cacheKey),
                 contentDescription = null,
                 modifier = modifier
             )

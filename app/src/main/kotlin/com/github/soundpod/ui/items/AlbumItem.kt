@@ -16,8 +16,8 @@ import coil3.compose.AsyncImage
 import com.github.innertube.Innertube
 import com.github.soundpod.R
 import com.github.soundpod.models.Album
-import com.github.soundpod.ui.styling.px
-import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.utils.ThumbnailCache
+import com.github.soundpod.utils.rememberThumbnailRequest
 
 @Composable
 fun AlbumItem(
@@ -45,7 +45,10 @@ fun AlbumItem(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
             )
             AsyncImage(
-                model = album.thumbnail?.url?.thumbnail(maxWidth.px),
+                model = rememberThumbnailRequest(
+                    url = album.thumbnail?.url,
+                    cacheKey = album.key.takeIf { it.isNotBlank() }?.let(ThumbnailCache::albumKey),
+                ),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -81,7 +84,10 @@ fun LocalAlbumItem(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
             )
             AsyncImage(
-                model = album.thumbnailUrl?.thumbnail(maxWidth.px),
+                model = rememberThumbnailRequest(
+                    url = album.thumbnailUrl,
+                    cacheKey = album.id.takeIf { it.isNotBlank() }?.let(ThumbnailCache::albumKey),
+                ),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

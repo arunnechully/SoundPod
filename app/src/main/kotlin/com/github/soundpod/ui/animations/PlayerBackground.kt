@@ -18,8 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import com.github.core.ui.LocalAppearance
-import com.github.core.visuals.ColorClusters
 import com.github.core.visuals.BlurredBackground
+import com.github.core.visuals.ColorClusters
 import com.github.core.visuals.ThemedLottieBackground
 import com.github.core.visuals.adaptToTheme
 import com.github.core.visuals.extractColorClusters
@@ -41,6 +41,7 @@ object BackgroundStyles {
 fun PlayerBackground(
     thumbnailUrl: String?,
     modifier: Modifier = Modifier,
+    thumbnailCacheKey: String? = null,
     isPlaying: Boolean = false,
     expandProgress: Float = 0f,
     content: @Composable () -> Unit
@@ -54,9 +55,10 @@ fun PlayerBackground(
     var clusters by remember { 
         mutableStateOf(ColorClusters(fallbackColor, fallbackColor, fallbackColor, fallbackColor, fallbackColor, fallbackColor))
     }
-    
-    LaunchedEffect(thumbnailUrl, colorPalette) {
-        clusters = extractColorClusters(context, thumbnailUrl, fallbackColor)
+
+    LaunchedEffect(thumbnailUrl, thumbnailCacheKey, colorPalette) {
+        clusters =
+            extractColorClusters(context, thumbnailUrl, fallbackColor, cacheKey = thumbnailCacheKey)
     }
 
     val isDark = colorPalette.isDark
@@ -80,7 +82,9 @@ fun PlayerBackground(
             .fillMaxSize()
             .background(targetBackgroundColor)
     ) {
-        Box(modifier = Modifier.fillMaxSize().alpha(expandProgress)) {
+        Box(modifier = Modifier
+            .fillMaxSize()
+            .alpha(expandProgress)) {
             when (currentStyle) {
                 BackgroundStyles.OFF -> {
                     // Already handled by targetBackgroundColor
@@ -91,7 +95,9 @@ fun PlayerBackground(
                         animationSpec = tween(1000),
                         label = "staticColor"
                     )
-                    Box(Modifier.fillMaxSize().background(baseBackground))
+                    Box(Modifier
+                        .fillMaxSize()
+                        .background(baseBackground))
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -107,6 +113,7 @@ fun PlayerBackground(
                 BackgroundStyles.BLURRED -> {
                     BlurredBackground(
                         thumbnailUrl = thumbnailUrl,
+                        cacheKey = thumbnailCacheKey,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

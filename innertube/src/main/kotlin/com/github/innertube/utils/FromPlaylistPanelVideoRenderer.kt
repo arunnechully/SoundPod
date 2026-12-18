@@ -24,10 +24,7 @@ fun Innertube.SongItem.Companion.from(renderer: PlaylistPanelVideoRenderer): Inn
             ?.getOrNull(1)
             ?.getOrNull(0)
             ?.let(Innertube::Info),
-        thumbnail = renderer
-            .thumbnail
-            ?.thumbnails
-            ?.lastOrNull(),
+        thumbnail = renderer.thumbnail?.bestThumbnail,
         durationText = renderer
             .lengthText
             ?.text

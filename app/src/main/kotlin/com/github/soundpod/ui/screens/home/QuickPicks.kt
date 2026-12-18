@@ -77,7 +77,7 @@ import com.github.soundpod.ui.items.PlaylistItem
 import com.github.soundpod.ui.items.SongItem
 import com.github.soundpod.ui.screens.player.bounceClick
 import com.github.soundpod.ui.styling.Dimensions
-import com.github.soundpod.ui.styling.px
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.forcePlay
 import com.github.soundpod.utils.forcePlayFromBeginning
@@ -85,7 +85,7 @@ import com.github.soundpod.utils.isLandscape
 import com.github.soundpod.utils.quickPicksCustomGenreKey
 import com.github.soundpod.utils.quickPicksSourceKey
 import com.github.soundpod.utils.rememberPreference
-import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.utils.rememberThumbnailRequest
 import com.github.soundpod.viewmodels.home.QuickPicksViewModel
 import java.io.IOException
 
@@ -301,7 +301,11 @@ fun QuickPicks(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                 )
                                 AsyncImage(
-                                    model = song.thumbnailUrl?.thumbnail(maxWidth.px),
+                                    model = rememberThumbnailRequest(
+                                        url = song.thumbnailUrl,
+                                        cacheKey = song.id.takeIf { it.isNotBlank() }
+                                            ?.let(ThumbnailCache::songKey),
+                                    ),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.clip(MaterialTheme.shapes.large)

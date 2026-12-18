@@ -49,7 +49,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -60,12 +59,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.db
+import com.github.soundpod.utils.ThumbnailCache
+import com.github.soundpod.utils.rememberThumbnailRequest
 import com.github.soundpod.viewmodels.favorites.FavoriteSongUiItem
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -89,7 +88,6 @@ fun FavoriteTracksItem(
     modifier: Modifier = Modifier,
 ) {
     val (colorPalette) = LocalAppearance.current
-    val context = LocalContext.current
     val density = LocalDensity.current
     val hapticFeedback = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -111,15 +109,12 @@ fun FavoriteTracksItem(
     var showFallbackIcon by remember(item.thumbnailUrl) {
         mutableStateOf(item.thumbnailUrl == null)
     }
-    val imageRequest = remember(item.thumbnailUrl, thumbSizePx) {
-        item.thumbnailUrl?.let { url ->
-            ImageRequest.Builder(context)
-                .data(url)
-                .size(thumbSizePx)
-                .crossfade(enable = false)
-                .build()
-        }
-    }
+    val imageRequest = rememberThumbnailRequest(
+        url = item.thumbnailUrl,
+        cacheKey = item.song.id.takeIf { it.isNotBlank() }?.let(ThumbnailCache::songKey),
+        sizePx = thumbSizePx,
+        crossfade = false,
+    )
 
     var isDownloaded by remember(item.song.id) { mutableStateOf(false) }
     LaunchedEffect(item.song.id, binder) {

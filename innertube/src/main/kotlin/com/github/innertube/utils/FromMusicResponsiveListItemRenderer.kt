@@ -57,11 +57,6 @@ fun Innertube.SongItem.Companion.from(renderer: MusicResponsiveListItemRenderer)
             ?.runs
             ?.firstOrNull()
             ?.let(Innertube::Info),
-        thumbnail = renderer
-            .thumbnail
-            ?.musicThumbnailRenderer
-            ?.thumbnail
-            ?.thumbnails
-            ?.lastOrNull()
+        thumbnail = renderer.thumbnail?.bestThumbnail
     )
 }

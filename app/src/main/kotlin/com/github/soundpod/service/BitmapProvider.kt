@@ -14,7 +14,7 @@ import coil3.request.bitmapConfig
 import coil3.size.Precision
 import coil3.size.Scale
 import coil3.toBitmap
-import com.github.soundpod.utils.thumbnail
+import com.github.soundpod.utils.ThumbnailCache
 
 class BitmapProvider(
     private val context: Context,
@@ -23,6 +23,8 @@ class BitmapProvider(
 ) {
     var lastUri: Uri? = null
         private set
+
+    private var lastCacheKey: String? = null
 
     var lastBitmap: Bitmap? = null
     private var lastIsSystemInDarkMode = false
@@ -67,8 +69,8 @@ class BitmapProvider(
     private var isLoading = false
     private val pendingCallbacks = mutableListOf<(Bitmap) -> Unit>()
 
-    fun load(uri: Uri?, onDone: (Bitmap) -> Unit) {
-        if (lastUri == uri && uri != null) {
+    fun load(uri: Uri?, cacheKey: String? = null, onDone: (Bitmap) -> Unit) {
+        if (lastUri == uri && lastCacheKey == cacheKey && uri != null) {
             if (lastBitmap != null) {
                 onDone(lastBitmap!!)
             } else if (isLoading) {
@@ -81,6 +83,7 @@ class BitmapProvider(
 
         lastEnqueued?.dispose()
         lastUri = uri
+        lastCacheKey = cacheKey
         lastBitmap = null
         isLoading = true
         pendingCallbacks.clear()
@@ -93,9 +96,17 @@ class BitmapProvider(
             return
         }
 
+        val rawUrl = uri.toString()
         lastEnqueued = context.applicationContext.imageLoader.enqueue(
             ImageRequest.Builder(context.applicationContext)
-                .data(uri.thumbnail(bitmapSize))
+                .data(rawUrl)
+                .apply {
+                    if (ThumbnailCache.isRemoteUrl(rawUrl)) {
+                        val resolvedKey = ThumbnailCache.resolveCacheKey(rawUrl, cacheKey)
+                        diskCacheKey(resolvedKey)
+                        memoryCacheKey(resolvedKey)
+                    }
+                }
                 .size(bitmapSize)
                 .precision(Precision.EXACT)
                 .scale(Scale.FILL)

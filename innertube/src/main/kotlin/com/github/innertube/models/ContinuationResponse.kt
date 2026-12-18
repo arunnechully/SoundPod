@@ -1,9 +1,7 @@
 package com.github.innertube.models
 
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
-@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ContinuationResponse(
     val continuationContents: ContinuationContents? = null,

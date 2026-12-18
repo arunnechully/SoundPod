@@ -16,7 +16,6 @@ import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.intercept.Interceptor
 import coil3.request.CachePolicy
-import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
@@ -24,15 +23,19 @@ import coil3.request.crossfade
 import coil3.size.Dimension
 import coil3.size.Size
 import com.github.innertube.Innertube
+import com.github.innertube.models.Thumbnail
 import com.github.soundpod.enums.CoilDiskCacheMaxSize
 import com.github.soundpod.service.AudioMetadataTagger
 import com.github.soundpod.service.DownloadManager
 import com.github.soundpod.utils.AppIconManager
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.coilDiskCacheMaxSizeKey
 import com.github.soundpod.utils.getEnum
 import com.github.soundpod.utils.pauseImageCacheKey
 import com.github.soundpod.utils.preferences
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.NewPipe
 
@@ -99,39 +102,87 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
                         }
                     }
 
-                    if (rawUrl != null && (rawUrl.startsWith("http://") || rawUrl.startsWith("https://"))) {
-                        val cacheKey = request.diskCacheKey ?: rawUrl
-                        val hasDiskCacheHit = request.diskCachePolicy.readEnabled &&
-                            runCatching { diskCache.openSnapshot(cacheKey)?.use { true } }.getOrNull() == true
+                    if (ThumbnailCache.isRemoteUrl(rawUrl)) {
+                        val url = rawUrl!!
+                        val cacheKey = ThumbnailCache.resolveCacheKey(url, request.diskCacheKey)
+                        val keyedRequest = request.newBuilder()
+                            .diskCacheKey(cacheKey)
+                            .memoryCacheKey(cacheKey)
+                            .build()
 
-                        if (!hasDiskCacheHit) {
-                            val downloadedUri = withContext(Dispatchers.IO) {
-                                DownloadManager.getInstance(appContext)
-                                    .findDownloadedUriForArtworkUrl(rawUrl)
-                            }
-                            if (downloadedUri != null) {
-                                decodeEmbeddedArtworkResult(request, chain.size, downloadedUri)?.let {
-                                    return@Interceptor it
+                        suspend fun hasDiskCacheHit(): Boolean = withContext(Dispatchers.IO) {
+                            keyedRequest.diskCachePolicy.readEnabled &&
+                                    runCatching {
+                                        diskCache.openSnapshot(cacheKey)?.use { true }
+                                    }.getOrNull() == true
+                        }
+
+                        suspend fun tryServeFromDiskCache(): ImageResult? {
+                            if (!hasDiskCacheHit()) return null
+                            val cacheOnlyRequest = keyedRequest.newBuilder()
+                                .networkCachePolicy(CachePolicy.DISABLED)
+                                .build()
+                            val cachedResult = chain.withRequest(cacheOnlyRequest).proceed()
+                            if (cachedResult is SuccessResult) return cachedResult
+                            if (keyedRequest.diskCachePolicy.writeEnabled) {
+                                withContext(Dispatchers.IO) {
+                                    runCatching { diskCache.remove(cacheKey) }
                                 }
                             }
+                            return null
                         }
-                    }
 
-                    val result = chain.withRequest(request).proceed()
-                    if (result is ErrorResult && rawUrl != null &&
-                        (rawUrl.startsWith("http://") || rawUrl.startsWith("https://"))
-                    ) {
+                        tryServeFromDiskCache()?.let { return@Interceptor it }
+
                         val downloadedUri = withContext(Dispatchers.IO) {
                             DownloadManager.getInstance(appContext)
-                                .findDownloadedUriForArtworkUrl(rawUrl)
+                                .findDownloadedUriForArtworkUrl(url)
                         }
                         if (downloadedUri != null) {
-                            decodeEmbeddedArtworkResult(request, chain.size, downloadedUri)?.let {
+                            decodeEmbeddedArtworkResult(
+                                keyedRequest,
+                                chain.size,
+                                downloadedUri
+                            )?.let {
                                 return@Interceptor it
                             }
                         }
+
+                        var lastResult: ImageResult? = null
+                        val fetchResult = lockForKey(cacheKey).withLock {
+                            tryServeFromDiskCache()?.let { return@withLock it }
+
+                            val candidates = ThumbnailCache.candidateUrls(url)
+                            for (candidate in candidates) {
+                                val candidateRequest = keyedRequest.newBuilder()
+                                    .data(candidate)
+                                    .build()
+                                val result = chain.withRequest(candidateRequest).proceed()
+                                if (result is SuccessResult) {
+                                    val isTinyYtPlaceholder = Thumbnail.isYtImgUrl(url) &&
+                                            candidate != url &&
+                                            result.image.width <= 120 &&
+                                            result.image.height <= 90
+                                    if (!isTinyYtPlaceholder) {
+                                        return@withLock result
+                                    }
+                                    if (keyedRequest.diskCachePolicy.writeEnabled) {
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { diskCache.remove(cacheKey) }
+                                        }
+                                    }
+                                } else {
+                                    lastResult = result
+                                }
+                            }
+                            null
+                        }
+
+                        if (fetchResult != null) return@Interceptor fetchResult
+                        return@Interceptor lastResult ?: chain.withRequest(keyedRequest).proceed()
                     }
-                    result
+
+                    chain.withRequest(request).proceed()
                 })
             }
             .diskCache(diskCache)
@@ -181,5 +232,10 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
     companion object {
         private var instance: MainApplication? = null
         val appContext: Context get() = instance!!.applicationContext
+
+        private val fetchLocks = Array(64) { Mutex() }
+
+        private fun lockForKey(key: String): Mutex =
+            fetchLocks[(key.hashCode() and 0x7FFFFFFF) % fetchLocks.size]
     }
 }

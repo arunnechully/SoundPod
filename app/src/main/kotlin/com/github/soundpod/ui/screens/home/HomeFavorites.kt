@@ -38,6 +38,7 @@ import com.github.soundpod.ui.components.common.IconSource
 import com.github.soundpod.ui.components.common.StaticScreenLayout
 import com.github.soundpod.ui.navigation.FavoriteExpandTarget
 import com.github.soundpod.ui.navigation.LocalCardExpandController
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.forcePlayFromBeginning
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
 
@@ -148,9 +149,13 @@ fun FavoritesMainContent(
                         count = songCount,
                         songCount
                     )
-                    val thumbnailUrls = viewModel.favoriteSongs
-                        .mapNotNull { it.thumbnailUrl }
-                        .take(1)
+                    val firstSongWithThumbnail = viewModel.favoriteSongs
+                        .firstOrNull { !it.thumbnailUrl.isNullOrBlank() }
+                    val thumbnailUrls = listOfNotNull(firstSongWithThumbnail?.thumbnailUrl)
+                    val thumbnailCacheKeys = listOfNotNull(
+                        firstSongWithThumbnail?.id?.takeIf { it.isNotBlank() }
+                            ?.let(ThumbnailCache::songKey)
+                    )
                     val coordsHolder = remember { CardCoordinatesHolder() }
 
                     FavoritesCard(
@@ -159,6 +164,7 @@ fun FavoritesMainContent(
                         subtitle = subtitle,
                         icon = IconSource.Vector(imageVector = Icons.Default.MusicNote),
                         thumbnailUrls = thumbnailUrls,
+                        thumbnailCacheKeys = thumbnailCacheKeys,
                         onClick = {
                             val opened = expandController?.open(
                                 target = FavoriteExpandTarget.FavoriteTracks,
@@ -167,6 +173,7 @@ fun FavoritesMainContent(
                                 title = title,
                                 subtitle = subtitle,
                                 thumbnailUrl = thumbnailUrls.firstOrNull(),
+                                thumbnailCacheKey = thumbnailCacheKeys.firstOrNull(),
                             ) == true
                             if (!opened) {
                                 onFavoriteTracksClick()
@@ -184,6 +191,7 @@ fun FavoritesMainContent(
                 val title = album.title ?: ""
                 val label = stringResource(R.string.album)
                 val thumbnailUrls = listOfNotNull(album.thumbnailUrl)
+                val cacheKey = album.id.takeIf { it.isNotBlank() }?.let(ThumbnailCache::albumKey)
                 val coordsHolder = remember { CardCoordinatesHolder() }
 
                 FavoritesCard(
@@ -192,6 +200,7 @@ fun FavoritesMainContent(
                     label = label,
                     icon = IconSource.Vector(imageVector = Icons.Default.MusicNote),
                     thumbnailUrls = thumbnailUrls,
+                    thumbnailCacheKeys = listOf(cacheKey),
                     onClick = {
                         val opened = expandController?.open(
                             target = FavoriteExpandTarget.Album(album.id),
@@ -200,6 +209,7 @@ fun FavoritesMainContent(
                             title = title,
                             label = label,
                             thumbnailUrl = thumbnailUrls.firstOrNull(),
+                            thumbnailCacheKey = cacheKey,
                         ) == true
                         if (!opened) {
                             onFavoriteAlbumClick(album.id)
@@ -215,6 +225,7 @@ fun FavoritesMainContent(
                 val title = artist.name ?: ""
                 val label = stringResource(R.string.artist)
                 val thumbnailUrls = listOfNotNull(artist.thumbnailUrl)
+                val cacheKey = artist.id.takeIf { it.isNotBlank() }?.let(ThumbnailCache::artistKey)
                 val coordsHolder = remember { CardCoordinatesHolder() }
 
                 FavoritesCard(
@@ -223,6 +234,7 @@ fun FavoritesMainContent(
                     label = label,
                     icon = IconSource.Vector(imageVector = Icons.Default.MusicNote),
                     thumbnailUrls = thumbnailUrls,
+                    thumbnailCacheKeys = listOf(cacheKey),
                     onClick = {
                         val opened = expandController?.open(
                             target = FavoriteExpandTarget.Artist(artist.id),
@@ -231,6 +243,7 @@ fun FavoritesMainContent(
                             title = title,
                             label = label,
                             thumbnailUrl = thumbnailUrls.firstOrNull(),
+                            thumbnailCacheKey = cacheKey,
                         ) == true
                         if (!opened) {
                             onFavoriteArtistClick(artist.id)

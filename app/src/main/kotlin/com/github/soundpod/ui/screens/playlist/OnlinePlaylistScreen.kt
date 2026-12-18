@@ -34,14 +34,15 @@ import com.github.soundpod.db
 import com.github.soundpod.models.Playlist
 import com.github.soundpod.models.SongPlaylistMap
 import com.github.soundpod.query
-import com.github.soundpod.withDbTransaction
-import com.github.soundpod.ui.components.common.ParallaxScreenLayout
 import com.github.soundpod.ui.components.TextFieldDialog
+import com.github.soundpod.ui.components.common.ParallaxScreenLayout
 import com.github.soundpod.utils.ScreenCache
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.completed
 import com.github.soundpod.utils.isScreenCacheEnabledKey
 import com.github.soundpod.utils.preferences
+import com.github.soundpod.withDbTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -188,6 +189,7 @@ fun OnlinePlaylistScreen(
         },
         isLoading = playlistPage == null,
         thumbnailUrl = playlistPage?.thumbnail?.url,
+        thumbnailCacheKey = ThumbnailCache.playlistKey(browseId),
         headerTitle = playlistPage?.title.orEmpty(),
         content = {
             OnlinePlaylistSongs(

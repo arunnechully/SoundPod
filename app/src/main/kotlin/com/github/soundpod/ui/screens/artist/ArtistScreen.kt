@@ -47,6 +47,7 @@ import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.R
 import com.github.soundpod.ui.components.common.ParallaxScreenLayout
 import com.github.soundpod.ui.navigation.LocalDeferHeavyContent
+import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.viewmodels.ArtistViewModel
 import kotlinx.coroutines.launch
 
@@ -149,6 +150,7 @@ fun ArtistScreen(
         },
         isLoading = artist?.timestamp == null,
         thumbnailUrl = artist?.thumbnailUrl,
+        thumbnailCacheKey = ThumbnailCache.artistKey(browseId),
         headerTitle = artist?.name.orEmpty(),
         footerHeaderContent = {
             if (tabs.isNotEmpty()) {
@@ -164,7 +166,11 @@ fun ArtistScreen(
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(if (selected) colorPalette.accent else colorPalette.boxColor.copy(alpha = 0.5f))
+                                .background(
+                                    if (selected) colorPalette.accent else colorPalette.boxColor.copy(
+                                        alpha = 0.5f
+                                    )
+                                )
                                 .clickable {
                                     coroutineScope.launch {
                                         pagerState.animateScrollToPage(index)

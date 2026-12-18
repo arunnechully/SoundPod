@@ -21,6 +21,8 @@ import com.github.innertube.Innertube
 import com.github.soundpod.R
 import com.github.soundpod.ui.styling.onOverlay
 import com.github.soundpod.ui.styling.overlay
+import com.github.soundpod.utils.ThumbnailCache
+import com.github.soundpod.utils.rememberThumbnailRequest
 
 @Composable
 fun VideoItem(
@@ -51,7 +53,11 @@ fun VideoItem(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                 )
                 AsyncImage(
-                    model = video.thumbnail?.url,
+                    model = rememberThumbnailRequest(
+                        url = video.thumbnail?.url,
+                        cacheKey = video.key.takeIf { it.isNotBlank() }
+                            ?.let(ThumbnailCache::videoKey),
+                    ),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

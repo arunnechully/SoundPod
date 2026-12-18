@@ -16,12 +16,7 @@ fun Innertube.AlbumItem.Companion.from(renderer: MusicTwoRowItemRenderer): Inner
             ?.runs
             ?.lastOrNull()
             ?.text,
-        thumbnail = renderer
-            .thumbnailRenderer
-            ?.musicThumbnailRenderer
-            ?.thumbnail
-            ?.thumbnails
-            ?.lastOrNull()
+        thumbnail = renderer.thumbnailRenderer?.bestThumbnail
     ).takeIf { it.info?.endpoint?.browseId != null }
 }
 
@@ -37,12 +32,7 @@ fun Innertube.ArtistItem.Companion.from(renderer: MusicTwoRowItemRenderer): Inne
             ?.runs
             ?.firstOrNull()
             ?.text,
-        thumbnail = renderer
-            .thumbnailRenderer
-            ?.musicThumbnailRenderer
-            ?.thumbnail
-            ?.thumbnails
-            ?.lastOrNull()
+        thumbnail = renderer.thumbnailRenderer?.bestThumbnail
     ).takeIf { it.info?.endpoint?.browseId != null }
 }
 
@@ -66,11 +56,6 @@ fun Innertube.PlaylistItem.Companion.from(renderer: MusicTwoRowItemRenderer): In
             ?.split(' ')
             ?.firstOrNull()
             ?.toIntOrNull(),
-        thumbnail = renderer
-            .thumbnailRenderer
-            ?.musicThumbnailRenderer
-            ?.thumbnail
-            ?.thumbnails
-            ?.lastOrNull()
+        thumbnail = renderer.thumbnailRenderer?.bestThumbnail
     ).takeIf { it.info?.endpoint?.browseId != null }
 }

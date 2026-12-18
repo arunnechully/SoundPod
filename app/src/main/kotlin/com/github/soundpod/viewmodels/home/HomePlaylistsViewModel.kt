@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 class HomePlaylistsViewModel : ViewModel() {
     var items: List<PlaylistPreview> by mutableStateOf(emptyList())
     var offlineThumbnail: String? by mutableStateOf(null)
+    var offlineThumbnailSongId: String? by mutableStateOf(null)
     var offlineCount: Int by mutableIntStateOf(0)
 
     private var observationJob: Job? = null
@@ -42,7 +43,9 @@ class HomePlaylistsViewModel : ViewModel() {
                 .flowOn(Dispatchers.IO)
                 .collect { cachedSongs ->
                     offlineCount = cachedSongs.size
-                    offlineThumbnail = cachedSongs.shuffled().firstOrNull()?.song?.thumbnailUrl
+                    val offlineSong = cachedSongs.shuffled().firstOrNull()?.song
+                    offlineThumbnail = offlineSong?.thumbnailUrl
+                    offlineThumbnailSongId = offlineSong?.id
                 }
         }
     }
