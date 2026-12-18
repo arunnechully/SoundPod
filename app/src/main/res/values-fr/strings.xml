@@ -51,9 +51,9 @@
     <string name="backup">Sauvegarde</string>
     <string name="restore">Restauration</string>
     <string name="reset_quick_picks">Réinitialiser la sélection rapide</string>
-    <string name="restore_information">La restauration d\'une sauvegarde écrasera votre bibliothèque existante.</string>
+    <string name="restore_information">La restauration d\'une sauvegarde écrasera les données existantes de votre bibliothèque.</string>
     <string name="backup_description">Exporter votre bibliothèque vers un espace de stockage</string>
-    <string name="restore_description">Importez votre bibliothèque depuis l\'espace de stockage</string>
+    <string name="restore_description">Importer votre bibliothèque depuis votre espace de stockage</string>
     <string name="backup_success">Sauvegarde enregistrée</string>
     <string name="backup_failed">Échec de l\'enregistrement de la sauvegarde</string>
     <string name="restore_success">Bibliothèque restaurée</string>
@@ -94,6 +94,20 @@
         <item quantity="one">%d titre</item>
         <item quantity="other">%d titres</item>
     </plurals>
+    <plurals name="number_of_hours">
+        <item quantity="one">%d heure</item>
+        <item quantity="other">%d heures</item>
+    </plurals>
+    <plurals name="number_of_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="number_of_seconds">
+        <item quantity="one">%d seconde</item>
+        <item quantity="other">%d secondes</item>
+    </plurals>
+    <string name="updated_just_now">Mise à jour il y a quelques instants</string>
+    <string name="updated_ago">Mis à jour il y a %1$s</string>
     <string name="edit_lyrics">Modifier les paroles</string>
     <string name="hide_from_quick_picks">Masquer de la Sélection Rapide</string>
     <string name="more_from">Plus de</string>

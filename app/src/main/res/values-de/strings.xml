@@ -94,6 +94,20 @@
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
     </plurals>
+    <plurals name="number_of_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="number_of_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="number_of_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <string name="updated_just_now">Updated just now</string>
+    <string name="updated_ago">Updated %1$s ago</string>
     <string name="edit_lyrics">Songtext bearbeiten</string>
     <string name="hide_from_quick_picks">Empfehlungen löschen</string>
     <string name="more_from">Mehr von</string>
