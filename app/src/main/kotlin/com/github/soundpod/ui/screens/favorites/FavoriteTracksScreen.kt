@@ -52,15 +52,18 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.ui.components.CustomDropdownMenu
+import com.github.soundpod.utils.DisposableListener
 import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.forcePlayAtIndex
 import com.github.soundpod.utils.forcePlayFromBeginning
+import com.github.soundpod.utils.shouldBePlaying
 import com.github.soundpod.viewmodels.favorites.FavoriteSongUiItem
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
 import kotlinx.coroutines.delay
@@ -266,6 +269,26 @@ private fun FavoriteSongsList(
     var revealedSongId by remember { mutableStateOf<String?>(null) }
     var allSongsDownloaded by remember { mutableStateOf(false) }
 
+    val player = binder?.player
+    var currentMediaId by remember(player) { mutableStateOf(player?.currentMediaItem?.mediaId) }
+    var isPlayerPlaying by remember(player) { mutableStateOf(player?.shouldBePlaying == true) }
+
+    player?.DisposableListener {
+        object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                currentMediaId = mediaItem?.mediaId
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                isPlayerPlaying = player.shouldBePlaying
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isPlayerPlaying = player.shouldBePlaying
+            }
+        }
+    }
+
     LaunchedEffect(items, binder) {
         val songIds = items.map { it.song.id }
         if (songIds.isEmpty()) {
@@ -426,6 +449,7 @@ private fun FavoriteSongsList(
                     item = item,
                     thumbSizePx = thumbSizePx,
                     isRevealed = revealedSongId == item.song.id,
+                    isPlaying = isPlayerPlaying && currentMediaId == item.song.id,
                     onRevealChange = { revealed ->
                         revealedSongId = when {
                             revealed -> item.song.id

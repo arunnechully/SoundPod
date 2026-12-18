@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -63,6 +64,7 @@ import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.db
+import com.github.soundpod.ui.components.MusicBars
 import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.rememberThumbnailRequest
 import com.github.soundpod.viewmodels.favorites.FavoriteSongUiItem
@@ -82,6 +84,7 @@ fun FavoriteTracksItem(
     item: FavoriteSongUiItem,
     thumbSizePx: Int,
     isRevealed: Boolean,
+    isPlaying: Boolean = false,
     onRevealChange: (Boolean) -> Unit,
     onClick: () -> Unit,
     onRemove: () -> Unit,
@@ -390,6 +393,14 @@ fun FavoriteTracksItem(
                     contentDescription = stringResource(id = R.string.downloaded),
                     tint = colorPalette.iconColor,
                     modifier = Modifier.size(18.dp),
+                )
+            }
+
+            if (isPlaying) {
+                Spacer(modifier = Modifier.width(8.dp))
+                MusicBars(
+                    color = colorPalette.accent,
+                    modifier = Modifier.height(18.dp),
                 )
             }
 

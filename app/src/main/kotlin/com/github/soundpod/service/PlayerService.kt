@@ -696,7 +696,7 @@ class PlayerService : InvincibleService(), Player.Listener,
             .setEnableFloatOutput(false)
             .setAudioProcessorChain(
                 DefaultAudioProcessorChain(
-                    emptyArray(),
+                    arrayOf(VisualizerAudioProcessor()),
                     SilenceSkippingAudioProcessor(2_000_000, 0.01f, 2_000_000, 0, 256),
                     SonicAudioProcessor()
                 )
