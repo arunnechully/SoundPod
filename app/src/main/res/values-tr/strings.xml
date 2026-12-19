@@ -394,4 +394,6 @@
     <string name="song_stats_unknown_artist">Unknown artist</string>
     <string name="song_stats_unknown_album">Unknown album</string>
     <string name="song_stats_songs_count">%d songs</string>
+    <string name="song_stats_skips_label">Skips</string>
+    <string name="song_stats_quick_skips_label">Quick skips</string>
 </resources>
