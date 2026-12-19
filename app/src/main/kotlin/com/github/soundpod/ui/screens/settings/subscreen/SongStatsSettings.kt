@@ -380,10 +380,6 @@ private fun SongRankRow(
     val stats = item.stats
     val title = item.title?.takeIf { it.isNotBlank() } ?: stats.songId
     val artist = (stats.artistName ?: item.artistsText)?.takeIf { it.isNotBlank() }
-    val subtitle = buildList {
-        if (artist != null) add(artist)
-        stats.albumTitle?.takeIf { it.isNotBlank() }?.let { add(it) }
-    }.joinToString(" • ")
 
     Column(
         modifier = Modifier
@@ -411,9 +407,9 @@ private fun SongRankRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (subtitle.isNotEmpty()) {
+                if (artist != null) {
                     Text(
-                        text = subtitle,
+                        text = artist,
                         style = typography.bodySmall,
                         color = colorPalette.text.copy(alpha = 0.65f),
                         maxLines = 1,
@@ -781,7 +777,7 @@ private fun buildArtistGroups(
                 else -> "unknown"
             }
         }
-        .map { (key, groupItems) ->
+        .map { [key, groupItems] ->
             val sortedSongs = groupItems.sortedByDescending { it.stats.totalPlayTimeMs }
             val displayName = sortedSongs
                 .firstNotNullOfOrNull {
@@ -834,7 +830,7 @@ private fun buildAlbumGroups(
                 else -> "unknown"
             }
         }
-        .map { (key, groupItems) ->
+        .map { [key, groupItems] ->
             val sortedSongs = groupItems.sortedByDescending { it.stats.totalPlayTimeMs }
             val displayName = sortedSongs
                 .firstNotNullOfOrNull { it.stats.albumTitle?.takeIf(String::isNotBlank) }
