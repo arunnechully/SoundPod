@@ -14,6 +14,7 @@ import com.github.soundpod.models.Song
 import com.github.soundpod.models.SongAlbumMap
 import com.github.soundpod.models.SongArtistMap
 import com.github.soundpod.models.SongPlaylistMap
+import com.github.soundpod.models.SongStats
 
 interface BackupDao {
     @Query("SELECT * FROM Song")
@@ -46,6 +47,9 @@ interface BackupDao {
     @Query("SELECT * FROM Lyrics")
     suspend fun getAllLyrics(): List<Lyrics>
 
+    @Query("SELECT * FROM SongStats")
+    suspend fun getAllSongStats(): List<SongStats>
+
     @Query("DELETE FROM SongPlaylistMap")
     suspend fun clearAllSongPlaylistMaps()
 
@@ -75,6 +79,9 @@ interface BackupDao {
 
     @Query("DELETE FROM SearchQuery")
     suspend fun clearAllSearchQueries()
+
+    @Query("DELETE FROM SongStats")
+    suspend fun clearAllSongStats()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBackupSongs(songs: List<Song>)
@@ -106,6 +113,9 @@ interface BackupDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBackupLyrics(lyrics: List<Lyrics>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBackupSongStats(stats: List<SongStats>)
+
     @Transaction
     suspend fun clearAllForRestore() {
         clearAllSongPlaylistMaps()
@@ -118,6 +128,7 @@ interface BackupDao {
         clearAllArtists()
         clearAllSongs()
         clearAllSearchQueries()
+        clearAllSongStats()
     }
 
     @Transaction
@@ -132,6 +143,7 @@ interface BackupDao {
         songPlaylistMaps: List<SongPlaylistMap>,
         events: List<Event>,
         lyrics: List<Lyrics>,
+        songStats: List<SongStats> = emptyList(),
     ) {
         clearAllForRestore()
         if (songs.isNotEmpty()) insertBackupSongs(songs)
@@ -144,5 +156,6 @@ interface BackupDao {
         if (songPlaylistMaps.isNotEmpty()) insertBackupSongPlaylistMaps(songPlaylistMaps)
         if (events.isNotEmpty()) insertBackupEvents(events)
         if (lyrics.isNotEmpty()) insertBackupLyrics(lyrics)
+        if (songStats.isNotEmpty()) insertBackupSongStats(songStats)
     }
 }

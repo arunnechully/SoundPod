@@ -107,6 +107,36 @@ interface SongStatsDao {
         }
     }
 
+    @Query(
+        """
+        UPDATE SongStats
+        SET skipCount = skipCount + 1,
+            quickSkipCount = quickSkipCount + :quickSkipIncrement,
+            updatedAt = :updatedAt
+        WHERE songId = :songId
+        """
+    )
+    suspend fun addSkipCount(songId: String, quickSkipIncrement: Int, updatedAt: Long): Int
+
+    @Transaction
+    suspend fun incrementSkipCount(
+        songId: String,
+        isQuickSkip: Boolean,
+        updatedAt: Long = System.currentTimeMillis(),
+    ) {
+        val quickSkipIncrement = if (isQuickSkip) 1 else 0
+        if (addSkipCount(songId, quickSkipIncrement, updatedAt) == 0) {
+            upsert(
+                SongStats(
+                    songId = songId,
+                    skipCount = 1,
+                    quickSkipCount = quickSkipIncrement,
+                    updatedAt = updatedAt,
+                )
+            )
+        }
+    }
+
     @Query("UPDATE SongStats SET totalPlayTimeMs = totalPlayTimeMs + :playTimeMs, updatedAt = :updatedAt WHERE songId = :songId")
     suspend fun addPlayTime(songId: String, playTimeMs: Long, updatedAt: Long): Int
 

@@ -404,6 +404,24 @@ class PlayerService : InvincibleService(), Player.Listener,
         }
     }
 
+    override fun onPositionDiscontinuity(
+        oldPosition: Player.PositionInfo,
+        newPosition: Player.PositionInfo,
+        reason: Int
+    ) {
+        if (queueManager.isRestoring) return
+        if (reason != Player.DISCONTINUITY_REASON_SEEK && reason != Player.DISCONTINUITY_REASON_SKIP) return
+
+        val oldMediaId = oldPosition.mediaItem?.mediaId ?: return
+        val newMediaId = newPosition.mediaItem?.mediaId
+        if (oldMediaId == newMediaId) return
+
+        val isQuickSkip = oldPosition.positionMs in 0L..15_000L
+        coroutineScope.launch {
+            db.incrementSkipCount(oldMediaId, isQuickSkip)
+        }
+    }
+
     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
         if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED || reason == Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) {
             mediaSessionManager.updateQueue(timeline)

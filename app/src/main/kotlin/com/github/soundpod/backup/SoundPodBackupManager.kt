@@ -16,6 +16,7 @@ import com.github.soundpod.models.Song
 import com.github.soundpod.models.SongAlbumMap
 import com.github.soundpod.models.SongArtistMap
 import com.github.soundpod.models.SongPlaylistMap
+import com.github.soundpod.models.SongStats
 import com.github.soundpod.utils.ScreenCache
 import com.github.soundpod.withDbTransaction
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +50,8 @@ data class LibraryBackup(
     val songPlaylistMaps: List<SongPlaylistMapBackup> = emptyList(),
     val events: List<EventBackup> = emptyList(),
     val searchQueries: List<SearchQueryBackup> = emptyList(),
-    val lyrics: List<LyricsBackup> = emptyList()
+    val lyrics: List<LyricsBackup> = emptyList(),
+    val songStats: List<SongStatsBackup> = emptyList()
 )
 
 @Serializable
@@ -135,6 +137,25 @@ data class LyricsBackup(
     val synced: String? = null
 )
 
+@Serializable
+data class SongStatsBackup(
+    val songId: String,
+    val repeatCount: Int = 0,
+    val skipCount: Int = 0,
+    val quickSkipCount: Int = 0,
+    val totalPlayTimeMs: Long = 0L,
+    val morningPlays: Int = 0,
+    val afternoonPlays: Int = 0,
+    val eveningPlays: Int = 0,
+    val nightPlays: Int = 0,
+    val albumId: String? = null,
+    val albumTitle: String? = null,
+    val artistId: String? = null,
+    val artistName: String? = null,
+    val lastPlayedAt: Long? = null,
+    val updatedAt: Long = 0L
+)
+
 enum class RestoreOutcome {
     FULL_JSON_RESTORED,
     LEGACY_DB_RESTORED
@@ -142,7 +163,7 @@ enum class RestoreOutcome {
 
 object SoundPodBackupManager {
     const val FORMAT_ID = "soundpod_backup"
-    const val CURRENT_VERSION = 1
+    const val CURRENT_VERSION = 2
 
     private val SQLITE_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
 
@@ -232,6 +253,25 @@ object SoundPodBackupManager {
                 },
                 lyrics = db.getAllLyrics().map {
                     LyricsBackup(songId = it.songId, fixed = it.fixed, synced = it.synced)
+                },
+                songStats = db.getAllSongStats().map {
+                    SongStatsBackup(
+                        songId = it.songId,
+                        repeatCount = it.repeatCount,
+                        skipCount = it.skipCount,
+                        quickSkipCount = it.quickSkipCount,
+                        totalPlayTimeMs = it.totalPlayTimeMs,
+                        morningPlays = it.morningPlays,
+                        afternoonPlays = it.afternoonPlays,
+                        eveningPlays = it.eveningPlays,
+                        nightPlays = it.nightPlays,
+                        albumId = it.albumId,
+                        albumTitle = it.albumTitle,
+                        artistId = it.artistId,
+                        artistName = it.artistName,
+                        lastPlayedAt = it.lastPlayedAt,
+                        updatedAt = it.updatedAt
+                    )
                 }
             )
         }
@@ -363,6 +403,28 @@ object SoundPodBackupManager {
             .distinctBy { it.songId }
             .map { Lyrics(songId = it.songId, fixed = it.fixed, synced = it.synced) }
 
+        val songStats = library.songStats
+            .distinctBy { it.songId }
+            .map {
+                SongStats(
+                    songId = it.songId,
+                    repeatCount = it.repeatCount,
+                    skipCount = it.skipCount,
+                    quickSkipCount = it.quickSkipCount,
+                    totalPlayTimeMs = it.totalPlayTimeMs,
+                    morningPlays = it.morningPlays,
+                    afternoonPlays = it.afternoonPlays,
+                    eveningPlays = it.eveningPlays,
+                    nightPlays = it.nightPlays,
+                    albumId = it.albumId,
+                    albumTitle = it.albumTitle,
+                    artistId = it.artistId,
+                    artistName = it.artistName,
+                    lastPlayedAt = it.lastPlayedAt,
+                    updatedAt = it.updatedAt
+                )
+            }
+
         db.restoreBackup(
             songs = songs,
             artists = artists,
@@ -374,6 +436,7 @@ object SoundPodBackupManager {
             songPlaylistMaps = songPlaylistMaps,
             events = events,
             lyrics = lyrics,
+            songStats = songStats,
         )
     }
 

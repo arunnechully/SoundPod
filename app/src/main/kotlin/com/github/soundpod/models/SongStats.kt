@@ -1,6 +1,7 @@
 package com.github.soundpod.models
 
 import androidx.compose.runtime.Immutable
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import java.util.Calendar
@@ -31,6 +32,10 @@ enum class TimeOfDay {
 data class SongStats(
     @PrimaryKey val songId: String,
     val repeatCount: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    val skipCount: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    val quickSkipCount: Int = 0,
     val totalPlayTimeMs: Long = 0L,
     val morningPlays: Int = 0,
     val afternoonPlays: Int = 0,

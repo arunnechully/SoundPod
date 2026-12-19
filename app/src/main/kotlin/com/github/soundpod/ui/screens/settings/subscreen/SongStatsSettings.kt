@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -228,9 +227,6 @@ fun SongStatsSettingsContent() {
 
             when (selectedTabIndex) {
                 TAB_SONGS -> {
-                    val maxSongTime = remember(items) {
-                        items.maxOfOrNull { it.stats.totalPlayTimeMs }?.coerceAtLeast(1L) ?: 1L
-                    }
                     SettingsCard {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             items.forEachIndexed { index, item ->
@@ -239,7 +235,6 @@ fun SongStatsSettingsContent() {
                                 SongRankRow(
                                     rank = index + 1,
                                     item = item,
-                                    maxPlayTimeMs = maxSongTime,
                                     isExpanded = isExpanded,
                                     none = none,
                                     onToggle = {
@@ -258,23 +253,37 @@ fun SongStatsSettingsContent() {
                 }
 
                 TAB_ARTISTS -> {
-                    val maxArtistTime = remember(artistGroups) {
-                        artistGroups.maxOfOrNull { it.totalPlayTimeMs }?.coerceAtLeast(1L) ?: 1L
-                    }
                     SettingsCard {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             artistGroups.forEachIndexed { index, group ->
-                                val key = "artist:${group.key}"
-                                val isExpanded = expandedKey == key
-                                GroupRankRow(
-                                    rank = index + 1,
-                                    group = group,
-                                    maxPlayTimeMs = maxArtistTime,
-                                    isExpanded = isExpanded,
-                                    onToggle = {
-                                        expandedKey = if (isExpanded) null else key
-                                    }
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RankBadge(rank = index + 1)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = group.title,
+                                        style = typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colorPalette.text,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = stringResource(
+                                            R.string.song_stats_songs_count,
+                                            group.songs.size
+                                        ),
+                                        style = typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colorPalette.accent
+                                    )
+                                }
                                 if (index < artistGroups.lastIndex) {
                                     HorizontalDivider(
                                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -287,9 +296,6 @@ fun SongStatsSettingsContent() {
                 }
 
                 TAB_ALBUMS -> {
-                    val maxAlbumTime = remember(albumGroups) {
-                        albumGroups.maxOfOrNull { it.totalPlayTimeMs }?.coerceAtLeast(1L) ?: 1L
-                    }
                     SettingsCard {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             albumGroups.forEachIndexed { index, group ->
@@ -298,7 +304,6 @@ fun SongStatsSettingsContent() {
                                 GroupRankRow(
                                     rank = index + 1,
                                     group = group,
-                                    maxPlayTimeMs = maxAlbumTime,
                                     isExpanded = isExpanded,
                                     onToggle = {
                                         expandedKey = if (isExpanded) null else key
@@ -364,30 +369,9 @@ private fun RankBadge(rank: Int) {
 }
 
 @Composable
-private fun ShareBar(progress: Float) {
-    val (colorPalette) = LocalAppearance.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(4.dp)
-            .clip(RoundedCornerShape(50))
-            .background(colorPalette.text.copy(alpha = 0.08f))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(50))
-                .background(colorPalette.accent)
-        )
-    }
-}
-
-@Composable
 private fun SongRankRow(
     rank: Int,
     item: SongStatsDisplayItem,
-    maxPlayTimeMs: Long,
     isExpanded: Boolean,
     none: String,
     onToggle: () -> Unit,
@@ -400,7 +384,6 @@ private fun SongRankRow(
         if (artist != null) add(artist)
         stats.albumTitle?.takeIf { it.isNotBlank() }?.let { add(it) }
     }.joinToString(" • ")
-    val share = stats.totalPlayTimeMs.toFloat() / maxPlayTimeMs.toFloat()
 
     Column(
         modifier = Modifier
@@ -463,8 +446,6 @@ private fun SongRankRow(
             )
         }
 
-        ShareBar(progress = share)
-
         AnimatedVisibility(
             visible = isExpanded,
             enter = expandVertically() + fadeIn(),
@@ -479,14 +460,12 @@ private fun SongRankRow(
 private fun GroupRankRow(
     rank: Int,
     group: StatsGroup,
-    maxPlayTimeMs: Long,
     isExpanded: Boolean,
     onToggle: () -> Unit,
 ) {
     val (colorPalette) = LocalAppearance.current
     val songsCountText = stringResource(R.string.song_stats_songs_count, group.songs.size)
     val repeatsSummary = stringResource(R.string.song_stats_repeats, group.totalRepeats)
-    val share = group.totalPlayTimeMs.toFloat() / maxPlayTimeMs.toFloat()
 
     Column(
         modifier = Modifier
@@ -538,8 +517,6 @@ private fun GroupRankRow(
             )
         }
 
-        ShareBar(progress = share)
-
         AnimatedVisibility(
             visible = isExpanded,
             enter = expandVertically() + fadeIn(),
@@ -554,19 +531,42 @@ private fun GroupRankRow(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                group.songs.forEachIndexed { songIndex, item ->
+                val songsByRepeat = remember(group.songs) {
+                    group.songs.sortedWith(
+                        compareByDescending<SongStatsDisplayItem> { it.stats.repeatCount }
+                            .thenByDescending { it.stats.totalPlayTimeMs }
+                    )
+                }
+                songsByRepeat.forEachIndexed { songIndex, item ->
                     if (songIndex > 0) {
                         HorizontalDivider(color = colorPalette.text.copy(alpha = 0.08f))
                     }
                     val title = item.title?.takeIf { it.isNotBlank() } ?: item.stats.songId
-                    Text(
-                        text = title,
-                        style = typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = colorPalette.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    val repeatCount = item.stats.repeatCount
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = title,
+                            style = typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = colorPalette.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
+                        )
+                        Text(
+                            text = "${repeatCount}×",
+                            style = typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (repeatCount > 0) colorPalette.accent
+                            else colorPalette.text.copy(alpha = 0.45f)
+                        )
+                    }
                 }
             }
         }
@@ -620,6 +620,14 @@ private fun SongDetailsContent(
             StatsDetailRow(
                 label = stringResource(R.string.song_stats_repeats_label),
                 value = stats.repeatCount.toString()
+            )
+            StatsDetailRow(
+                label = stringResource(R.string.song_stats_skips_label),
+                value = stats.skipCount.toString()
+            )
+            StatsDetailRow(
+                label = stringResource(R.string.song_stats_quick_skips_label),
+                value = stats.quickSkipCount.toString()
             )
             StatsDetailRow(
                 label = stringResource(R.string.song_stats_most_frequent_label),
