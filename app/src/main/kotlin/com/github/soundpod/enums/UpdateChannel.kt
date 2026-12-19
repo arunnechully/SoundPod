@@ -10,16 +10,12 @@ enum class UpdateChannel(
     Stable(
         resourceId = R.string.update_channel_stable
     ),
-    Beta(
-        resourceId = R.string.update_channel_beta
-    ),
     Nightly(
         resourceId = R.string.update_channel_nightly
     );
 
     fun toApiChannel(): ReleaseChannel = when (this) {
         Stable -> ReleaseChannel.STABLE
-        Beta -> ReleaseChannel.BETA
         Nightly -> ReleaseChannel.NIGHTLY
     }
 }

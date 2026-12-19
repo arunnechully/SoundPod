@@ -61,4 +61,5 @@ object SettingsDestinations {
     const val TRACK_DETAILS = "settings_track_details"
     const val ADD_TO_PLAYLIST = "add_to_playlist"
     const val BLACKLIST = "settings_blacklist"
+    const val SONG_STATS = "settings_song_stats"
 }

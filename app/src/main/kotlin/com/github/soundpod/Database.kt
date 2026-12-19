@@ -20,6 +20,7 @@ import com.github.soundpod.database.dao.QueueDao
 import com.github.soundpod.database.dao.SearchQueryDao
 import com.github.soundpod.database.dao.SongDao
 import com.github.soundpod.database.dao.SongMetadataDao
+import com.github.soundpod.database.dao.SongStatsDao
 import com.github.soundpod.enums.BuiltInPlaylist
 import com.github.soundpod.models.Album
 import com.github.soundpod.models.Artist
@@ -43,6 +44,7 @@ interface Database :
     EventDao,
     OfflineDao,
     SongMetadataDao,
+    SongStatsDao,
     BackupDao {
 
     @Transaction

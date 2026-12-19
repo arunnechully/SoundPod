@@ -17,7 +17,6 @@ val Context.updateDataStore by preferencesDataStore("update_prefs")
 
 object UpdatePrefs {
     val SHOW_UPDATE_ALERT = booleanPreferencesKey("show_update_alert")
-    val INCLUDE_PRERELEASE = booleanPreferencesKey("include_prerelease")
     val UPDATE_CHANNEL = stringPreferencesKey("update_channel")
 }
 
@@ -38,26 +37,18 @@ suspend fun setShowUpdateAlert(context: Context, value: Boolean) {
 fun updateChannel(context: Context): Flow<UpdateChannel> =
     context.updateDataStore.data.map { prefs ->
         val stored = prefs[UpdatePrefs.UPDATE_CHANNEL]
-        when {
-            stored != null -> UpdateChannel.entries.firstOrNull { it.name == stored }
+        if (stored != null) {
+            UpdateChannel.entries.firstOrNull { it.name == stored }
                 ?: defaultUpdateChannel()
-            prefs[UpdatePrefs.INCLUDE_PRERELEASE] == true -> UpdateChannel.Beta
-            else -> defaultUpdateChannel()
+        } else {
+            defaultUpdateChannel()
         }
     }
 
 suspend fun setUpdateChannel(context: Context, channel: UpdateChannel) {
     context.updateDataStore.edit {
         it[UpdatePrefs.UPDATE_CHANNEL] = channel.name
-        it[UpdatePrefs.INCLUDE_PRERELEASE] = (channel == UpdateChannel.Beta)
     }
-}
-
-fun includePrerelease(context: Context) =
-    updateChannel(context).map { it == UpdateChannel.Beta }
-
-suspend fun setIncludePrerelease(context: Context, value: Boolean) {
-    setUpdateChannel(context, if (value) UpdateChannel.Beta else UpdateChannel.Stable)
 }
 
 

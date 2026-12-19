@@ -387,6 +387,9 @@ class PlayerService : InvincibleService(), Player.Listener,
         mediaItem?.mediaId?.let { videoId ->
             coroutineScope.launch {
                 db.updatePrecachedTimestamp(videoId)
+                if (!isRestoringQueue && reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                    db.incrementRepeatCount(videoId)
+                }
             }
         }
 

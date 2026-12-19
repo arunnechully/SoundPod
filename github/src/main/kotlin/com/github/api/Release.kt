@@ -6,7 +6,6 @@ import java.util.Locale
 
 enum class ReleaseChannel {
     STABLE,
-    BETA,
     NIGHTLY
 }
 

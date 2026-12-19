@@ -34,7 +34,6 @@ class ReleaseService(
             if (release.draft) return@firstOrNull false
             when (channel) {
                 ReleaseChannel.STABLE -> !release.prerelease && !isNightlyRelease(release)
-                ReleaseChannel.BETA -> !isNightlyRelease(release)
                 ReleaseChannel.NIGHTLY -> isNightlyRelease(release)
             }
         }
@@ -51,10 +50,5 @@ class ReleaseService(
         }
 
         return matchedAsset?.browserDownloadUrl
-    }
-
-    suspend fun getLatestReleaseApkUrl(flavorName: String, includePrerelease: Boolean = false): String? {
-        val channel = if (includePrerelease) ReleaseChannel.BETA else ReleaseChannel.STABLE
-        return getLatestReleaseApkUrl(flavorName, channel)
     }
 }

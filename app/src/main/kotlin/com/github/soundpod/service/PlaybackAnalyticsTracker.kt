@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.analytics.PlaybackStats
 import androidx.media3.exoplayer.analytics.PlaybackStatsListener
+import com.github.innertube.Innertube
 import com.github.soundpod.db
 import com.github.soundpod.models.Event
 import com.github.soundpod.transaction
@@ -23,14 +24,31 @@ class PlaybackAnalyticsTracker : PlaybackStatsListener.Callback {
 
         if (totalPlayTimeMs <= 5000) return
 
+        val now = System.currentTimeMillis()
+        val metadata = mediaItem.mediaMetadata
+        val albumId = metadata.extras?.getString("albumId")
+        val albumTitle = metadata.albumTitle?.toString()
+        val artistId = metadata.extras?.getStringArrayList("artistIds")?.firstOrNull()
+        val artistName = Innertube.Info.cleanName(metadata.artist?.toString())
+
         transaction {
             db.incrementTotalPlayTimeMs(mediaItem.mediaId, totalPlayTimeMs)
+            db.incrementPlayTime(mediaItem.mediaId, totalPlayTimeMs, now)
+            db.recordSongPlay(mediaItem.mediaId, now)
+            db.updateSongRelation(
+                songId = mediaItem.mediaId,
+                albumId = albumId,
+                albumTitle = albumTitle,
+                artistId = artistId,
+                artistName = artistName,
+                updatedAt = now,
+            )
             if (totalPlayTimeMs > 30000) {
                 try {
                     db.insert(
                         Event(
                             songId = mediaItem.mediaId,
-                            timestamp = System.currentTimeMillis(),
+                            timestamp = now,
                             playTime = totalPlayTimeMs
                         )
                     )

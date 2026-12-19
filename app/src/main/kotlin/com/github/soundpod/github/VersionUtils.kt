@@ -92,7 +92,7 @@ object VersionUtils {
                 }
             }
 
-            ReleaseChannel.STABLE, ReleaseChannel.BETA -> {
+            ReleaseChannel.STABLE -> {
                 if (isCurrentBuildNightly) {
                     true
                 } else {

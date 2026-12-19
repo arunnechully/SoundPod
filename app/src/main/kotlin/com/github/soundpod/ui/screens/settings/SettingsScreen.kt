@@ -25,15 +25,14 @@ import com.github.soundpod.ui.screens.settings.subscreen.AppearanceSettingsConte
 import com.github.soundpod.ui.screens.settings.subscreen.BackgroundSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.BackupSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.BlacklistSettingsContent
-import com.github.soundpod.ui.screens.settings.subscreen.StorageSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.DatabaseSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.MoreSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.PlayerSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.PrivacySettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.QuickPicksSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.SleepTimerSettingsContent
-import com.github.soundpod.utils.appearanceUpdatedKey
-import com.github.soundpod.utils.rememberPreference
+import com.github.soundpod.ui.screens.settings.subscreen.SongStatsSettingsContent
+import com.github.soundpod.ui.screens.settings.subscreen.StorageSettingsContent
 import com.github.soundpod.viewmodels.SettingsViewModel
 
 @Composable
@@ -59,6 +58,7 @@ fun SettingsScreen(
         SettingsDestinations.TRACK_DETAILS -> stringResource(R.string.track_details)
         SettingsDestinations.ADD_TO_PLAYLIST -> stringResource(R.string.add_to_playlist)
         SettingsDestinations.BLACKLIST -> stringResource(R.string.blacklist)
+        SettingsDestinations.SONG_STATS -> "Song Stats"
         else -> stringResource(R.string.settings)
     }
 
@@ -96,6 +96,7 @@ fun SettingsScreen(
                 SettingsDestinations.TRACK_DETAILS -> TrackDetails()
                 SettingsDestinations.ADD_TO_PLAYLIST -> AddToListScreen()
                 SettingsDestinations.BLACKLIST -> BlacklistSettingsContent()
+                SettingsDestinations.SONG_STATS -> SongStatsSettingsContent()
             }
         }
     )

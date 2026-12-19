@@ -32,6 +32,7 @@ import com.github.soundpod.models.SongArtistMap
 import com.github.soundpod.models.SongCredits
 import com.github.soundpod.models.SongLikeData
 import com.github.soundpod.models.SongPlaylistMap
+import com.github.soundpod.models.SongStats
 import com.github.soundpod.models.SortedSongPlaylistMap
 
 @androidx.room.Database(
@@ -40,10 +41,10 @@ import com.github.soundpod.models.SortedSongPlaylistMap
         SongArtistMap::class, Album::class, SongAlbumMap::class, SearchQuery::class,
         QueuedMediaItem::class, Format::class, Event::class, Lyrics::class,
         PrecachedSong::class, DownloadedSong::class, SongLikeData::class,
-        SongCredits::class
+        SongCredits::class, SongStats::class
     ],
     views = [SortedSongPlaylistMap::class],
-    version = 35,
+    version = 36,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -75,6 +76,7 @@ import com.github.soundpod.models.SortedSongPlaylistMap
         AutoMigration(from = 32, to = 33),
         AutoMigration(from = 33, to = 34),
         AutoMigration(from = 34, to = 35),
+        AutoMigration(from = 35, to = 36),
     ],
 )
 @TypeConverters(Converters::class)

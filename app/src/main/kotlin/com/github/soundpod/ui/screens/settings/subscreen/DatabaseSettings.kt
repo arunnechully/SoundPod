@@ -7,6 +7,7 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ManageHistory
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -75,6 +76,12 @@ fun DatabaseSettingsContent(
                     stringResource(id = R.string.no_blacklisted_songs)
                 },
                 onClick = { onOptionClick(SettingsDestinations.BLACKLIST) },
+            )
+            SettingsColumn(
+                icon = IconSource.Vector(Icons.Outlined.BarChart),
+                title = "Song Stats",
+                description = "View played songs and listening duration",
+                onClick = { onOptionClick(SettingsDestinations.SONG_STATS) },
             )
         }
         SettingsGroup {
