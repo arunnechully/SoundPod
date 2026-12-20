@@ -23,6 +23,7 @@ data class StoredYouTubeSession(
     val accountAvatarUrl: String? = null,
     val lastSyncAt: Long? = null,
     val autoSyncOnLaunch: Boolean = false,
+    val syncListenHistory: Boolean = false,
 )
 
 object YouTubeAuthStorage {
@@ -43,6 +44,7 @@ object YouTubeAuthStorage {
     private const val KEY_ACCOUNT_AVATAR = "account_avatar"
     private const val KEY_LAST_SYNC_AT = "last_sync_at"
     private const val KEY_AUTO_SYNC = "auto_sync_on_launch"
+    private const val KEY_SYNC_LISTEN_HISTORY = "sync_listen_history"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -116,6 +118,7 @@ object YouTubeAuthStorage {
             accountAvatarUrl = sp.getString(KEY_ACCOUNT_AVATAR, null),
             lastSyncAt = sp.getLong(KEY_LAST_SYNC_AT, -1L).takeIf { it > 0L },
             autoSyncOnLaunch = sp.getBoolean(KEY_AUTO_SYNC, false),
+            syncListenHistory = sp.getBoolean(KEY_SYNC_LISTEN_HISTORY, false),
         )
     }
 
@@ -146,14 +149,18 @@ object YouTubeAuthStorage {
                 remove(KEY_LAST_SYNC_AT)
             }
             putBoolean(KEY_AUTO_SYNC, session.autoSyncOnLaunch)
+            putBoolean(KEY_SYNC_LISTEN_HISTORY, session.syncListenHistory)
         }
     }
 
     fun clear(context: Context) {
-        val autoSync = prefs(context).getBoolean(KEY_AUTO_SYNC, false)
-        prefs(context).edit {
+        val sp = prefs(context)
+        val autoSync = sp.getBoolean(KEY_AUTO_SYNC, false)
+        val syncHistory = sp.getBoolean(KEY_SYNC_LISTEN_HISTORY, false)
+        sp.edit {
             clear()
             putBoolean(KEY_AUTO_SYNC, autoSync)
+            putBoolean(KEY_SYNC_LISTEN_HISTORY, syncHistory)
         }
     }
 }

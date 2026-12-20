@@ -153,10 +153,19 @@ fun YouTubeHomeFeed(
             }
         }
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + playerPadding),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val pullOffset = pullToRefreshState.distanceFraction * 80.dp.toPx()
+                    val refreshingOffset = if (viewModel.isHomeRefreshing) 80.dp.toPx() else 0f
+                    translationY = maxOf(pullOffset, refreshingOffset)
+                }
         ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + playerPadding),
+            ) {
             when {
                 homePage != null && homePage.sections.isNotEmpty() -> {
                     homePage.sections.forEachIndexed { sectionIndex, section ->
@@ -351,6 +360,7 @@ fun YouTubeHomeFeed(
                         }
                     }
                 }
+            }
             }
         }
     }

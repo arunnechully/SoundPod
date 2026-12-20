@@ -318,6 +318,7 @@ object Innertube {
     internal const val SUBSCRIBE = "/youtubei/v1/subscription/subscribe"
     internal const val UNSUBSCRIBE = "/youtubei/v1/subscription/unsubscribe"
     internal const val NEXT = "/youtubei/v1/next"
+    internal const val PLAYER = "/youtubei/v1/player"
     internal const val QUEUE = "/youtubei/v1/music/get_queue"
     internal const val SEARCH = "/youtubei/v1/search"
     internal const val SEARCH_SUGGESTIONS = "/youtubei/v1/music/get_search_suggestions"

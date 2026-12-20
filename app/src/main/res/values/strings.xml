@@ -426,5 +426,7 @@
     <string name="youtube_sync_summary">%1$d liked • %2$d playlists • %3$d albums • %4$d artists</string>
     <string name="youtube_auto_sync">Auto-sync on launch</string>
     <string name="youtube_auto_sync_description">Sync your YouTube Music library in the background when the app starts</string>
+    <string name="youtube_sync_history">Sync listening history</string>
+    <string name="youtube_sync_history_description">Report played songs to YouTube Music to personalize Home, Listen again, and Recap</string>
     <string name="youtube_signed_in_default">YouTube Music account</string>
 </resources>

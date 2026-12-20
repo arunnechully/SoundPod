@@ -337,6 +337,7 @@ class PlayerService : InvincibleService(), Player.Listener,
         }
 
         positionSaveJob?.cancel()
+        YouTubePlaybackHistoryReporter.release()
         queueManager.saveQueue(isPersistentQueueEnabled, immediate = true)
         preferences.unregisterOnSharedPreferenceChangeListener(this)
 
@@ -383,6 +384,9 @@ class PlayerService : InvincibleService(), Player.Listener,
             radioManager.syncCurrentIndex()
         }
         maybeFetchLyrics(mediaItem)
+        if (!isRestoringQueue) {
+            YouTubePlaybackHistoryReporter.onTrackChanged(mediaItem?.mediaId, player.isPlaying)
+        }
 
         mediaItem?.mediaId?.let { videoId ->
             coroutineScope.launch {
@@ -436,6 +440,10 @@ class PlayerService : InvincibleService(), Player.Listener,
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         positionSaveJob?.cancel()
+        YouTubePlaybackHistoryReporter.onIsPlayingChanged(
+            isPlaying = isPlaying,
+            currentVideoId = player.currentMediaItem?.mediaId,
+        )
         if (isPlaying) {
             prefetchNextTrack()
             positionSaveJob = coroutineScope.launch {

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -177,6 +178,16 @@ fun AccountSettingsContent(
                     switchState = authState.autoSyncOnLaunch,
                     onSwitchChange = { enabled ->
                         YouTubeSessionManager.setAutoSyncOnLaunch(context, enabled)
+                    }
+                )
+
+                SwitchSetting(
+                    icon = IconSource.Vector(Icons.Default.History),
+                    title = stringResource(R.string.youtube_sync_history),
+                    description = stringResource(R.string.youtube_sync_history_description),
+                    switchState = authState.syncListenHistory,
+                    onSwitchChange = { enabled ->
+                        YouTubeSessionManager.setSyncListenHistory(context, enabled)
                     }
                 )
             }

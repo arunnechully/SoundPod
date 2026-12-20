@@ -19,6 +19,7 @@ data class YouTubeAuthState(
     val accountAvatarUrl: String? = null,
     val lastSyncAt: Long? = null,
     val autoSyncOnLaunch: Boolean = false,
+    val syncListenHistory: Boolean = false,
     val authRevision: Int = 0,
 )
 
@@ -59,6 +60,7 @@ object YouTubeSessionManager {
             accountAvatarUrl = if (loggedIn) stored.accountAvatarUrl else null,
             lastSyncAt = if (loggedIn) stored.lastSyncAt else null,
             autoSyncOnLaunch = stored.autoSyncOnLaunch,
+            syncListenHistory = stored.syncListenHistory,
             authRevision = _authState.value.authRevision + if (loggedIn) 1 else 0,
         )
     }
@@ -136,6 +138,7 @@ object YouTubeSessionManager {
             accountAvatarUrl = updated.accountAvatarUrl,
             lastSyncAt = updated.lastSyncAt,
             autoSyncOnLaunch = updated.autoSyncOnLaunch,
+            syncListenHistory = updated.syncListenHistory,
             authRevision = _authState.value.authRevision + 1,
         )
         return Result.success(accountInfo)
@@ -173,10 +176,21 @@ object YouTubeSessionManager {
         _authState.value = _authState.value.copy(autoSyncOnLaunch = enabled)
     }
 
+    fun setSyncListenHistory(context: Context, enabled: Boolean) {
+        val updated = cachedStoredSession.copy(syncListenHistory = enabled)
+        cachedStoredSession = updated
+        YouTubeAuthStorage.save(context, updated)
+        _authState.value = _authState.value.copy(syncListenHistory = enabled)
+    }
+
     fun signOut(context: Context) {
         YouTubeAuthStorage.clear(context)
         val autoSync = cachedStoredSession.autoSyncOnLaunch
-        cachedStoredSession = StoredYouTubeSession(autoSyncOnLaunch = autoSync)
+        val syncHistory = cachedStoredSession.syncListenHistory
+        cachedStoredSession = StoredYouTubeSession(
+            autoSyncOnLaunch = autoSync,
+            syncListenHistory = syncHistory,
+        )
 
         Innertube.cookies = null
         Innertube.authUser = null
@@ -201,6 +215,7 @@ object YouTubeSessionManager {
             accountAvatarUrl = null,
             lastSyncAt = null,
             autoSyncOnLaunch = autoSync,
+            syncListenHistory = syncHistory,
             authRevision = _authState.value.authRevision + 1,
         )
     }
