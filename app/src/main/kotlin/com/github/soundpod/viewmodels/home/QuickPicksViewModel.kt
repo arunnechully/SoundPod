@@ -17,10 +17,12 @@ import com.github.innertube.requests.recommendations
 import com.github.innertube.requests.relatedPage
 import com.github.innertube.requests.searchPage
 import com.github.innertube.utils.from
+import com.github.soundpod.R
 import com.github.soundpod.appContext
 import com.github.soundpod.db
 import com.github.soundpod.enums.QuickPicksSource
 import com.github.soundpod.models.Song
+import com.github.soundpod.service.YouTubeSessionManager
 import com.github.soundpod.utils.ScreenCache
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.filterUniqueAlbums
@@ -28,6 +30,7 @@ import com.github.soundpod.utils.filterUniqueArtists
 import com.github.soundpod.utils.isScreenCacheEnabledKey
 import com.github.soundpod.utils.preferences
 import com.github.soundpod.utils.quickPicksCustomGenreKey
+import com.github.soundpod.utils.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -36,6 +39,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 
 class QuickPicksViewModel : ViewModel() {
     var relatedPageResult: Result<Innertube.RelatedPage?>? by mutableStateOf(null)
@@ -57,9 +62,14 @@ class QuickPicksViewModel : ViewModel() {
     private var job: Job? = null
     private var homeJob: Job? = null
     private var homeContinuationJob: Job? = null
+    private var homeLoadedForAuthRevision: Int = -1
+    private var lastHomeFailureAtMs: Long = 0L
+    private var lastHomeSuccessAtMs: Long = 0L
 
     companion object {
         private const val CACHE_EXPIRATION = 30 * 60 * 1000L
+        private const val YTM_HOME_CACHE_EXPIRATION = 4 * 60 * 60 * 1000L
+        private const val YTM_HOME_RETRY_COOLDOWN_MS = 5 * 60 * 1000L
         private const val PERSISTENT_CACHE_PREFIX = "quick_picks_cache_v5_"
         private const val YTM_HOME_CACHE_KEY = "ytm_home_page_v4"
         private const val MIN_HISTORY_PLAY_TIME_MS = 30000L // 30 seconds
@@ -317,22 +327,57 @@ class QuickPicksViewModel : ViewModel() {
     ) {
         val isScreenCacheEnabled = appContext.preferences.getBoolean(isScreenCacheEnabledKey, true)
         val isDefaultUnfiltered = chipParams == null
+        val currentAuthRevision = YouTubeSessionManager.authState.value.authRevision
+        val authChanged = homeLoadedForAuthRevision != currentAuthRevision
+        val now = System.currentTimeMillis()
 
         if (isDefaultUnfiltered && !isPullToRefresh) {
-            val cached =
-                if (isScreenCacheEnabled) ScreenCache.load<HomePage>(YTM_HOME_CACHE_KEY) else null
-            if (cached != null) {
-                homePage = cached
-                if (cached.chips.isNotEmpty()) availableHomeChips = cached.chips
-                homeError = null
-                if (!forceRefresh && !ScreenCache.isExpired(YTM_HOME_CACHE_KEY, CACHE_EXPIRATION)) {
+            val hasFreshCache = if (isScreenCacheEnabled) {
+                ScreenCache.getTimestamp(YTM_HOME_CACHE_KEY) > 0L &&
+                        !ScreenCache.isExpired(YTM_HOME_CACHE_KEY, YTM_HOME_CACHE_EXPIRATION)
+            } else {
+                lastHomeSuccessAtMs > 0L &&
+                        now - lastHomeSuccessAtMs <= YTM_HOME_CACHE_EXPIRATION
+            }
+
+            if (!authChanged && homePage != null) {
+                if (!forceRefresh && hasFreshCache) {
+                    homeError = null
                     return
                 }
+            } else if (isScreenCacheEnabled) {
+                val cached = ScreenCache.load<HomePage>(YTM_HOME_CACHE_KEY)
+                if (cached != null) {
+                    homePage = cached
+                    homeLoadedForAuthRevision = currentAuthRevision
+                    if (cached.chips.isNotEmpty()) availableHomeChips = cached.chips
+                    homeError = null
+                    if (!forceRefresh && hasFreshCache) {
+                        return
+                    }
+                } else if (authChanged) {
+                    homePage = null
+                }
+            } else if (authChanged) {
+                homePage = null
+            }
+
+            if (!forceRefresh && !authChanged && homeJob?.isActive == true) {
+                return
+            }
+
+            if (!forceRefresh &&
+                homePage != null &&
+                lastHomeFailureAtMs > 0L &&
+                now - lastHomeFailureAtMs < YTM_HOME_RETRY_COOLDOWN_MS
+            ) {
+                return
             }
         }
 
         homeContinuationJob?.cancel()
         homeJob?.cancel()
+        homeLoadedForAuthRevision = currentAuthRevision
         isHomeLoadingMore = false
         if (isPullToRefresh) isHomeRefreshing = true
         homeError = null
@@ -353,17 +398,36 @@ class QuickPicksViewModel : ViewModel() {
                 )
                 homePage = normalized
                 homeError = null
+                lastHomeSuccessAtMs = System.currentTimeMillis()
+                lastHomeFailureAtMs = 0L
                 if (isDefaultUnfiltered && isScreenCacheEnabled) {
                     ScreenCache.save(YTM_HOME_CACHE_KEY, normalized)
                 }
-            } else if (homePage == null || isPullToRefresh || chipParams != null) {
+            } else {
                 val err = result?.exceptionOrNull() ?: Exception("Empty home response")
+                lastHomeFailureAtMs = System.currentTimeMillis()
                 android.util.Log.e(
                     "SoundPod-YouTubeHome",
                     "Failed to load home page (params=$chipParams)",
                     err
                 )
-                homeError = err
+                if (isDefaultUnfiltered && homePage == null && isScreenCacheEnabled) {
+                    val cached = ScreenCache.load<HomePage>(YTM_HOME_CACHE_KEY)
+                    if (cached != null && cached.sections.isNotEmpty()) {
+                        homePage = cached
+                        if (cached.chips.isNotEmpty()) availableHomeChips = cached.chips
+                    }
+                }
+                val hasContent = homePage?.sections?.isNotEmpty() == true
+                if (!hasContent || chipParams != null) {
+                    homeError = err
+                } else if (isPullToRefresh) {
+                    val messageRes =
+                        if (err is IOException) R.string.network_error else R.string.home_error
+                    withContext(Dispatchers.Main) {
+                        appContext.toast(appContext.getString(messageRes))
+                    }
+                }
             }
             isHomeRefreshing = false
         }
@@ -421,5 +485,8 @@ class QuickPicksViewModel : ViewModel() {
         isHomeRefreshing = false
         selectedHomeChipParams = null
         availableHomeChips = emptyList()
+        homeLoadedForAuthRevision = -1
+        lastHomeFailureAtMs = 0L
+        lastHomeSuccessAtMs = 0L
     }
 }

@@ -70,10 +70,9 @@ class PreCacheManager(
                 videoId.startsWith("file://")
             ) return@forEach
 
-            if (downloadManager.isDownloaded(videoId)) return@forEach
             if (activeTasks.containsKey(videoId)) return@forEach
 
-            val job = scope.launch {
+            val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 try {
                     activeSemaphore.withPermit {
                         preCacheSong(videoId, PRECACHE_BYTES)
@@ -86,7 +85,11 @@ class PreCacheManager(
                     activeTasks.remove(videoId)
                 }
             }
-            activeTasks[videoId] = job
+            if (activeTasks.putIfAbsent(videoId, job) == null) {
+                job.start()
+            } else {
+                job.cancel()
+            }
         }
     }
 

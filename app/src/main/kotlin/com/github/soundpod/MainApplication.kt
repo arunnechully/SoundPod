@@ -121,9 +121,10 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
                     if (ThumbnailCache.isRemoteUrl(rawUrl)) {
                         val url = rawUrl!!
                         val cacheKey = ThumbnailCache.resolveCacheKey(url, request.diskCacheKey)
+                        val resolvedMemoryKey = request.memoryCacheKey ?: cacheKey
                         val keyedRequest = request.newBuilder()
                             .diskCacheKey(cacheKey)
-                            .memoryCacheKey(cacheKey)
+                            .memoryCacheKey(resolvedMemoryKey)
                             .build()
 
                         suspend fun hasDiskCacheHit(): Boolean = withContext(Dispatchers.IO) {

@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import coil3.compose.AsyncImage
 import com.github.innertube.Innertube
@@ -41,6 +43,8 @@ fun SongItem(
         onLongClick = onLongClick,
         thumbnail = if (showThumbnail) {
             { size ->
+                val density = LocalDensity.current
+                val thumbnailSizePx = remember(density, size) { with(density) { size.roundToPx() } }
                 Box(contentAlignment = Alignment.Center) {
                     if (thumbnailContent == null) {
                         Icon(
@@ -54,6 +58,7 @@ fun SongItem(
                                 url = song.thumbnail?.url,
                                 cacheKey = song.key.takeIf { it.isNotBlank() }
                                     ?.let(ThumbnailCache::songKey),
+                                sizePx = thumbnailSizePx,
                             ),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
@@ -92,6 +97,8 @@ fun LocalSongItem(
         onLongClick = onLongClick,
         thumbnail = if (showThumbnail) {
             { size ->
+                val density = LocalDensity.current
+                val thumbnailSizePx = remember(density, size) { with(density) { size.roundToPx() } }
                 Box(contentAlignment = Alignment.Center) {
                     if (thumbnailContent == null) {
                         Icon(
@@ -105,6 +112,7 @@ fun LocalSongItem(
                                 url = song.thumbnailUrl,
                                 cacheKey = song.id.takeIf { it.isNotBlank() }
                                     ?.let(ThumbnailCache::songKey),
+                                sizePx = thumbnailSizePx,
                             ),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,

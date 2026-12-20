@@ -68,8 +68,13 @@ object ThumbnailCache {
             .apply {
                 if (isRemoteUrl(url)) {
                     val resolvedKey = resolveCacheKey(url, cacheKey)
+                    val resolvedMemoryKey = if (size == null && sizePx != null && sizePx > 0) {
+                        "$resolvedKey@$sizePx"
+                    } else {
+                        resolvedKey
+                    }
                     diskCacheKey(resolvedKey)
-                    memoryCacheKey(resolvedKey)
+                    memoryCacheKey(resolvedMemoryKey)
                 }
                 when {
                     size != null -> size(size)
