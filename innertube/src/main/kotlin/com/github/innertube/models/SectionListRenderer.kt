@@ -7,9 +7,32 @@ import kotlinx.serialization.json.JsonNames
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SectionListRenderer(
-    val contents: List<Content>?,
-    val continuations: List<Continuation>? = null
+    val contents: List<Content>? = null,
+    val continuations: List<Continuation>? = null,
+    val header: Header? = null,
 ) {
+    @Serializable
+    data class Header(
+        val chipCloudRenderer: ChipCloudRenderer? = null,
+    ) {
+        @Serializable
+        data class ChipCloudRenderer(
+            val chips: List<Chip>? = null,
+        ) {
+            @Serializable
+            data class Chip(
+                val chipCloudChipRenderer: ChipCloudChipRenderer? = null,
+            ) {
+                @Serializable
+                data class ChipCloudChipRenderer(
+                    val text: Runs? = null,
+                    val navigationEndpoint: NavigationEndpoint? = null,
+                    val isSelected: Boolean? = null,
+                )
+            }
+        }
+    }
+
     @Serializable
     data class Content(
         @JsonNames("musicImmersiveCarouselShelfRenderer")

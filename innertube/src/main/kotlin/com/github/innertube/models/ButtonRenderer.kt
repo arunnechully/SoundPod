@@ -4,5 +4,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class ButtonRenderer(
-    val navigationEndpoint: NavigationEndpoint?
+    val navigationEndpoint: NavigationEndpoint? = null,
+    val text: Runs? = null,
 )

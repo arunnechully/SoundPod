@@ -210,6 +210,8 @@ object Innertube {
                 ignoreUnknownKeys = true
                 explicitNulls = false
                 encodeDefaults = true
+                isLenient = true
+                coerceInputValues = true
             })
         }
 

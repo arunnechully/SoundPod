@@ -3,7 +3,6 @@ package com.github.innertube.utils
 import com.github.innertube.Innertube
 import com.github.innertube.models.MusicResponsiveListItemRenderer
 import com.github.innertube.models.NavigationEndpoint
-import com.github.innertube.models.Runs
 
 fun Innertube.SongItem.Companion.from(renderer: MusicResponsiveListItemRenderer): Innertube.SongItem? {
     val titleRun = renderer
@@ -14,7 +13,13 @@ fun Innertube.SongItem.Companion.from(renderer: MusicResponsiveListItemRenderer)
         ?.runs
         ?.getOrNull(0)
 
-    val rawInfo = titleRun?.let { Innertube.Info<NavigationEndpoint.Endpoint.Watch>(it) }
+    val titleWatchEndpoint = titleRun?.navigationEndpoint?.watchEndpoint
+    val rawInfo = if (titleWatchEndpoint != null) {
+        Innertube.Info(
+            name = Innertube.Info.cleanName(titleRun.text),
+            endpoint = titleWatchEndpoint
+        )
+    } else null
 
     val videoId = rawInfo?.endpoint?.videoId
         ?: renderer.navigationEndpoint?.watchEndpoint?.videoId
@@ -26,7 +31,7 @@ fun Innertube.SongItem.Companion.from(renderer: MusicResponsiveListItemRenderer)
         rawInfo
     } else {
         Innertube.Info(
-            name = titleRun?.text ?: "",
+            name = Innertube.Info.cleanName(titleRun?.text) ?: "",
             endpoint = NavigationEndpoint.Endpoint.Watch(videoId = videoId)
         )
     }
@@ -39,7 +44,12 @@ fun Innertube.SongItem.Companion.from(renderer: MusicResponsiveListItemRenderer)
             ?.musicResponsiveListItemFlexColumnRenderer
             ?.text
             ?.runs
-            ?.map<Runs.Run, Innertube.Info<NavigationEndpoint.Endpoint.Browse>>(Innertube::Info)
+            ?.map { run ->
+                Innertube.Info<NavigationEndpoint.Endpoint.Browse>(
+                    name = Innertube.Info.cleanName(run.text),
+                    endpoint = run.navigationEndpoint?.browseEndpoint
+                )
+            }
             ?.takeIf(List<Any>::isNotEmpty),
         durationText = renderer
             .fixedColumns
@@ -56,7 +66,12 @@ fun Innertube.SongItem.Companion.from(renderer: MusicResponsiveListItemRenderer)
             ?.text
             ?.runs
             ?.firstOrNull()
-            ?.let(Innertube::Info),
+            ?.let { run ->
+                Innertube.Info<NavigationEndpoint.Endpoint.Browse>(
+                    name = Innertube.Info.cleanName(run.text),
+                    endpoint = run.navigationEndpoint?.browseEndpoint
+                )
+            },
         thumbnail = renderer.thumbnail?.bestThumbnail
     )
 }

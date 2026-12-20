@@ -121,6 +121,7 @@ fun QuickPicks(
         .padding(bottom = 8.dp)
 
     val authState by com.github.soundpod.service.YouTubeSessionManager.authState.collectAsState()
+    val useFullYouTubeHome = authState.isLoggedIn && quickPicksSource == QuickPicksSource.Default
     val lastObservedAuthRevision =
         remember { androidx.compose.runtime.mutableIntStateOf(authState.authRevision) }
     val latestPlayback = if (quickPicksSource == QuickPicksSource.Default) {
@@ -130,14 +131,31 @@ fun QuickPicks(
         quickPicksSource,
         quickPicksCustomGenre,
         latestPlayback,
-        authState.authRevision
+        authState.authRevision,
+        useFullYouTubeHome,
     ) {
         val authChanged = authState.authRevision != lastObservedAuthRevision.intValue
         lastObservedAuthRevision.intValue = authState.authRevision
-        viewModel.loadQuickPicks(
-            quickPicksSource = quickPicksSource,
-            forceRefresh = quickPicksSource == QuickPicksSource.Custom || authChanged
+        if (useFullYouTubeHome) {
+            viewModel.loadYouTubeHome(forceRefresh = authChanged)
+        } else {
+            if (authChanged) viewModel.resetYouTubeHomeState()
+            viewModel.loadQuickPicks(
+                quickPicksSource = quickPicksSource,
+                forceRefresh = quickPicksSource == QuickPicksSource.Custom || authChanged
+            )
+        }
+    }
+
+    if (useFullYouTubeHome) {
+        YouTubeHomeFeed(
+            viewModel = viewModel,
+            onAlbumClick = onAlbumClick,
+            onArtistClick = onArtistClick,
+            onPlaylistClick = onPlaylistClick,
+            onOfflinePlaylistClick = onOfflinePlaylistClick,
         )
+        return
     }
 
     LaunchedEffect(viewModel.relatedPageResult) {

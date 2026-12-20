@@ -209,5 +209,9 @@ object YouTubeSessionManager {
         QuickPicksSource.entries.forEach { source ->
             ScreenCache.remove("quick_picks_cache_v5_${source.name}")
         }
+        ScreenCache.remove("ytm_home_page_v1")
+        ScreenCache.remove("ytm_home_page_v2")
+        ScreenCache.remove("ytm_home_page_v3")
+        ScreenCache.remove("ytm_home_page_v4")
     }
 }

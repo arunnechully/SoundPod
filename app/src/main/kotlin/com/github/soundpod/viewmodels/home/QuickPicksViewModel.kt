@@ -6,9 +6,13 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.innertube.Innertube
+import com.github.innertube.requests.HomeChip
+import com.github.innertube.requests.HomePage
 import com.github.innertube.requests.artistPage
 import com.github.innertube.requests.charts
 import com.github.innertube.requests.homePage
+import com.github.innertube.requests.musicHomePage
+import com.github.innertube.requests.musicHomePageContinuation
 import com.github.innertube.requests.recommendations
 import com.github.innertube.requests.relatedPage
 import com.github.innertube.requests.searchPage
@@ -35,14 +39,29 @@ import kotlinx.coroutines.launch
 
 class QuickPicksViewModel : ViewModel() {
     var relatedPageResult: Result<Innertube.RelatedPage?>? by mutableStateOf(null)
+    var homePage: HomePage? by mutableStateOf(null)
+        private set
+    var homeError: Throwable? by mutableStateOf(null)
+        private set
+    var isHomeLoadingMore: Boolean by mutableStateOf(false)
+        private set
+    var isHomeRefreshing: Boolean by mutableStateOf(false)
+        private set
+    var selectedHomeChipParams: String? by mutableStateOf(null)
+        private set
+    var availableHomeChips: List<HomeChip> by mutableStateOf(emptyList())
+        private set
     var historySongs: List<Song> by mutableStateOf(emptyList())
     var latestQualifiedPlaybackTimestamp: Long? by mutableStateOf(null)
         private set
     private var job: Job? = null
+    private var homeJob: Job? = null
+    private var homeContinuationJob: Job? = null
 
     companion object {
         private const val CACHE_EXPIRATION = 30 * 60 * 1000L
         private const val PERSISTENT_CACHE_PREFIX = "quick_picks_cache_v5_"
+        private const val YTM_HOME_CACHE_KEY = "ytm_home_page_v4"
         private const val MIN_HISTORY_PLAY_TIME_MS = 30000L // 30 seconds
     }
 
@@ -289,5 +308,118 @@ class QuickPicksViewModel : ViewModel() {
                 finalResult
             }
         }
+    }
+
+    fun loadYouTubeHome(
+        forceRefresh: Boolean = false,
+        chipParams: String? = selectedHomeChipParams,
+        isPullToRefresh: Boolean = false,
+    ) {
+        val isScreenCacheEnabled = appContext.preferences.getBoolean(isScreenCacheEnabledKey, true)
+        val isDefaultUnfiltered = chipParams == null
+
+        if (isDefaultUnfiltered && !isPullToRefresh) {
+            val cached =
+                if (isScreenCacheEnabled) ScreenCache.load<HomePage>(YTM_HOME_CACHE_KEY) else null
+            if (cached != null) {
+                homePage = cached
+                if (cached.chips.isNotEmpty()) availableHomeChips = cached.chips
+                homeError = null
+                if (!forceRefresh && !ScreenCache.isExpired(YTM_HOME_CACHE_KEY, CACHE_EXPIRATION)) {
+                    return
+                }
+            }
+        }
+
+        homeContinuationJob?.cancel()
+        homeJob?.cancel()
+        isHomeLoadingMore = false
+        if (isPullToRefresh) isHomeRefreshing = true
+        homeError = null
+
+        homeJob = viewModelScope.launch(Dispatchers.IO) {
+            val result = Innertube.musicHomePage(params = chipParams)
+            val fetched = result?.getOrNull()
+            if (fetched != null && fetched.sections.isNotEmpty()) {
+                val resolvedChips = if (fetched.chips.isNotEmpty()) {
+                    fetched.chips.also { if (isDefaultUnfiltered) availableHomeChips = it }
+                } else {
+                    availableHomeChips
+                }
+                val normalized = fetched.copy(chips = resolvedChips)
+                android.util.Log.d(
+                    "SoundPod-YouTubeHome",
+                    "Loaded shelves: " + normalized.sections.joinToString(" | ") { "${it.title}(grid=${it.isSongGrid},n=${it.items.size})" }
+                )
+                homePage = normalized
+                homeError = null
+                if (isDefaultUnfiltered && isScreenCacheEnabled) {
+                    ScreenCache.save(YTM_HOME_CACHE_KEY, normalized)
+                }
+            } else if (homePage == null || isPullToRefresh || chipParams != null) {
+                val err = result?.exceptionOrNull() ?: Exception("Empty home response")
+                android.util.Log.e(
+                    "SoundPod-YouTubeHome",
+                    "Failed to load home page (params=$chipParams)",
+                    err
+                )
+                homeError = err
+            }
+            isHomeRefreshing = false
+        }
+    }
+
+    fun selectHomeChip(params: String?) {
+        val nextParams = if (params == selectedHomeChipParams) null else params
+        selectedHomeChipParams = nextParams
+        homePage = null
+        loadYouTubeHome(forceRefresh = true, chipParams = nextParams)
+    }
+
+    fun refreshYouTubeHome() {
+        loadYouTubeHome(
+            forceRefresh = true,
+            chipParams = selectedHomeChipParams,
+            isPullToRefresh = true
+        )
+    }
+
+    fun loadMoreYouTubeHome() {
+        val current = homePage ?: return
+        val continuation = current.continuation ?: return
+        if (isHomeLoadingMore || homeContinuationJob?.isActive == true) return
+
+        isHomeLoadingMore = true
+        homeContinuationJob = viewModelScope.launch(Dispatchers.IO) {
+            val nextPage = Innertube.musicHomePageContinuation(continuation)?.getOrNull()
+            if (nextPage != null) {
+                val existingFingerprints = current.sections.mapTo(mutableSetOf()) { section ->
+                    "${section.title}|${section.strapline.orEmpty()}|${section.items.firstOrNull()?.id.orEmpty()}"
+                }
+                val uniqueNewSections = nextPage.sections.filter { section ->
+                    val fp =
+                        "${section.title}|${section.strapline.orEmpty()}|${section.items.firstOrNull()?.id.orEmpty()}"
+                    existingFingerprints.add(fp)
+                }
+                homePage = current.copy(
+                    sections = current.sections + uniqueNewSections,
+                    continuation = nextPage.continuation,
+                )
+            } else {
+                homePage = current.copy(continuation = null)
+            }
+            isHomeLoadingMore = false
+        }
+    }
+
+    fun resetYouTubeHomeState() {
+        homeContinuationJob?.cancel()
+        homeJob?.cancel()
+        homePage = null
+        homeError = null
+        isHomeLoadingMore = false
+        isHomeRefreshing = false
+        selectedHomeChipParams = null
+        availableHomeChips = emptyList()
     }
 }

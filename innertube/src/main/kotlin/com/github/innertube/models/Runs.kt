@@ -25,7 +25,7 @@ data class Runs(
 
     @Serializable
     data class Run(
-        val text: String?,
-        val navigationEndpoint: NavigationEndpoint?,
+        val text: String? = null,
+        val navigationEndpoint: NavigationEndpoint? = null,
     )
 }
