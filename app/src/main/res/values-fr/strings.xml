@@ -417,7 +417,7 @@
     <string name="youtube_sync_summary">%1$d aimés • %2$d playlists • %3$d albums • %4$d artistes</string>
     <string name="youtube_auto_sync">Synchronisation automatique au démarrage</string>
     <string name="youtube_auto_sync_description">Synchronisez votre bibliothèque YouTube Music en arrière-plan au démarrage de l\'application</string>
-    <string name="youtube_sync_history">Sync listening history</string>
-    <string name="youtube_sync_history_description">Report played songs to YouTube Music to personalize Home, Listen again, and Recap</string>
+    <string name="youtube_sync_history">Synchroniser l\'historique d\'écoute</string>
+    <string name="youtube_sync_history_description">Envoyez la liste des titres écoutés vers YouTube Music pour personnaliser les sections « Accueil », « Réécouter » et « Récapitulatif »</string>
     <string name="youtube_signed_in_default">Compte YouTube Music</string>
 </resources>
