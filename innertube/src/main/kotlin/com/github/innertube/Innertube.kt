@@ -39,6 +39,13 @@ object Innertube {
         }
 
     var onVisitorDataChanged: ((String?) -> Unit)? = null
+
+    @Volatile
+    var signatureTimestamp: Int? = null
+
+    @Volatile
+    var signatureTimestampAtMs: Long = 0L
+    var onSignatureTimestampChanged: ((Int, Long) -> Unit)? = null
     var cookies: String? = null
     var authUser: String? = null
     var dataSyncId: String? = null

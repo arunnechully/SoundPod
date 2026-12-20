@@ -55,6 +55,15 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
             Innertube.onVisitorDataChanged = { visitorData: String? ->
                 preferences.edit { putString("visitor_data", visitorData) }
             }
+            Innertube.signatureTimestamp = preferences.getInt("signature_timestamp", -1)
+                .takeIf { it > 0 }
+            Innertube.signatureTimestampAtMs = preferences.getLong("signature_timestamp_at_ms", 0L)
+            Innertube.onSignatureTimestampChanged = { sts: Int, timestampMs: Long ->
+                preferences.edit {
+                    putInt("signature_timestamp", sts)
+                    putLong("signature_timestamp_at_ms", timestampMs)
+                }
+            }
             com.github.soundpod.service.YouTubeSessionManager.restore(this)
             if (com.github.soundpod.service.YouTubeSessionManager.authState.value.let {
                     it.isLoggedIn && it.autoSyncOnLaunch
