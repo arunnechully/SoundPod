@@ -21,6 +21,7 @@ import com.github.soundpod.ui.screens.player.AddToListScreen
 import com.github.soundpod.ui.screens.player.TrackDetails
 import com.github.soundpod.ui.screens.settings.subscreen.AboutSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.AccentColorSettingsContent
+import com.github.soundpod.ui.screens.settings.subscreen.AccountSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.AppearanceSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.BackgroundSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.BackupSettingsContent
@@ -33,6 +34,7 @@ import com.github.soundpod.ui.screens.settings.subscreen.QuickPicksSettingsConte
 import com.github.soundpod.ui.screens.settings.subscreen.SleepTimerSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.SongStatsSettingsContent
 import com.github.soundpod.ui.screens.settings.subscreen.StorageSettingsContent
+import com.github.soundpod.ui.screens.settings.subscreen.YouTubeLoginContent
 import com.github.soundpod.viewmodels.SettingsViewModel
 
 @Composable
@@ -59,6 +61,8 @@ fun SettingsScreen(
         SettingsDestinations.ADD_TO_PLAYLIST -> stringResource(R.string.add_to_playlist)
         SettingsDestinations.BLACKLIST -> stringResource(R.string.blacklist)
         SettingsDestinations.SONG_STATS -> "Song Stats"
+        SettingsDestinations.YOUTUBE_ACCOUNT -> stringResource(R.string.youtube_account)
+        SettingsDestinations.YOUTUBE_LOGIN -> stringResource(R.string.youtube_login)
         else -> stringResource(R.string.settings)
     }
 
@@ -69,11 +73,18 @@ fun SettingsScreen(
         titleColor = colorPalette.accent,
         shape = MaterialTheme.shapes.extraLarge,
         onBackClick = onBackClick,
-        scrollable = screenId != SettingsDestinations.ADD_TO_PLAYLIST,
-        horizontalPadding = if (screenId == SettingsDestinations.ADD_TO_PLAYLIST) 0.dp else 14.dp,
+        scrollable = screenId != SettingsDestinations.ADD_TO_PLAYLIST && screenId != SettingsDestinations.YOUTUBE_LOGIN,
+        horizontalPadding = if (screenId == SettingsDestinations.ADD_TO_PLAYLIST || screenId == SettingsDestinations.YOUTUBE_LOGIN) 0.dp else 14.dp,
         content = {
             when (screenId) {
                 SettingsDestinations.MAIN -> SettingsMainContent(onOptionClick)
+                SettingsDestinations.YOUTUBE_ACCOUNT -> AccountSettingsContent(
+                    onOpenLogin = { onOptionClick(SettingsDestinations.YOUTUBE_LOGIN) }
+                )
+
+                SettingsDestinations.YOUTUBE_LOGIN -> YouTubeLoginContent(
+                    onLoginSuccess = onBackClick
+                )
                 SettingsDestinations.APPEARANCE -> AppearanceSettingsContent(
                     onAccentColorClick = { onOptionClick(SettingsDestinations.ACCENT_COLOR) },
                     onBackgroundClick = { onOptionClick(SettingsDestinations.BACKGROUND) }

@@ -40,8 +40,40 @@ object Innertube {
 
     var onVisitorDataChanged: ((String?) -> Unit)? = null
     var cookies: String? = null
+    var authUser: String? = null
+    var dataSyncId: String? = null
+    var pageId: String? = null
     var apiKey: String = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
     var regionCode: String? = null
+
+    val isLoggedIn: Boolean
+        get() = hasAuthCookies(cookies)
+
+    fun parseCookieMap(cookieHeader: String?): Map<String, String> {
+        if (cookieHeader.isNullOrBlank()) return emptyMap()
+        val result = LinkedHashMap<String, String>()
+        cookieHeader.split(';').forEach { part ->
+            val trimmed = part.trim()
+            val eqIndex = trimmed.indexOf('=')
+            if (eqIndex > 0) {
+                val name = trimmed.substring(0, eqIndex).trim()
+                val value = trimmed.substring(eqIndex + 1).trim()
+                if (name.isNotEmpty()) {
+                    result[name] = value
+                }
+            }
+        }
+        return result
+    }
+
+    fun hasAuthCookies(cookieHeader: String?): Boolean {
+        val map = parseCookieMap(cookieHeader)
+        val hasSapisid = !map["SAPISID"].isNullOrBlank() ||
+                !map["__Secure-1PAPISID"].isNullOrBlank() ||
+                !map["__Secure-3PAPISID"].isNullOrBlank()
+        val hasLoginInfo = !map["LOGIN_INFO"].isNullOrBlank()
+        return hasSapisid && hasLoginInfo
+    }
 
     private val TIMEZONE_COUNTRY_FALLBACKS = mapOf(
         "Asia/Kolkata" to "IN",
@@ -136,8 +168,10 @@ object Innertube {
             addInterceptor { chain ->
                 val original = chain.request()
                 val request = original.newBuilder()
-                cookies?.let { request.addHeader("Cookie", it) }
-                visitorData?.let { request.addHeader("X-Goog-Visitor-Id", it) }
+                val origin = "https://${original.url.host}"
+                cookies?.takeIf { it.isNotBlank() }?.let { request.header("Cookie", it) }
+                visitorData?.takeIf { it.isNotBlank() }
+                    ?.let { request.header("X-Goog-Visitor-Id", it) }
                 if (original.header("Accept-Language") == null) {
                     val gl = resolvedRegionCode()
                     val hl = resolvedLanguageCode()
@@ -149,10 +183,16 @@ object Innertube {
                     request.addHeader("Accept-Language", acceptLanguage)
                 }
 
-                // Add Authorization SAPISIDHASH if possible
-                val authHeader = generateAuthHeader(cookies)
+                // Add authenticated YouTube Music headers when logged in
+                val authHeader = generateAuthHeader(cookies, origin = origin)
                 if (authHeader != null) {
-                    request.addHeader("Authorization", authHeader)
+                    request.header("Authorization", authHeader)
+                    request.header("Origin", origin)
+                    request.header("X-Origin", origin)
+                    request.header("X-Goog-AuthUser", authUser?.takeIf { it.isNotBlank() } ?: "0")
+                    pageId?.takeIf { it.isNotBlank() }?.let {
+                        request.header("X-Goog-PageId", it)
+                    }
                 }
 
                 chain.proceed(request.build())
@@ -188,16 +228,30 @@ object Innertube {
         }
     }
 
-    fun generateAuthHeader(cookies: String?): String? {
-        if (cookies == null) return null
-        
-        val sapisid = cookies.substringAfter("SAPISID=", "").substringBefore(";")
-        if (sapisid.isEmpty()) return null
-        
+    fun generateAuthHeader(
+        cookies: String?,
+        origin: String = "https://music.youtube.com"
+    ): String? {
+        if (!hasAuthCookies(cookies)) return null
+        val cookieMap = parseCookieMap(cookies)
         val timestamp = System.currentTimeMillis() / 1000
-        val origin = "https://music.youtube.com"
-        val hash = sha1("$timestamp $sapisid $origin")
-        return "SAPISIDHASH ${timestamp}_${hash}"
+        val parts = mutableListOf<String>()
+
+        val sapisid = cookieMap["SAPISID"]?.takeIf { it.isNotBlank() }
+        val sapisid1p = cookieMap["__Secure-1PAPISID"]?.takeIf { it.isNotBlank() }
+        val sapisid3p = cookieMap["__Secure-3PAPISID"]?.takeIf { it.isNotBlank() }
+
+        (sapisid ?: sapisid3p)?.let { value ->
+            parts.add("SAPISIDHASH ${timestamp}_${sha1("$timestamp $value $origin")}")
+        }
+        sapisid1p?.let { value ->
+            parts.add("SAPISID1PHASH ${timestamp}_${sha1("$timestamp $value $origin")}")
+        }
+        sapisid3p?.let { value ->
+            parts.add("SAPISID3PHASH ${timestamp}_${sha1("$timestamp $value $origin")}")
+        }
+
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" ")
     }
 
     private fun sha1(input: String): String {
@@ -247,7 +301,10 @@ object Innertube {
     val hasRequiredTokens: Boolean
         get() = !visitorData.isNullOrBlank()
 
+    internal const val ACCOUNT_MENU = "/youtubei/v1/account/account_menu"
     internal const val BROWSE = "/youtubei/v1/browse"
+    internal const val LIKE = "/youtubei/v1/like/like"
+    internal const val REMOVE_LIKE = "/youtubei/v1/like/removelike"
     internal const val NEXT = "/youtubei/v1/next"
     internal const val QUEUE = "/youtubei/v1/music/get_queue"
     internal const val SEARCH = "/youtubei/v1/search"

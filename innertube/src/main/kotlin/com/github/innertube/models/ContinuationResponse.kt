@@ -12,6 +12,7 @@ data class ContinuationResponse(
         val musicShelfContinuation: MusicShelfRenderer? = null,
         val musicPlaylistShelfContinuation: MusicPlaylistShelfRenderer? = null,
         val sectionListContinuation: SectionListRenderer? = null,
+        val gridContinuation: GridRenderer? = null,
         val playlistPanelContinuation: NextResponse.MusicQueueRenderer.Content.PlaylistPanelRenderer? = null,
     )
 

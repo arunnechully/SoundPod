@@ -778,6 +778,7 @@ class PlayerService : InvincibleService(), Player.Listener,
             } catch (_: Exception) {
             }
         }
+        YouTubeLibrarySyncManager.syncLikeStatusAsync(mediaItem.mediaId, newLiked)
     }
 
     private fun loopAction() {

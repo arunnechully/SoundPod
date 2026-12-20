@@ -55,6 +55,13 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
             Innertube.onVisitorDataChanged = { visitorData: String? ->
                 preferences.edit { putString("visitor_data", visitorData) }
             }
+            com.github.soundpod.service.YouTubeSessionManager.restore(this)
+            if (com.github.soundpod.service.YouTubeSessionManager.authState.value.let {
+                    it.isLoggedIn && it.autoSyncOnLaunch
+                }
+            ) {
+                com.github.soundpod.service.YouTubeLibrarySyncManager.startSync(this)
+            }
         }.start()
     }
 

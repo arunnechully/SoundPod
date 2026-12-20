@@ -21,12 +21,12 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material.icons.outlined.Podcasts
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -71,12 +71,12 @@ import com.github.soundpod.utils.forcePlay
 import com.github.soundpod.utils.playlistSortByKey
 import com.github.soundpod.utils.playlistSortOrderKey
 import com.github.soundpod.utils.rememberPreference
+import com.github.soundpod.utils.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
-import com.github.soundpod.utils.toast
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @ExperimentalAnimationApi
@@ -465,6 +465,8 @@ fun MediaItemMenu(
                                             db.insert(mediaItem, Song::toggleLike)
                                         }
                                     }
+                                    com.github.soundpod.service.YouTubeLibrarySyncManager
+                                        .syncLikeStatusAsync(mediaItem.mediaId, newLiked)
                                 }
                             ) {
                                 Icon(

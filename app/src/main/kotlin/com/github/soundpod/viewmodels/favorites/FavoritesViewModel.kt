@@ -172,6 +172,7 @@ class FavoritesViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             db.like(songId, null)
         }
+        com.github.soundpod.service.YouTubeLibrarySyncManager.syncLikeStatusAsync(songId, false)
     }
 
     private fun buildSongSubtitle(song: Song): String = song.artistsText.orEmpty()

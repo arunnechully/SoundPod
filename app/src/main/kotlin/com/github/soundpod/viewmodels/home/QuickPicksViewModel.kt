@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.github.innertube.Innertube
 import com.github.innertube.requests.artistPage
 import com.github.innertube.requests.charts
+import com.github.innertube.requests.homePage
 import com.github.innertube.requests.recommendations
 import com.github.innertube.requests.relatedPage
 import com.github.innertube.requests.searchPage
@@ -93,6 +94,13 @@ class QuickPicksViewModel : ViewModel() {
     }
 
     private suspend fun buildInnertubeDefaultPage(quickPicksSource: QuickPicksSource): Innertube.RelatedPage? {
+        if (quickPicksSource == QuickPicksSource.Default && Innertube.isLoggedIn) {
+            val personalizedHome = Innertube.homePage()?.getOrNull()
+            if (personalizedHome != null && !personalizedHome.songs.isNullOrEmpty()) {
+                return personalizedHome
+            }
+        }
+
         val seedSongs = when (quickPicksSource) {
             QuickPicksSource.Custom -> {
                 val customGenre = appContext.preferences.getString(quickPicksCustomGenreKey, "ROCK") ?: "ROCK"

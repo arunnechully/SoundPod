@@ -405,4 +405,26 @@
     <string name="song_stats_songs_count">%d songs</string>
     <string name="song_stats_skips_label">Skips</string>
     <string name="song_stats_quick_skips_label">Quick skips</string>
+    <string name="youtube_account">YouTube Music account</string>
+    <string name="youtube_login">Sign in to YouTube Music</string>
+    <string name="youtube_login_description">Optional login for personalized home feed and one-way library sync (liked songs, playlists, albums, artists).</string>
+    <string name="youtube_login_warning">This uses an unofficial WebView cookie login stored encrypted on this device and excluded from backups. It may require signing in again if Google rotates cookies, and unofficial API access carries a small account restriction risk. Stream playback remains anonymous.</string>
+    <string name="youtube_login_ready_hint">Signed in. Switch to a brand account if needed, then tap Done.</string>
+    <string name="youtube_login_finish">Done</string>
+    <string name="youtube_login_incomplete">Sign in wasn\'t completed yet. Please finish signing in first.</string>
+    <string name="youtube_login_success">Signed in to YouTube Music</string>
+    <string name="youtube_login_signed_in_as">Signed in as %s</string>
+    <string name="youtube_login_failed">Could not verify YouTube Music session</string>
+    <string name="youtube_logout">Sign out</string>
+    <string name="youtube_logout_confirm">Remove your YouTube Music session cookies and clear personalized Home cache? Your local library items will be kept.</string>
+    <string name="youtube_signed_out">Signed out of YouTube Music</string>
+    <string name="youtube_sync_library">Sync library now</string>
+    <string name="youtube_sync_library_description">One-way import of liked songs, playlists, albums, and artists from YouTube Music</string>
+    <string name="youtube_sync_cancel">Cancel sync</string>
+    <string name="youtube_sync_never">Not synced yet</string>
+    <string name="youtube_sync_last">Last synced: %s</string>
+    <string name="youtube_sync_summary">%1$d liked • %2$d playlists • %3$d albums • %4$d artists</string>
+    <string name="youtube_auto_sync">Auto-sync on launch</string>
+    <string name="youtube_auto_sync_description">Sync your YouTube Music library in the background when the app starts</string>
+    <string name="youtube_signed_in_default">YouTube Music account</string>
 </resources>

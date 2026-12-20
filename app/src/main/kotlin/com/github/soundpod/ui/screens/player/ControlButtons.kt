@@ -473,6 +473,8 @@ fun PlayerMiddleControl(
                             }
                     }
                 }
+                com.github.soundpod.service.YouTubeLibrarySyncManager
+                    .syncLikeStatusAsync(mediaId, newLiked)
             }
         ) {
             Icon(

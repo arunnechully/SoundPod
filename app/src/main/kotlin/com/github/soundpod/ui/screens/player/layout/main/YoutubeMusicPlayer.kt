@@ -411,8 +411,9 @@ fun YoutubeMusicPlayer(
                     onLikeClick = {
                         val currentItem = player.currentMediaItem ?: return@PlayerTabs
                         val songId = currentItem.mediaId
+                        val newLiked = likedAt == null
                         val newLikedAt =
-                            if (likedAt == null) System.currentTimeMillis() else null
+                            if (newLiked) System.currentTimeMillis() else null
                         query {
                             if (db.like(songId, newLikedAt) == 0) {
                                 db.insert(currentItem) { song ->
@@ -420,6 +421,8 @@ fun YoutubeMusicPlayer(
                                 }
                             }
                         }
+                        com.github.soundpod.service.YouTubeLibrarySyncManager
+                            .syncLikeStatusAsync(songId, newLiked)
                     },
                     onDislikeClick = {
                         val currentItem = player.currentMediaItem ?: return@PlayerTabs

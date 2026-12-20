@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
@@ -42,6 +43,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
         menuStructure.addAll(
             listOf(
+                SettingsSection(
+                    listOf(
+                        SettingOption(
+                            title = R.string.youtube_account,
+                            icon = Icons.Default.AccountCircle,
+                            screenId = SettingsDestinations.YOUTUBE_ACCOUNT
+                        )
+                    )
+                ),
                 SettingsSection(
                     listOf(
                         SettingOption(title = R.string.appearance, icon = Icons.Default.ColorLens, screenId = SettingsDestinations.APPEARANCE),

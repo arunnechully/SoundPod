@@ -26,6 +26,7 @@ enum class YouTubeClient(
         osVersion = "14",
         clientId = "28"
     );
+
     fun toContext(
         localized: Boolean = true,
         visitorData: String? = null,
@@ -53,6 +54,11 @@ enum class YouTubeClient(
             hl = hl?.trim()?.takeIf { it.isNotBlank() }
                 ?: if (localized) Innertube.resolvedLanguageCode() else "en",
             visitorData = visitorData ?: Innertube.visitorData
-        )
+        ),
+        user = if (this == WEB_REMIX && Innertube.isLoggedIn && !Innertube.pageId.isNullOrBlank()) {
+            Context.User(onBehalfOfUser = Innertube.pageId)
+        } else {
+            null
+        }
     )
 }

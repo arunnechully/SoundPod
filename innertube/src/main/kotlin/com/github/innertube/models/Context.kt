@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Context(
     val client: Client,
-    val thirdParty: ThirdParty? = null
+    val thirdParty: ThirdParty? = null,
+    val user: User? = null
 ) {
     @Serializable
     data class Client(
@@ -23,5 +24,11 @@ data class Context(
     @Serializable
     data class ThirdParty(
         val embedUrl: String
+    )
+
+    @Serializable
+    data class User(
+        val onBehalfOfUser: String? = null,
+        val lockedSafetyMode: Boolean = false
     )
 }
