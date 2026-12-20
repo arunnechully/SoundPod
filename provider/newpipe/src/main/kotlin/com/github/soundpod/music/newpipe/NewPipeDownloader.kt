@@ -1,4 +1,4 @@
-package com.github.soundpod
+package com.github.soundpod.music.newpipe
 
 import okhttp3.Cache
 import okhttp3.OkHttpClient
@@ -9,17 +9,17 @@ import org.schabi.newpipe.extractor.downloader.Response
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-class NewPipeDownloader private constructor() : Downloader() {
+class NewPipeDownloader private constructor(cacheDir: File) : Downloader() {
     private val client = OkHttpClient.Builder()
-        .cache(Cache(File(MainApplication.appContext.cacheDir, "newpipe_cache"), 10 * 1024 * 1024))
+        .cache(Cache(File(cacheDir, "newpipe_cache"), 10L * 1024 * 1024))
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
-    private val jsCacheFile = File(MainApplication.appContext.cacheDir, "base_js_content")
-    private val jsUrlFile = File(MainApplication.appContext.cacheDir, "base_js_url")
+    private val jsCacheFile = File(cacheDir, "base_js_content")
+    private val jsUrlFile = File(cacheDir, "base_js_url")
 
     override fun execute(request: Request): Response {
         val url = request.url()
@@ -29,7 +29,13 @@ class NewPipeDownloader private constructor() : Downloader() {
             if (jsUrlFile.exists() && jsUrlFile.readText() == url && jsCacheFile.exists()) {
                 val lastModified = jsCacheFile.lastModified()
                 if (System.currentTimeMillis() - lastModified < TimeUnit.DAYS.toMillis(1)) {
-                    return Response(200, "OK", mapOf("Content-Type" to listOf("application/javascript")), jsCacheFile.readText(), url)
+                    return Response(
+                        200,
+                        "OK",
+                        mapOf("Content-Type" to listOf("application/javascript")),
+                        jsCacheFile.readText(),
+                        url,
+                    )
                 }
             }
         }
@@ -69,13 +75,12 @@ class NewPipeDownloader private constructor() : Downloader() {
     }
 
     companion object {
+        @Volatile
         private var instance: NewPipeDownloader? = null
 
-        fun getInstance(): NewPipeDownloader {
-            if (instance == null) {
-                instance = NewPipeDownloader()
+        fun getInstance(cacheDir: File): NewPipeDownloader =
+            instance ?: synchronized(this) {
+                instance ?: NewPipeDownloader(cacheDir).also { instance = it }
             }
-            return instance!!
-        }
     }
 }

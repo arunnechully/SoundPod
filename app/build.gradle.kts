@@ -175,12 +175,13 @@ dependencies {
 
     implementation(project(":core:ui"))
     implementation(project(":core:visuals"))
+    implementation(project(":core:music-api"))
+    implementation(project(":provider:newpipe"))
     implementation(project(":github"))
     implementation(project(":innertube"))
     implementation(project(":better-lyrics"))
 
     implementation(libs.documentfile)
-    implementation(libs.newpipe.extractor)
 
     testImplementation(libs.junit)
 

@@ -25,6 +25,7 @@ import coil3.size.Size
 import com.github.innertube.Innertube
 import com.github.innertube.models.Thumbnail
 import com.github.soundpod.enums.CoilDiskCacheMaxSize
+import com.github.soundpod.music.newpipe.NewPipeStreamResolver
 import com.github.soundpod.service.AudioMetadataTagger
 import com.github.soundpod.service.DownloadManager
 import com.github.soundpod.utils.AppIconManager
@@ -37,7 +38,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.schabi.newpipe.extractor.NewPipe
 
 
 class MainApplication : Application(), SingletonImageLoader.Factory {
@@ -49,7 +49,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
 
         Thread {
             DatabaseInitializer.get(this)
-            NewPipe.init(NewPipeDownloader.getInstance())
+            NewPipeStreamResolver.init(cacheDir)
 
             Innertube.visitorData = preferences.getString("visitor_data", null)
             Innertube.onVisitorDataChanged = { visitorData: String? ->

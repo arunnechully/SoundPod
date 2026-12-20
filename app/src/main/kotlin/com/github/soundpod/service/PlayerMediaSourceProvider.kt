@@ -26,13 +26,11 @@ import com.github.innertube.Innertube
 import com.github.innertube.requests.searchPage
 import com.github.innertube.utils.from
 import com.github.soundpod.db
+import com.github.soundpod.music.newpipe.NewPipeStreamResolver
 import com.github.soundpod.utils.pauseSongCacheKey
 import com.github.soundpod.utils.preferences
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.schabi.newpipe.extractor.ServiceList
-import org.schabi.newpipe.extractor.stream.DeliveryMethod
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -244,35 +242,18 @@ class PlayerMediaSourceProvider(
             }
 
             val rawUrl = runCatching {
-                    val streamExtractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$ytVideoId")
-                    streamExtractor.fetchPage()
-
-                    val audioStreams = streamExtractor.audioStreams
-                val progressiveAudio = audioStreams.filter {
-                    it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
-                }
-                val candidateAudio = progressiveAudio.ifEmpty { audioStreams.filter { it.isUrl } }
-                val bestAudio = candidateAudio
-                        .filter { it.codec?.lowercase(Locale.ROOT) == "opus" }
-                        .maxByOrNull { it.averageBitrate }
-                    ?: candidateAudio.maxByOrNull { it.averageBitrate }
-
-                if (bestAudio != null) {
-                    bestAudio.content
-                } else {
-                    val videoStreams = streamExtractor.videoStreams
-                    val progressiveVideo = videoStreams.filter {
-                        it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
-                    }
-                    val candidateVideo =
-                        progressiveVideo.ifEmpty { videoStreams.filter { it.isUrl } }
-                    candidateVideo.maxByOrNull { it.bitrate }?.content
-                        ?: throw Exception("No playable streams found by NewPipe for $ytVideoId")
-                }
-                }.getOrElse { e ->
-                    Log.e("SoundPod-Debug", "All resolution methods failed for $videoId (yt: $ytVideoId)", e)
-                    throw java.io.IOException("Failed to resolve playable stream for $videoId", e)
-                }
+                NewPipeStreamResolver.resolveStreamBlocking(
+                    videoId = ytVideoId,
+                    preferOpus = true,
+                ).url
+            }.getOrElse { e ->
+                Log.e(
+                    "SoundPod-Debug",
+                    "All resolution methods failed for $videoId (yt: $ytVideoId)",
+                    e
+                )
+                throw java.io.IOException("Failed to resolve playable stream for $videoId", e)
+            }
 
                 val newUri = rawUrl.toUri()
                 urlCache[videoId] = Pair(newUri, System.currentTimeMillis())

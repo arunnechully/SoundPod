@@ -15,6 +15,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.github.soundpod.db
 import com.github.soundpod.models.PrecachedSong
+import com.github.soundpod.music.newpipe.NewPipeStreamResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,9 +27,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import org.schabi.newpipe.extractor.ServiceList
-import org.schabi.newpipe.extractor.stream.DeliveryMethod
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -102,39 +100,14 @@ class PreCacheManager(
 
         Log.d("SoundPod-PreCache", "Pre-caching $videoId with NewPipe (requested length: $length)...")
 
-        var finalUri: android.net.Uri? = null
-
-        runCatching {
-            val streamExtractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
-            streamExtractor.fetchPage()
-
-            val audioStreams = streamExtractor.audioStreams
-            val progressiveAudio = audioStreams.filter {
-                it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
-            }
-            val candidateAudio = progressiveAudio.ifEmpty { audioStreams.filter { it.isUrl } }
-            val bestAudio = candidateAudio
-                .filter { it.codec?.lowercase(Locale.ROOT) == "opus" }
-                .maxByOrNull { it.averageBitrate }
-                ?: candidateAudio.maxByOrNull { it.averageBitrate }
-
-            if (bestAudio != null) {
-                finalUri = bestAudio.content.toUri()
-            } else {
-                val progressiveVideo = streamExtractor.videoStreams.filter {
-                    it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
-                }
-                val candidateVideo = progressiveVideo.ifEmpty { streamExtractor.videoStreams.filter { it.isUrl } }
-                val bestVideo = candidateVideo.maxByOrNull { it.bitrate }
-                    ?: throw Exception("No playable streams found by NewPipe for $videoId")
-                finalUri = bestVideo.content.toUri()
-            }
-        }.onFailure { e ->
+        val uri = NewPipeStreamResolver.resolveStream(
+            videoId = videoId,
+            preferOpus = true,
+        ).getOrElse { e ->
             Log.w("SoundPod-PreCache", "NewPipe resolution failed in PreCache for $videoId", e)
             return
-        }
+        }.url.toUri()
 
-        val uri = finalUri ?: return
         currentCoroutineContext().ensureActive()
 
         mediaSourceProvider.injectUrl(videoId, uri)

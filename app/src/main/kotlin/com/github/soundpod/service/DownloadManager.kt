@@ -39,6 +39,8 @@ import com.github.soundpod.models.Format
 import com.github.soundpod.models.SongAlbumMap
 import com.github.soundpod.models.firstCredit
 import com.github.soundpod.models.formattedCredits
+import com.github.soundpod.music.api.StreamQuality
+import com.github.soundpod.music.newpipe.NewPipeStreamResolver
 import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.downloadQualityKey
 import com.github.soundpod.utils.downloadToLocalFolderKey
@@ -65,9 +67,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.schabi.newpipe.extractor.ServiceList
-import org.schabi.newpipe.extractor.stream.AudioStream
-import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -75,7 +74,6 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 
 @UnstableApi
 class DownloadManager private constructor(context: Context) {
@@ -616,117 +614,28 @@ class DownloadManager private constructor(context: Context) {
         }
     }
 
-    private fun AudioStream.kbps(): Int {
-        return averageBitrate.takeIf { it > 0 }
-            ?: itagItem?.bitrate?.takeIf { it > 0 }?.div(1000)
-            ?: 0
-    }
-
-    private fun AudioStream.isMp4Container(): Boolean {
-        val mime = format?.mimeType?.lowercase(Locale.ROOT).orEmpty()
-        val codecName = codec?.lowercase(Locale.ROOT).orEmpty()
-        return mime.contains("mp4") || mime.contains("m4a") || codecName.startsWith("mp4a")
-    }
-
     private fun extractWithNewPipe(ytVideoId: String, preferMp4: Boolean = false): ResolvedStream {
-        val streamExtractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$ytVideoId")
-        streamExtractor.fetchPage()
-
-        val extractedTitle = runCatching { streamExtractor.name }.getOrNull()?.takeIf { it.isNotBlank() }
-        val extractedArtist = runCatching { streamExtractor.uploaderName }.getOrNull()?.takeIf { it.isNotBlank() }
-        val extractedThumbnailUrl = runCatching {
-            streamExtractor.thumbnails
-                .maxByOrNull { it.width * it.height }
-                ?.url
-        }.getOrNull()?.takeIf { it.isNotBlank() }
-        val extractedYear = runCatching {
-            streamExtractor.uploadDate?.offsetDateTime()?.year?.toString()
-        }.getOrNull()?.takeIf { it.isNotBlank() }
-
-        val audioStreams = streamExtractor.audioStreams
-        val progressiveAudio = audioStreams.filter {
-            it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
-        }
-        val candidateAudio = progressiveAudio.ifEmpty { audioStreams.filter { it.isUrl } }
-
         val downloadQuality = appContext.preferences.getEnum(downloadQualityKey, DownloadQuality.High)
-
-        val bestAudio = when (downloadQuality) {
-            DownloadQuality.Low -> {
-                val positiveStreams = candidateAudio.filter { it.kbps() > 0 }
-                val minKbps = positiveStreams.minOfOrNull { it.kbps() }
-                val preferredMp4 = if (preferMp4) {
-                    positiveStreams.filter { it.isMp4Container() }.minByOrNull { it.kbps() }
-                } else null
-                preferredMp4 ?: if (minKbps != null) {
-                    val lowTier = positiveStreams.filter { it.kbps() <= minKbps + 12 }
-                    lowTier.firstOrNull { it.codec?.lowercase(Locale.ROOT) == "opus" }
-                        ?: positiveStreams.minByOrNull { it.kbps() }
-                } else {
-                    candidateAudio.firstOrNull()
-                }
-            }
-
-            DownloadQuality.Medium -> {
-                val midTier = candidateAudio.filter { it.kbps() in 65..135 }
-                val preferredMp4 = if (preferMp4) {
-                    midTier.filter { it.isMp4Container() }.minByOrNull { abs(it.kbps() - 80) }
-                        ?: candidateAudio.filter { it.kbps() > 0 && it.isMp4Container() }
-                            .minByOrNull { abs(it.kbps() - 80) }
-                } else null
-                preferredMp4
-                    ?: midTier.minByOrNull { abs(it.kbps() - 80) }
-                    ?: candidateAudio.filter { it.kbps() > 0 }.minByOrNull { abs(it.kbps() - 80) }
-                    ?: candidateAudio.firstOrNull()
-            }
-
-            DownloadQuality.High -> {
-                val bestM4a = candidateAudio
-                    .filter { it.isMp4Container() }
-                    .maxByOrNull { it.kbps() }
-
-                val bestOpus = candidateAudio
-                    .filter { it.codec?.lowercase(Locale.ROOT) == "opus" }
-                    .maxByOrNull { it.kbps() }
-
-                bestM4a ?: bestOpus ?: candidateAudio.maxByOrNull { it.kbps() }
-            }
+        val streamQuality = when (downloadQuality) {
+            DownloadQuality.Low -> StreamQuality.Low
+            DownloadQuality.Medium -> StreamQuality.Medium
+            DownloadQuality.High -> StreamQuality.High
         }
-
-        if (bestAudio != null) {
-            val bitrateBps = bestAudio.itagItem?.bitrate?.takeIf { it > 0 }?.toLong()
-                ?: bestAudio.averageBitrate.takeIf { it > 0 }?.let { it * 1000L }
-            return ResolvedStream(
-                uri = bestAudio.content.toUri(),
-                contentLength = bestAudio.itagItem?.contentLength?.takeIf { it > 0L } ?: -1L,
-                bitrate = bitrateBps,
-                itag = bestAudio.itag.takeIf { it > 0 },
-                mimeType = bestAudio.format?.mimeType ?: "audio/mp4",
-                extractedTitle = extractedTitle,
-                extractedArtist = extractedArtist,
-                extractedThumbnailUrl = extractedThumbnailUrl,
-                extractedYear = extractedYear
-            )
-        }
-
-        val videoStreams = streamExtractor.videoStreams
-        val progressiveVideo = videoStreams.filter {
-            it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
-        }
-        val candidateVideo = progressiveVideo.ifEmpty { videoStreams.filter { it.isUrl } }
-        val bestVideo = candidateVideo.maxByOrNull { it.bitrate }
-            ?: throw IOException("No playable streams found by NewPipe for $ytVideoId")
-
+        val resolved = NewPipeStreamResolver.resolveStreamBlocking(
+            videoId = ytVideoId,
+            preferMp4 = preferMp4,
+            preferredQuality = streamQuality,
+        )
         return ResolvedStream(
-            uri = bestVideo.content.toUri(),
-            contentLength = bestVideo.itagItem?.contentLength?.takeIf { it > 0L } ?: -1L,
-            bitrate = bestVideo.bitrate.takeIf { it > 0 }?.toLong(),
-            itag = bestVideo.itag.takeIf { it > 0 },
-            mimeType = bestVideo.format?.mimeType ?: "video/mp4",
-            extractedTitle = extractedTitle,
-            extractedArtist = extractedArtist,
-            extractedThumbnailUrl = extractedThumbnailUrl,
-            extractedYear = extractedYear
+            uri = resolved.url.toUri(),
+            contentLength = resolved.contentLength,
+            bitrate = resolved.bitrate,
+            itag = resolved.itag,
+            mimeType = resolved.mimeType,
+            extractedTitle = resolved.extractedTitle,
+            extractedArtist = resolved.extractedArtist,
+            extractedThumbnailUrl = resolved.extractedThumbnailUrl,
+            extractedYear = resolved.extractedYear,
         )
     }
 
