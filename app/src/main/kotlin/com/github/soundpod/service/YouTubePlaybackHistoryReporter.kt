@@ -30,13 +30,27 @@ object YouTubePlaybackHistoryReporter {
     private val random = SecureRandom()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Volatile
     private var activeVideoId: String? = null
+
+    @Volatile
     private var activeCpn: String? = null
+
+    @Volatile
     private var activeUrls: PlaybackTrackingUrls? = null
+
+    @Volatile
     private var playbackReported = false
+
+    @Volatile
     private var accumulatedPlaySeconds = 0L
+
+    @Volatile
     private var lastReportedWatchtimeSeconds = 0L
+
+    @Volatile
     private var playStartedAtMs: Long? = null
+
     private var reportTimerJob: Job? = null
 
     private fun isEligible(videoId: String?): Boolean {
@@ -67,6 +81,7 @@ object YouTubePlaybackHistoryReporter {
     }
 
     private fun flushWatchtime(isFinal: Boolean) {
+        val videoId = activeVideoId
         val urls = activeUrls ?: return
         val watchtimeUrl = urls.watchtimeUrl ?: return
         val cpn = activeCpn ?: return
@@ -78,14 +93,22 @@ object YouTubePlaybackHistoryReporter {
         lastReportedWatchtimeSeconds = endSeconds
 
         scope.launch {
-            Innertube.reportWatchtime(
+            val result = Innertube.reportWatchtime(
                 baseUrl = watchtimeUrl,
                 cpn = cpn,
                 startSeconds = startSeconds,
                 endSeconds = endSeconds,
                 isFinal = isFinal,
-            )?.onFailure { e ->
-                Log.w(TAG, "Failed to report watchtime", e)
+                clientName = urls.clientName,
+                clientVersion = urls.clientVersion,
+            )
+            if (result?.isSuccess == true) {
+                Log.d(
+                    TAG,
+                    "Reported watchtime for $videoId (st=$startSeconds et=$endSeconds final=$isFinal status=${result.getOrNull()})"
+                )
+            } else {
+                Log.w(TAG, "Failed to report watchtime for $videoId", result?.exceptionOrNull())
             }
         }
     }
@@ -96,20 +119,55 @@ object YouTubePlaybackHistoryReporter {
         if (!isEligible(videoId) || playbackReported) return
 
         val remaining = (PLAYBACK_THRESHOLD_SECONDS - snapshotPlayedSeconds()).coerceAtLeast(0L)
+        Log.d(TAG, "Scheduled playback report for $videoId in ${remaining}s")
         reportTimerJob = scope.launch {
             if (remaining > 0L) delay(remaining.seconds)
             if (activeVideoId != videoId || !isEligible(videoId) || playbackReported) return@launch
 
             val cpn = activeCpn ?: return@launch
-            val urls = activeUrls ?: Innertube.playbackTracking(videoId)?.getOrNull()?.also {
-                if (activeVideoId == videoId) activeUrls = it
-            } ?: return@launch
+            val urls = activeUrls ?: run {
+                val trackingResult = Innertube.playbackTracking(videoId)
+                if (trackingResult == null) {
+                    Log.w(
+                        TAG,
+                        "playbackTracking returned null for $videoId (loggedIn=${Innertube.isLoggedIn})"
+                    )
+                    return@launch
+                }
+                if (trackingResult.isFailure) {
+                    Log.w(
+                        TAG,
+                        "playbackTracking failed for $videoId",
+                        trackingResult.exceptionOrNull()
+                    )
+                    return@launch
+                }
+                val fetched = trackingResult.getOrNull()
+                if (fetched == null) {
+                    Log.w(TAG, "No playbackTracking URLs returned for $videoId")
+                    return@launch
+                }
+                if (activeVideoId == videoId) activeUrls = fetched
+                fetched
+            }
 
-            val playbackUrl = urls.playbackUrl ?: return@launch
-            val result = Innertube.reportPlayback(playbackUrl, cpn)
+            val playbackUrl = urls.playbackUrl
+            if (playbackUrl.isNullOrBlank()) {
+                Log.w(TAG, "Empty playbackUrl for $videoId")
+                return@launch
+            }
+            val result = Innertube.reportPlayback(
+                baseUrl = playbackUrl,
+                cpn = cpn,
+                clientName = urls.clientName,
+                clientVersion = urls.clientVersion,
+            )
             if (result?.isSuccess == true) {
                 playbackReported = true
-                Log.d(TAG, "Reported playback for $videoId (status=${result.getOrNull()})")
+                Log.d(
+                    TAG,
+                    "Reported playback for $videoId (client=${urls.clientName}, status=${result.getOrNull()})"
+                )
             } else {
                 Log.w(TAG, "Failed to report playback for $videoId", result?.exceptionOrNull())
             }
