@@ -9,6 +9,10 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
 data class LikeData(
@@ -23,97 +27,147 @@ data class LikeData(
     val likeCountIfDislikedNumber: Long? = null
 )
 
+private const val LIKE_DATA_FIELD_MASK =
+    "contents.twoColumnWatchNextResults.results.results.contents.videoPrimaryInfoRenderer" +
+            ".videoActions.menuRenderer.topLevelButtons.segmentedLikeDislikeButtonViewModel" +
+            ".likeButtonViewModel.likeButtonViewModel.toggleButtonViewModel.toggleButtonViewModel" +
+            "(defaultButtonViewModel.buttonViewModel(title,accessibilityText)," +
+            "toggledButtonViewModel.buttonViewModel(title,accessibilityText))," +
+            "frameworkUpdates.entityBatchUpdate.mutations.payload.likeCountEntity"
+
+private val EXACT_COUNT_REGEX = Regex("""\d[\d,.\s\u00A0\u202F]*""")
+
+private fun parseExactCountFromAccessibility(text: String?): Pair<String, Long>? {
+    if (text.isNullOrBlank()) return null
+    val match = EXACT_COUNT_REGEX.find(text)?.value?.trim() ?: return null
+    val digitsOnly = match.filter(Char::isDigit)
+    val number = digitsOnly.toLongOrNull() ?: return null
+    return match to number
+}
+
+private fun JsonObject.obj(key: String): JsonObject? =
+    (this[key] as? JsonObject)
+
+private fun JsonObject.arr(key: String): JsonArray? =
+    (this[key] as? JsonArray)
+
+private fun JsonObject.str(key: String): String? =
+    this[key]?.jsonPrimitive?.contentOrNull
+
+@Serializable
+private data class LikeDataBody(
+    val context: Context,
+    val videoId: String
+)
+
 suspend fun Innertube.likeData(videoId: String): Result<LikeData?>? = runCatchingNonCancellable {
     if (videoId.isBlank()) return@runCatchingNonCancellable null
 
-    val response = client.post("https://www.youtube.com$NEXT") {
+    val root = client.post("https://www.youtube.com$NEXT") {
         header("User-Agent", YouTubeClient.WEB_REMIX.userAgent)
-        setBody(LikeDataBody(videoId = videoId))
-        mask("frameworkUpdates.entityBatchUpdate.mutations.payload.likeCountEntity")
-    }.body<LikeDataResponse>()
+        setBody(
+            LikeDataBody(
+                context = Context(
+                    client = Context.Client(
+                        clientName = "WEB",
+                        clientVersion = "2.20260101.00.00",
+                        userAgent = YouTubeClient.WEB_REMIX.userAgent,
+                        gl = resolvedRegionCode(),
+                        hl = "en",
+                    )
+                ),
+                videoId = videoId
+            )
+        )
+        mask(LIKE_DATA_FIELD_MASK)
+    }.body<JsonObject>()
 
-    val entity = response
-        .frameworkUpdates
-        ?.entityBatchUpdate
-        ?.mutations
-        ?.firstNotNullOfOrNull { it.payload?.likeCountEntity }
-        ?: return@runCatchingNonCancellable null
+    // 1. Prefer legacy likeCountEntity if YouTube returns it
+    val entity = root
+        .obj("frameworkUpdates")
+        ?.obj("entityBatchUpdate")
+        ?.arr("mutations")
+        ?.firstNotNullOfOrNull { element ->
+            (element as? JsonObject)?.obj("payload")?.obj("likeCountEntity")
+        }
 
-    val indifferentText = entity.likeCountIfIndifferent?.content?.takeIf { it.any(Char::isDigit) }
-    val likedText = entity.likeCountIfLiked?.content?.takeIf { it.any(Char::isDigit) }
-    val dislikedText = entity.likeCountIfDisliked?.content?.takeIf { it.any(Char::isDigit) }
+    if (entity != null) {
+        val indifferentText =
+            entity.obj("likeCountIfIndifferent")?.str("content")?.takeIf { it.any(Char::isDigit) }
+        val likedText =
+            entity.obj("likeCountIfLiked")?.str("content")?.takeIf { it.any(Char::isDigit) }
+        val dislikedText =
+            entity.obj("likeCountIfDisliked")?.str("content")?.takeIf { it.any(Char::isDigit) }
 
-    val indifferentNumber = entity.likeCountIfIndifferentNumber?.toLongOrNull()
-    val likedNumber = entity.likeCountIfLikedNumber?.toLongOrNull()
-    val dislikedNumber = entity.likeCountIfDislikedNumber?.toLongOrNull()
+        val indifferentNumber = entity.str("likeCountIfIndifferentNumber")?.toLongOrNull()
+        val likedNumber = entity.str("likeCountIfLikedNumber")?.toLongOrNull()
+        val dislikedNumber = entity.str("likeCountIfDislikedNumber")?.toLongOrNull()
 
-    if (
-        indifferentText == null &&
-        likedText == null &&
-        dislikedText == null &&
-        indifferentNumber == null
-    ) {
+        if (indifferentText != null || likedText != null || dislikedText != null || indifferentNumber != null) {
+            return@runCatchingNonCancellable LikeData(
+                likeCountIfIndifferent = indifferentText,
+                likeCountIfLiked = likedText,
+                likeCountIfDisliked = dislikedText,
+                expandedLikeCountIfIndifferent = entity.obj("expandedLikeCountIfIndifferent")
+                    ?.str("content")?.takeIf { it.any(Char::isDigit) },
+                expandedLikeCountIfLiked = entity.obj("expandedLikeCountIfLiked")?.str("content")
+                    ?.takeIf { it.any(Char::isDigit) },
+                expandedLikeCountIfDisliked = entity.obj("expandedLikeCountIfDisliked")
+                    ?.str("content")?.takeIf { it.any(Char::isDigit) },
+                likeCountNumber = indifferentNumber,
+                likeCountIfLikedNumber = likedNumber,
+                likeCountIfDislikedNumber = dislikedNumber
+            )
+        }
+    }
+
+    // 2. Current YouTube WEB response: segmentedLikeDislikeButtonViewModel
+    val toggle = root
+        .obj("contents")
+        ?.obj("twoColumnWatchNextResults")
+        ?.obj("results")
+        ?.obj("results")
+        ?.arr("contents")
+        ?.firstNotNullOfOrNull { item ->
+            (item as? JsonObject)
+                ?.obj("videoPrimaryInfoRenderer")
+                ?.obj("videoActions")
+                ?.obj("menuRenderer")
+                ?.arr("topLevelButtons")
+                ?.firstNotNullOfOrNull { btn ->
+                    (btn as? JsonObject)
+                        ?.obj("segmentedLikeDislikeButtonViewModel")
+                        ?.obj("likeButtonViewModel")
+                        ?.obj("likeButtonViewModel")
+                        ?.obj("toggleButtonViewModel")
+                        ?.obj("toggleButtonViewModel")
+                }
+        } ?: return@runCatchingNonCancellable null
+
+    val defaultBtn = toggle.obj("defaultButtonViewModel")?.obj("buttonViewModel")
+    val toggledBtn = toggle.obj("toggledButtonViewModel")?.obj("buttonViewModel")
+
+    val indifferentText = defaultBtn?.str("title")?.takeIf { it.any(Char::isDigit) }
+    val likedText = toggledBtn?.str("title")?.takeIf { it.any(Char::isDigit) } ?: indifferentText
+    val exactDefault = parseExactCountFromAccessibility(defaultBtn?.str("accessibilityText"))
+    val exactToggled = parseExactCountFromAccessibility(toggledBtn?.str("accessibilityText"))
+
+    val indifferentNumber = exactDefault?.second
+    val likedNumber = exactToggled?.second ?: indifferentNumber?.plus(1L)
+
+    if (indifferentText == null && likedText == null && indifferentNumber == null) {
         return@runCatchingNonCancellable null
     }
 
     LikeData(
-        likeCountIfIndifferent = indifferentText,
-        likeCountIfLiked = likedText,
-        likeCountIfDisliked = dislikedText,
-        expandedLikeCountIfIndifferent = entity.expandedLikeCountIfIndifferent?.content?.takeIf { it.any(Char::isDigit) },
-        expandedLikeCountIfLiked = entity.expandedLikeCountIfLiked?.content?.takeIf { it.any(Char::isDigit) },
-        expandedLikeCountIfDisliked = entity.expandedLikeCountIfDisliked?.content?.takeIf { it.any(Char::isDigit) },
+        likeCountIfIndifferent = indifferentText ?: indifferentNumber?.toString(),
+        likeCountIfLiked = likedText ?: likedNumber?.toString(),
+        likeCountIfDisliked = indifferentText ?: indifferentNumber?.toString(),
+        expandedLikeCountIfIndifferent = exactDefault?.first,
+        expandedLikeCountIfLiked = exactToggled?.first ?: exactDefault?.first,
+        expandedLikeCountIfDisliked = exactDefault?.first,
         likeCountNumber = indifferentNumber,
         likeCountIfLikedNumber = likedNumber,
-        likeCountIfDislikedNumber = dislikedNumber
+        likeCountIfDislikedNumber = indifferentNumber,
     )
-}
-
-@Serializable
-private data class LikeDataBody(
-    val context: Context = YouTubeClient.WEB_REMIX.toContext(localized = false),
-    val videoId: String
-)
-
-@Serializable
-private data class LikeDataResponse(
-    val frameworkUpdates: FrameworkUpdates? = null
-) {
-    @Serializable
-    data class FrameworkUpdates(
-        val entityBatchUpdate: EntityBatchUpdate? = null
-    ) {
-        @Serializable
-        data class EntityBatchUpdate(
-            val mutations: List<Mutation>? = null
-        ) {
-            @Serializable
-            data class Mutation(
-                val payload: Payload? = null
-            ) {
-                @Serializable
-                data class Payload(
-                    val likeCountEntity: LikeCountEntity? = null
-                ) {
-                    @Serializable
-                    data class LikeCountEntity(
-                        val likeCountIfIndifferent: ContentText? = null,
-                        val likeCountIfLiked: ContentText? = null,
-                        val likeCountIfDisliked: ContentText? = null,
-                        val expandedLikeCountIfIndifferent: ContentText? = null,
-                        val expandedLikeCountIfLiked: ContentText? = null,
-                        val expandedLikeCountIfDisliked: ContentText? = null,
-                        val likeCountIfIndifferentNumber: String? = null,
-                        val likeCountIfLikedNumber: String? = null,
-                        val likeCountIfDislikedNumber: String? = null
-                    ) {
-                        @Serializable
-                        data class ContentText(
-                            val content: String? = null
-                        )
-                    }
-                }
-            }
-        }
-    }
 }

@@ -168,8 +168,11 @@ object Innertube {
             addInterceptor { chain ->
                 val original = chain.request()
                 val request = original.newBuilder()
+                val isMusicHost = original.url.host.equals("music.youtube.com", ignoreCase = true)
                 val origin = "https://${original.url.host}"
-                cookies?.takeIf { it.isNotBlank() }?.let { request.header("Cookie", it) }
+                if (isMusicHost) {
+                    cookies?.takeIf { it.isNotBlank() }?.let { request.header("Cookie", it) }
+                }
                 visitorData?.takeIf { it.isNotBlank() }
                     ?.let { request.header("X-Goog-Visitor-Id", it) }
                 if (original.header("Accept-Language") == null) {
@@ -183,15 +186,20 @@ object Innertube {
                     request.addHeader("Accept-Language", acceptLanguage)
                 }
 
-                // Add authenticated YouTube Music headers when logged in
-                val authHeader = generateAuthHeader(cookies, origin = origin)
-                if (authHeader != null) {
-                    request.header("Authorization", authHeader)
-                    request.header("Origin", origin)
-                    request.header("X-Origin", origin)
-                    request.header("X-Goog-AuthUser", authUser?.takeIf { it.isNotBlank() } ?: "0")
-                    pageId?.takeIf { it.isNotBlank() }?.let {
-                        request.header("X-Goog-PageId", it)
+                // Only attach YouTube Music session auth headers to music.youtube.com requests
+                // so www.youtube.com calls (like anonymous like-count lookups) aren't rejected.
+                if (isMusicHost) {
+                    val authHeader = generateAuthHeader(cookies, origin = origin)
+                    if (authHeader != null) {
+                        request.header("Authorization", authHeader)
+                        request.header("Origin", origin)
+                        request.header("X-Origin", origin)
+                        request.header(
+                            "X-Goog-AuthUser",
+                            authUser?.takeIf { it.isNotBlank() } ?: "0")
+                        pageId?.takeIf { it.isNotBlank() }?.let {
+                            request.header("X-Goog-PageId", it)
+                        }
                     }
                 }
 
