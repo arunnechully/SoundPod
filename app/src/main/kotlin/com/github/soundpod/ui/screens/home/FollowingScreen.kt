@@ -77,7 +77,7 @@ fun FollowingScreen(
 
     PullToRefreshBox(
         isRefreshing = viewModel.isRefreshing,
-        onRefresh = { viewModel.loadRemix() },
+        onRefresh = { viewModel.refresh() },
         state = pullToRefreshState,
         modifier = Modifier.fillMaxSize(),
         indicator = {
@@ -318,14 +318,18 @@ fun FollowingScreen(
                                 }
                             } else {
                                 item {
-                                    Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                                    Box(modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(32.dp), contentAlignment = Alignment.Center) {
                                         Text(text = stringResource(R.string.no_remix_songs), color = colorPalette.text)
                                     }
                                 }
                             }
                         }.onFailure {
                             item {
-                                Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                                Box(modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(32.dp), contentAlignment = Alignment.Center) {
                                     Text(text = stringResource(R.string.remix_load_error), color = Color.Red)
                                 }
                             }

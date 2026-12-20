@@ -41,11 +41,14 @@ class ArtistViewModel : ViewModel() {
 
     fun toggleFollow() {
         val currentArtist = artist ?: return
-        val followedAt = if (currentArtist.followedAt == null) System.currentTimeMillis() else null
+        val isFollowing = currentArtist.followedAt == null
+        val followedAt = if (isFollowing) System.currentTimeMillis() else null
         val updatedArtist = currentArtist.copy(followedAt = followedAt)
         viewModelScope.launch(Dispatchers.IO) {
             db.update(updatedArtist)
         }
+        com.github.soundpod.service.YouTubeLibrarySyncManager
+            .syncSubscriptionStatusAsync(currentArtist.id, isFollowing)
     }
 
     private fun Innertube.ArtistPage.filtered(): Innertube.ArtistPage = copy(

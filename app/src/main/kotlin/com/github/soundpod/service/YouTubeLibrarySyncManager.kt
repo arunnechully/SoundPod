@@ -4,11 +4,13 @@ import android.content.Context
 import android.util.Log
 import com.github.innertube.Innertube
 import com.github.innertube.requests.libraryAlbums
-import com.github.innertube.requests.libraryArtists
 import com.github.innertube.requests.libraryPlaylists
 import com.github.innertube.requests.likeVideo
 import com.github.innertube.requests.playlistPage
 import com.github.innertube.requests.removeLikeVideo
+import com.github.innertube.requests.subscribeChannel
+import com.github.innertube.requests.subscribedArtists
+import com.github.innertube.requests.unsubscribeChannel
 import com.github.soundpod.db
 import com.github.soundpod.models.Album
 import com.github.soundpod.models.Artist
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.milliseconds
 
 data class LibrarySyncState(
     val isSyncing: Boolean = false,
@@ -46,6 +49,7 @@ object YouTubeLibrarySyncManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var syncJob: Job? = null
     private val likeSyncJobs = ConcurrentHashMap<String, Job>()
+    private val subscriptionSyncJobs = ConcurrentHashMap<String, Job>()
 
     private val _syncState = MutableStateFlow(LibrarySyncState())
     val syncState = _syncState.asStateFlow()
@@ -70,6 +74,51 @@ object YouTubeLibrarySyncManager {
         likeSyncJobs[videoId] = job
         job.invokeOnCompletion {
             likeSyncJobs.remove(videoId, job)
+        }
+    }
+
+    /**
+     * Pushes an artist follow/unfollow change to YouTube Music as subscribe/unsubscribe when signed in.
+     * Cancels any in-flight mutation for the same channelId to avoid out-of-order updates.
+     */
+    fun syncSubscriptionStatusAsync(channelId: String, subscribed: Boolean) {
+        if (!Innertube.isLoggedIn || channelId.isBlank() || channelId.startsWith("local_artist:")) return
+        subscriptionSyncJobs.remove(channelId)?.cancel()
+        val job = scope.launch {
+            val result = if (subscribed) {
+                Innertube.subscribeChannel(channelId)
+            } else {
+                Innertube.unsubscribeChannel(channelId)
+            }
+            result?.onFailure { e ->
+                Log.w(
+                    "SoundPod-YouTubeSync",
+                    "Failed to sync subscription ($subscribed) for $channelId",
+                    e
+                )
+            }
+        }
+        subscriptionSyncJobs[channelId] = job
+        job.invokeOnCompletion {
+            subscriptionSyncJobs.remove(channelId, job)
+        }
+    }
+
+    /**
+     * Lightweight refresh of only the user's YouTube Music subscribed artists list.
+     */
+    fun syncSubscribedArtistsAsync(onComplete: (() -> Unit)? = null) {
+        if (!Innertube.isLoggedIn || syncJob?.isActive == true) {
+            onComplete?.invoke()
+            return
+        }
+        scope.launch {
+            runCatching {
+                syncSubscribedArtistsOnly()
+            }.onFailure { e ->
+                Log.w("SoundPod-YouTubeSync", "Failed to refresh subscribed artists", e)
+            }
+            onComplete?.invoke()
         }
     }
 
@@ -165,7 +214,7 @@ object YouTubeLibrarySyncManager {
         }
 
         var syncedPlaylists = 0
-        for ((idx, playlistItem) in eligible.withIndex()) {
+        for ([idx, playlistItem] in eligible.withIndex()) {
             val browseId = playlistItem.key
             val fallbackName =
                 playlistItem.info?.name?.takeIf { it.isNotBlank() } ?: "YouTube Playlist"
@@ -179,7 +228,7 @@ object YouTubeLibrarySyncManager {
 
             val songs = fullPage?.songsPage?.items.orEmpty().filter { it.key.isNotBlank() }
             if (songs.isEmpty()) {
-                delay(PLAYLIST_FETCH_DELAY_MS)
+                delay(PLAYLIST_FETCH_DELAY_MS.milliseconds)
                 continue
             }
 
@@ -217,7 +266,7 @@ object YouTubeLibrarySyncManager {
             }
 
             _syncState.value = _syncState.value.copy(playlistsCount = syncedPlaylists)
-            delay(PLAYLIST_FETCH_DELAY_MS)
+            delay(PLAYLIST_FETCH_DELAY_MS.milliseconds)
         }
         return syncedPlaylists
     }
@@ -262,15 +311,32 @@ object YouTubeLibrarySyncManager {
         return albums.size
     }
 
-    private suspend fun syncArtists(): Int {
-        _syncState.value = _syncState.value.copy(statusMessage = "Syncing artists...")
-        val artists = Innertube.libraryArtists()?.getOrNull().orEmpty()
-        if (artists.isEmpty()) return 0
+    private suspend fun syncSubscribedArtistsOnly(): Int {
+        val result = Innertube.subscribedArtists() ?: return 0
+        if (result.isFailure) return 0
 
+        val subscribed = result.getOrNull().orEmpty().filter { it.key.isNotBlank() }
+        val subscribedIds = subscribed.mapTo(mutableSetOf()) { it.key.removePrefix("MPLA") }
         val now = System.currentTimeMillis()
+
         withDbTransaction {
-            artists.forEachIndexed { index, artistItem ->
-                val id = artistItem.key
+            // Reconcile previously followed remote artists when we receive a valid non-empty list:
+            // clear followedAt if unsubscribed on YTM, and clear stale MPLA-prefixed rows replaced
+            // by normalized UC... IDs.
+            if (subscribedIds.isNotEmpty()) {
+                val currentlyFollowed = db.followedRemoteArtists()
+                currentlyFollowed.forEach { artist ->
+                    val isStaleMpla = artist.id.startsWith("MPLA")
+                    val normalizedId = artist.id.removePrefix("MPLA")
+                    if (isStaleMpla || normalizedId !in subscribedIds) {
+                        db.update(artist.copy(followedAt = null))
+                    }
+                }
+            }
+
+            // Upsert all subscribed artists into Following only (do not touch bookmarkedAt / Favorites)
+            subscribed.forEachIndexed { index, artistItem ->
+                val id = artistItem.key.removePrefix("MPLA")
                 if (id.isBlank()) return@forEachIndexed
                 val existing = db.artist(id).first()
                 if (existing == null) {
@@ -280,23 +346,28 @@ object YouTubeLibrarySyncManager {
                             name = artistItem.info?.name,
                             thumbnailUrl = artistItem.thumbnail?.url,
                             timestamp = now,
-                            bookmarkedAt = now - index,
+                            bookmarkedAt = null,
                             followedAt = now - index,
                         )
                     )
-                } else if (existing.bookmarkedAt == null || existing.followedAt == null) {
+                } else if (existing.followedAt == null) {
                     db.update(
                         existing.copy(
                             name = existing.name ?: artistItem.info?.name,
                             thumbnailUrl = existing.thumbnailUrl ?: artistItem.thumbnail?.url,
-                            bookmarkedAt = existing.bookmarkedAt ?: (now - index),
-                            followedAt = existing.followedAt ?: (now - index),
+                            followedAt = now - index,
                         )
                     )
                 }
             }
         }
-        _syncState.value = _syncState.value.copy(artistsCount = artists.size)
-        return artists.size
+        return subscribed.size
+    }
+
+    private suspend fun syncArtists(): Int {
+        _syncState.value = _syncState.value.copy(statusMessage = "Syncing subscribed artists...")
+        val subscribedCount = syncSubscribedArtistsOnly()
+        _syncState.value = _syncState.value.copy(artistsCount = subscribedCount)
+        return subscribedCount
     }
 }

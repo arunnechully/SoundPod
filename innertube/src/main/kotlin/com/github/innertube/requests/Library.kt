@@ -178,57 +178,92 @@ suspend fun Innertube.libraryAlbums(): Result<List<Innertube.AlbumItem>>? =
         collected.values.toList()
     }
 
+private fun Innertube.ArtistItem.withNormalizedChannelId(): Innertube.ArtistItem {
+    val endpoint = info?.endpoint ?: return this
+    val rawId = endpoint.browseId ?: return this
+    if (!rawId.startsWith("MPLA")) return this
+    val normalizedId = rawId.removePrefix("MPLA")
+    if (normalizedId.isBlank()) return this
+    return copy(info = info.copy(endpoint = endpoint.copy(browseId = normalizedId)))
+}
+
+private suspend fun fetchArtistBrowseList(browseId: String): List<Innertube.ArtistItem> {
+    val collected = LinkedHashMap<String, Innertube.ArtistItem>()
+    fun collect(sections: List<SectionListRenderer.Content>) {
+        sections.forEach { section ->
+            extractFromGrid(
+                section.gridRenderer,
+                Innertube.ArtistItem.Companion::from
+            ).forEach { raw ->
+                val item = raw.withNormalizedChannelId()
+                if (item.key.isNotBlank()) collected.putIfAbsent(item.key, item)
+            }
+            extractFromShelf(
+                section.musicShelfRenderer,
+                Innertube.ArtistItem.Companion::from
+            ).forEach { raw ->
+                val item = raw.withNormalizedChannelId()
+                if (item.key.isNotBlank()) collected.putIfAbsent(item.key, item)
+            }
+        }
+    }
+
+    val response = fetchBrowse(browseId)
+    collect(response.sectionListContents())
+
+    var continuation = response.initialContinuation()
+    var page = 0
+    while (continuation != null && page < MAX_LIBRARY_PAGES) {
+        page++
+        val cont = fetchLibraryContinuation(continuation)
+        val gridCont = cont.continuationContents?.gridContinuation
+        val shelfCont = cont.continuationContents?.musicShelfContinuation
+        val sectionCont = cont.continuationContents?.sectionListContinuation
+
+        extractFromGrid(gridCont, Innertube.ArtistItem.Companion::from).forEach { raw ->
+            val item = raw.withNormalizedChannelId()
+            if (item.key.isNotBlank()) collected.putIfAbsent(item.key, item)
+        }
+        extractFromShelf(shelfCont, Innertube.ArtistItem.Companion::from).forEach { raw ->
+            val item = raw.withNormalizedChannelId()
+            if (item.key.isNotBlank()) collected.putIfAbsent(item.key, item)
+        }
+        sectionCont?.contents?.let(::collect)
+
+        continuation = gridCont?.continuations?.firstOrNull()?.continuation
+            ?: shelfCont?.continuations?.firstOrNull()?.continuation
+                    ?: sectionCont?.continuations?.firstOrNull()?.continuation
+    }
+
+    return collected.values.toList()
+}
+
+suspend fun Innertube.subscribedArtists(): Result<List<Innertube.ArtistItem>>? =
+    runCatchingNonCancellable {
+        if (!isLoggedIn) return@runCatchingNonCancellable emptyList()
+        fetchArtistBrowseList("FEmusic_library_corpus_artists")
+    }
+
+suspend fun Innertube.libraryTrackArtists(): Result<List<Innertube.ArtistItem>>? =
+    runCatchingNonCancellable {
+        if (!isLoggedIn) return@runCatchingNonCancellable emptyList()
+        fetchArtistBrowseList("FEmusic_library_corpus_track_artists")
+    }
+
 suspend fun Innertube.libraryArtists(): Result<List<Innertube.ArtistItem>>? =
     runCatchingNonCancellable {
         if (!isLoggedIn) return@runCatchingNonCancellable emptyList()
 
         val collected = LinkedHashMap<String, Innertube.ArtistItem>()
-        fun collect(sections: List<SectionListRenderer.Content>) {
-            sections.forEach { section ->
-                extractFromGrid(
-                    section.gridRenderer,
-                    Innertube.ArtistItem.Companion::from
-                ).forEach {
-                    if (it.key.isNotBlank()) collected.putIfAbsent(it.key, it)
-                }
-                extractFromShelf(
-                    section.musicShelfRenderer,
-                    Innertube.ArtistItem.Companion::from
-                ).forEach {
-                    if (it.key.isNotBlank()) collected.putIfAbsent(it.key, it)
-                }
-            }
-        }
-
         for (browseId in listOf(
             "FEmusic_library_corpus_artists",
             "FEmusic_library_corpus_track_artists"
         )) {
-            val response = runCatching { fetchBrowse(browseId) }.getOrNull() ?: continue
-            collect(response.sectionListContents())
-
-            var continuation = response.initialContinuation()
-            var page = 0
-            while (continuation != null && page < MAX_LIBRARY_PAGES) {
-                page++
-                val cont =
-                    runCatching { fetchLibraryContinuation(continuation) }.getOrNull() ?: break
-                val gridCont = cont.continuationContents?.gridContinuation
-                val shelfCont = cont.continuationContents?.musicShelfContinuation
-                val sectionCont = cont.continuationContents?.sectionListContinuation
-
-                extractFromGrid(gridCont, Innertube.ArtistItem.Companion::from).forEach {
-                    if (it.key.isNotBlank()) collected.putIfAbsent(it.key, it)
+            runCatching { fetchArtistBrowseList(browseId) }
+                .getOrNull()
+                ?.forEach { item ->
+                    if (item.key.isNotBlank()) collected.putIfAbsent(item.key, item)
                 }
-                extractFromShelf(shelfCont, Innertube.ArtistItem.Companion::from).forEach {
-                    if (it.key.isNotBlank()) collected.putIfAbsent(it.key, it)
-                }
-                sectionCont?.contents?.let(::collect)
-
-                continuation = gridCont?.continuations?.firstOrNull()?.continuation
-                    ?: shelfCont?.continuations?.firstOrNull()?.continuation
-                            ?: sectionCont?.continuations?.firstOrNull()?.continuation
-            }
         }
 
         collected.values.toList()

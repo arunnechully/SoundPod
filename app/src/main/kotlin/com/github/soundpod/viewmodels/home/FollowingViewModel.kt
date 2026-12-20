@@ -107,6 +107,23 @@ class FollowingViewModel : ViewModel() {
         )
     }
 
+    fun refresh() {
+        if (Innertube.isLoggedIn) {
+            isRefreshing = true
+            com.github.soundpod.service.YouTubeLibrarySyncManager.syncSubscribedArtistsAsync {
+                viewModelScope.launch(Dispatchers.Main) {
+                    if (followedArtists.isNotEmpty()) {
+                        loadRemix(followedArtists)
+                    } else {
+                        isRefreshing = false
+                    }
+                }
+            }
+        } else {
+            loadRemix()
+        }
+    }
+
     fun loadRemix(artists: List<Artist> = followedArtists) {
         if (artists.isEmpty()) return
 

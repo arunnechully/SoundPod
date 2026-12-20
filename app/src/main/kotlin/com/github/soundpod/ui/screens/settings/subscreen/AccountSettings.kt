@@ -117,9 +117,10 @@ fun AccountSettingsContent(
                     description = authState.accountHandle?.takeIf { it.isNotBlank() }
                         ?: lastSyncText,
                     descriptionColor = colorPalette.accent,
-                    showDivider = true
+                    showDivider = false
                 )
-
+            }
+            SettingsGroup {
                 SettingsColumn(
                     icon = IconSource.Vector(Icons.Default.Sync),
                     title = stringResource(R.string.youtube_sync_library),

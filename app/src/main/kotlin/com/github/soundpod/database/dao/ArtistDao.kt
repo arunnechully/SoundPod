@@ -19,6 +19,9 @@ interface ArtistDao {
     @Query("SELECT * FROM Artist WHERE followedAt IS NOT NULL ORDER BY followedAt DESC")
     fun followedArtists(): Flow<List<Artist>>
 
+    @Query("SELECT * FROM Artist WHERE followedAt IS NOT NULL AND id NOT LIKE 'local_artist:%'")
+    suspend fun followedRemoteArtists(): List<Artist>
+
     @Query("SELECT * FROM Artist WHERE id = :id")
     fun artist(id: String): Flow<Artist?>
 

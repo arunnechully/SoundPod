@@ -103,7 +103,7 @@ fun Innertube.ArtistItem.Companion.from(content: MusicShelfRenderer.Content): In
         ),
         subscribersCountText = otherRuns
             .lastOrNull()
-            ?.last()
+            ?.lastOrNull()
             ?.text,
         thumbnail = content
             .thumbnail
