@@ -420,4 +420,9 @@
     <string name="youtube_sync_history">Synchroniser l\'historique d\'écoute</string>
     <string name="youtube_sync_history_description">Envoyez la liste des titres écoutés vers YouTube Music pour personnaliser les sections « Accueil », « Réécouter » et « Récapitulatif »</string>
     <string name="youtube_signed_in_default">Compte YouTube Music</string>
+    <string name="online_mix">Online mix</string>
+    <string name="online_mix_no_internet">No internet connection. Connect to the internet to open this mix.</string>
+    <string name="online_playlist_no_internet">No internet connection. Connect to the internet to open this playlist.</string>
+    <string name="online_mix_load_error">Could not load this mix. Please try again.</string>
+    <string name="online_playlist_load_error">Could not load this playlist. Please try again.</string>
 </resources>
