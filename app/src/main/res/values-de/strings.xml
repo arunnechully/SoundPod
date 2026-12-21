@@ -79,7 +79,7 @@
     <string name="hide">Löschen</string>
     <string name="remove_from_queue">Aus der Warteschlange entfernen</string>
     <string name="remove_from_playlist">Aus der Wiedergabeliste entfernen</string>
-    <string name="shuffle">Zufallswiedergabe</string>
+    <string name="shuffle">Shuffle</string>
     <string name="quick_picks">Empfehlungen</string>
     <string name="view_all">Alle anzeigen</string>
     <string name="play_time">Wiedergabedauer</string>
@@ -91,8 +91,8 @@
     <string name="artist">Künstler</string>
     <string name="search_lyrics_online">Songtexte online suchen</string>
     <plurals name="number_of_songs">
-        <item quantity="one">%d Lied</item>
-        <item quantity="other">%d Lieder</item>
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
     </plurals>
     <plurals name="number_of_hours">
         <item quantity="one">%d Stunde</item>
@@ -166,14 +166,14 @@
     <string name="clear_cache">Cache leeren</string>
     <string name="visible">Sichtbar</string>
     <string name="visible_when_active">Sichtbar wenn aktiv</string>
-    <string name="hidden">Ausgeblendet</string>
+    <string name="hidden">Hidden</string>
     <string name="new_version_available">Eine neue Version ist verfügbar</string>
     <string name="version">Version %s</string>
     <string name="gestures">Gesten</string>
     <string name="copy">Kopieren</string>
     <string name="error_log">Fehlerprotokoll</string>
     <string name="you_might_also_like">Vielleicht gefällt Ihnen das auch</string>
-    <string name="top_releases">Top-Veröffentlichungen</string>
+    <string name="top_releases">Top Versionen</string>
     <string name="appearance">Erscheinung</string>
     <string name="privacy">Privatsphäre</string>
     <string name="backup_restore">Backup und Wiederherstellen</string>
@@ -207,7 +207,7 @@
     <string name="seamless_update">Nahtloses Update</string>
     <string name="seamless_update_description">Updates direkt aus der App installieren</string>
     <string name="enable_seamless_update">Nahtlose Updates aktivieren?</string>
-    <string name="enable_seamless_update_description">Um Updates intern zu installieren, benötigt SoundPod die Berechtigung zum Installieren unbekannter Apps.\nAndernfalls werden Updates im Ordner Downloads gespeichert.</string>
+    <string name="enable_seamless_update_description">To install updates internally, SoundPod needs permission to install unknown apps.\nOtherwise, updates will be saved to your Downloads folder.</string>
     <string name="permissions">Berechtigungen</string>
     <string name="notifications">Benachrichtigungen</string>
     <string name="update_now">Jetzt aktualisieren</string>
@@ -216,16 +216,16 @@
     <string name="update_manually">Manuell von Downloads aktualisieren</string>
     <string name="update_failed">Update fehlgeschlagen</string>
     <string name="updates_available">Neues Update verfügbar</string>
-    <string name="download_and_update"><![CDATA[Herunterladen & Aktualisieren]]></string>
+    <string name="download_and_update"><![CDATA[Download & Update]]></string>
     <string name="install">Installieren</string>
     <string name="search_history">Letzte Suche</string>
     <string name="no_search_history">Keine letzten Suchen</string>
-    <string name="tracks">Titel</string>
+    <string name="tracks">Tracks</string>
     <string name="localbackup">Lokale Sicherung</string>
     <string name="ok">Ok</string>
     <string name="off">Aus</string>
     <string name="off_description">Farbe des reinen Themes</string>
-    <string name="static_colors">Statischer Übergang</string>
+    <string name="static_colors">Static Colors</string>
     <string name="static_colors_description">Minimalistischer Hintergrund</string>
     <string name="add_to_favorites">Zu Favoriten hinzufügen</string>
     <string name="add_to_blocklist">Zur Blockliste hinzufügen</string>
@@ -246,7 +246,7 @@
     <string name="blurred_cover">Verschwommenes Cover</string>
     <string name="add">Neu</string>
     <string name="add_custom">Eigene hinzufügen</string>
-    <string name="preset">Voreinstellung</string>
+    <string name="preset">Preset</string>
     <string name="presets">Vorlagen</string>
     <string name="allowed">Zulässig</string>
     <string name="denied">Verweigert</string>
@@ -279,9 +279,9 @@
     <string name="update_channel_beta">Beta (Vorabzugang)</string>
     <string name="update_channel_nightly">Nightly</string>
     <string name="player_style">Spielerstil</string>
-    <string name="home_style">Startseiten-Stil</string>
-    <string name="home_screen">Startseite</string>
-    <string name="track_details">Titeldetails</string>
+    <string name="home_style">Tab Style</string>
+    <string name="home_screen">Home Screen Tabs</string>
+    <string name="track_details">Track Details</string>
     <string name="album">Album</string>
     <string name="clear_image_cache">Sind Sie sicher, dass Sie den Bildercache löschen möchten? Diese Aktion kann nicht rückgängig gemacht werden.</string>
     <string name="clear_audio_cache">Sind Sie sicher, dass Sie den Audio-Cache löschen möchten? Diese Aktion kann nicht rückgängig gemacht werden.</string>
@@ -293,7 +293,7 @@
     <string name="playback_source">Wiedergabequelle</string>
     <string name="favorite_tracks">Favoriten-Tracks</string>
     <string name="no_favorites">Keine Favoriten</string>
-    <string name="download">Herunterladen</string>
+    <string name="download">Download</string>
     <string name="remove_download">Download entfernen</string>
     <string name="make_offline">Offline speichern</string>
     <string name="downloaded">Heruntergeladen</string>
@@ -307,7 +307,7 @@
     <string name="results">Ergebnisse</string>
     <string name="track_title">Titel</string>
     <string name="play">Abspielen</string>
-    <string name="play_all">Alle abspielen</string>
+    <string name="play_all" tools:ignore="MissingTranslation">Alle abspielen</string>
     <string name="following_remix">Folgender Remix</string>
     <string name="no_artists_followed">Keine Künstler gefolgt</string>
     <string name="follow_artists_description">Folgen Sie Künstlern, um einen personalisierten Remix und Updates zu erhalten</string>
@@ -355,9 +355,9 @@
     <string name="retrieve">Abrufen</string>
     <string name="clear_blacklist">Blacklist löschen</string>
     <string name="clear_blacklist_confirm">Sind Sie sicher, dass Sie alle Lieder von der Blacklist abrufen möchten?</string>
-    <string name="minimize">Minimieren</string>
+    <string name="minimize">Minimize</string>
     <string name="back">Zurück</string>
-    <string name="hue">Farbton</string>
+    <string name="hue">Hut</string>
     <string name="saturation">Sättigung</string>
     <string name="brightness">Helligkeit</string>
     <string name="sound_quality_and_effects">Klangqualität und Effekte</string>

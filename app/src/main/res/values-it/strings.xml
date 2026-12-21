@@ -173,7 +173,7 @@
     <string name="copy">Copia</string>
     <string name="error_log">Registro degli errori</string>
     <string name="you_might_also_like">Potrebbe piacerti anche questo</string>
-    <string name="top_releases">Uscite principali</string>
+    <string name="top_releases">Top Releases</string>
     <string name="appearance">Aspetto</string>
     <string name="privacy">Privacy</string>
     <string name="backup_restore">Backup e ripristino</string>
@@ -207,7 +207,7 @@
     <string name="seamless_update">Aggiornamento Senza Seamless</string>
     <string name="seamless_update_description">Installa gli aggiornamenti direttamente dall\'app</string>
     <string name="enable_seamless_update">Abilitare Aggiornamenti Senza Seamless?</string>
-    <string name="enable_seamless_update_description">Per installare gli aggiornamenti internamente, SoundPod necessita dell\'autorizzazione per installare app sconosciute.\nIn caso contrario, gli aggiornamenti verranno salvati nella cartella Download.</string>
+    <string name="enable_seamless_update_description">To install updates internally, SoundPod needs permission to install unknown apps.\nOtherwise, updates will be saved to your Downloads folder.</string>
     <string name="permissions">Permessi</string>
     <string name="notifications">Notifiche</string>
     <string name="update_now">Aggiorna Ora</string>
@@ -225,7 +225,7 @@
     <string name="ok">OK</string>
     <string name="off">Off</string>
     <string name="off_description">Colore tema puro</string>
-    <string name="static_colors">Transizione statica</string>
+    <string name="static_colors">Static Colors</string>
     <string name="static_colors_description">Sfondo minimalista</string>
     <string name="add_to_favorites">Aggiungi ai preferiti</string>
     <string name="add_to_blocklist">Aggiungi a Blocklist</string>
@@ -246,7 +246,7 @@
     <string name="blurred_cover">Copertina sfocata</string>
     <string name="add">Aggiungi</string>
     <string name="add_custom">Aggiungi Personalizzato</string>
-    <string name="preset">Predefinito</string>
+    <string name="preset">Preset</string>
     <string name="presets">Predefiniti</string>
     <string name="allowed">Consentito</string>
     <string name="denied">Negato</string>
@@ -255,7 +255,7 @@
     <string name="storage">Archiviazione</string>
     <string name="local_data">Dati Locali</string>
     <string name="local_data_discription">SoundPod memorizza cache e database localmente sul tuo dispositivo.</string>
-    <string name="f_droid_build">Versione F-Droid</string>
+    <string name="f_droid_build">F-Droid Build</string>
     <string name="language_selector_not_found">Impossibile trovare le impostazioni della lingua dell\'app, si prega di configurarle manualmente</string>
     <string name="play_back">Riproduzione</string>
     <string name="audio">Audio</string>
@@ -279,8 +279,8 @@
     <string name="update_channel_beta">Beta (Accesso anticipato)</string>
     <string name="update_channel_nightly">Nightly</string>
     <string name="player_style">Stile Del Giocatore</string>
-    <string name="home_style">Stile schermata iniziale</string>
-    <string name="home_screen">Schermata iniziale</string>
+    <string name="home_style">Tab Style</string>
+    <string name="home_screen">Home Screen Tabs</string>
     <string name="track_details">Dettagli traccia</string>
     <string name="album">Album</string>
     <string name="clear_image_cache">Sei sicuro di voler cancellare la cache dell\'immagine? Questa azione non può essere annullata.</string>
@@ -307,7 +307,7 @@
     <string name="results">Risultati</string>
     <string name="track_title">Titolo della traccia</string>
     <string name="play">Gioca</string>
-    <string name="play_all">Riproduci tutto</string>
+    <string name="play_all" tools:ignore="MissingTranslation">Riproduci tutto</string>
     <string name="following_remix">Remix Seguente</string>
     <string name="no_artists_followed">Nessun artista seguito</string>
     <string name="follow_artists_description">Segui gli artisti per ottenere un Remix personalizzato e aggiornamenti</string>
@@ -355,7 +355,7 @@
     <string name="retrieve">Recupera</string>
     <string name="clear_blacklist">Cancella Blacklist</string>
     <string name="clear_blacklist_confirm">Sei sicuro di voler recuperare tutte le canzoni dalla blacklist?</string>
-    <string name="minimize">Riduci a icona</string>
+    <string name="minimize">Minimize</string>
     <string name="back">Indietro</string>
     <string name="hue">Tonalità</string>
     <string name="saturation">Saturazione</string>

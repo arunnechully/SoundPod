@@ -307,7 +307,7 @@
     <string name="results">Resultados</string>
     <string name="track_title">Título da faixa</string>
     <string name="play">Reproduzir</string>
-    <string name="play_all">Reproduzir tudo</string>
+    <string name="play_all" tools:ignore="MissingTranslation">Reproduzir tudo</string>
     <string name="following_remix">Mix dos artistas seguidos</string>
     <string name="no_artists_followed">Você ainda não segue artistas</string>
     <string name="follow_artists_description">Siga artistas para receber um mix personalizado e novidades</string>
@@ -355,7 +355,7 @@
     <string name="retrieve">Recuperar</string>
     <string name="clear_blacklist">Limpar lista negra</string>
     <string name="clear_blacklist_confirm">Tem certeza que deseja recuperar todas as músicas da lista negra?</string>
-    <string name="minimize">Minimizar</string>
+    <string name="minimize">Minimize</string>
     <string name="back">Anterior</string>
     <string name="hue">Tonalidade</string>
     <string name="saturation">Saturação</string>
