@@ -1,6 +1,8 @@
 package com.github.soundpod.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDp
@@ -27,6 +29,7 @@ import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.currentCompositionLocalContext
@@ -76,10 +79,11 @@ import androidx.compose.material3.DropdownMenuItem as Material3DropdownMenuItem
 private val MenuCornerRadius = 18.dp
 private val MenuCornerShape = RoundedCornerShape(MenuCornerRadius)
 private val ExpandSpringSpec = spring(
-    dampingRatio = 0.88f,
-    stiffness = 420f,
+    dampingRatio = 0.90f,
+    stiffness = 360f,
     visibilityThreshold = 0.002f,
 )
+private val CollapseTweenSpec = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
 private val StandardPopupTweenFloat = tween<Float>(300, easing = LinearOutSlowInEasing)
 private val StandardPopupTweenDp = tween<Dp>(300, easing = LinearOutSlowInEasing)
 
@@ -188,19 +192,72 @@ fun CustomDropdownMenu(
     anchorShape: Shape = CircleShape,
     anchorColor: Color = Color.Unspecified,
     anchorIcon: (@Composable () -> Unit)? = null,
+    onAnchorCoveredChange: ((Boolean) -> Unit)? = null,
     content: @Composable CustomDropdownMenuScope.() -> Unit,
 ) {
     val (colorPalette) = LocalAppearance.current
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val currentOnAnchorCoveredChange by rememberUpdatedState(onAnchorCoveredChange)
     val overlayHost = LocalCoreBlurOverlayHost.current
 
+    val useDirectHostMorph = expandFromAnchor && (overlayHost != null)
+    var morphOverlayMounted by remember { mutableStateOf(false) }
+    var morphActiveInHost by remember { mutableStateOf(false) }
+    val morphProgress = remember { Animatable(0f) }
+
     val transitionState = remember { MutableTransitionState(initialState = false) }
-    transitionState.targetState = expanded
+    if (!useDirectHostMorph) {
+        transitionState.targetState = expanded
+    }
 
-    if (transitionState.currentState || transitionState.targetState) {
-        val transition =
-            rememberTransition(transitionState = transitionState, label = "PopupTransition")
+    val anchorBoundsState = remember { mutableStateOf<IntRect?>(null) }
+    if (overlayHost != null) {
+        Layout(
+            content = {},
+            modifier = Modifier.onGloballyPositioned { coords ->
+                val parent = coords.parentLayoutCoordinates?.takeIf { it.isAttached }
+                    ?: return@onGloballyPositioned
+                val host = overlayHost.hostCoordinates?.takeIf { it.isAttached }
+                    ?: return@onGloballyPositioned
+                val box = host.localBoundingBoxOf(parent, clipBounds = false)
+                anchorBoundsState.value = IntRect(
+                    left = box.left.roundToInt(),
+                    top = box.top.roundToInt(),
+                    right = box.right.roundToInt(),
+                    bottom = box.bottom.roundToInt(),
+                )
+            },
+        ) { _, _ ->
+            layout(0, 0) {}
+        }
+    }
 
+    if (useDirectHostMorph) {
+        LaunchedEffect(expanded, morphActiveInHost) {
+            if (expanded) {
+                morphOverlayMounted = true
+                if (morphActiveInHost) {
+                    morphProgress.animateTo(1f, ExpandSpringSpec)
+                }
+            } else if (morphActiveInHost) {
+                morphProgress.animateTo(0f, CollapseTweenSpec)
+                currentOnAnchorCoveredChange?.invoke(false)
+                morphActiveInHost = false
+                morphOverlayMounted = false
+            } else if (morphOverlayMounted) {
+                currentOnAnchorCoveredChange?.invoke(false)
+                morphOverlayMounted = false
+            }
+        }
+    }
+
+    val shouldRenderMenu = if (useDirectHostMorph) {
+        expanded || morphOverlayMounted
+    } else {
+        transitionState.currentState || transitionState.targetState
+    }
+
+    if (shouldRenderMenu) {
         if (overlayHost != null) {
             BackHandler(enabled = expanded) {
                 currentOnDismissRequest()
@@ -208,33 +265,9 @@ fun CustomDropdownMenu(
 
             val menuId = remember { Any() }
             val locals = currentCompositionLocalContext
-            var anchorBounds by remember { mutableStateOf<IntRect?>(null) }
-
-            Layout(
-                content = {},
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    val parent = coords.parentLayoutCoordinates?.takeIf { it.isAttached }
-                        ?: return@onGloballyPositioned
-                    val host = overlayHost.hostCoordinates?.takeIf { it.isAttached }
-                        ?: return@onGloballyPositioned
-                    val box = host.localBoundingBoxOf(parent, clipBounds = false)
-                    anchorBounds = IntRect(
-                        left = box.left.roundToInt(),
-                        top = box.top.roundToInt(),
-                        right = box.right.roundToInt(),
-                        bottom = box.bottom.roundToInt(),
-                    )
-                },
-            ) { _, _ ->
-                layout(0, 0) {}
-            }
 
             val overlayContent: @Composable () -> Unit = if (expandFromAnchor) {
                 val density = LocalDensity.current
-                val progressState = transition.animateFloat(
-                    transitionSpec = { ExpandSpringSpec },
-                    label = "AnchorMenuExpandProgress",
-                ) { if (it) 1f else 0f }
 
                 val startColor =
                     if (anchorColor == Color.Unspecified) colorPalette.boxColor else anchorColor
@@ -262,66 +295,20 @@ fun CustomDropdownMenu(
                     )
                 }
 
-                val morphShape = remember(
-                    anchorWidthPx,
-                    anchorHeightPx,
-                    anchorCorners,
-                    targetCornerPx,
-                    progressState,
-                ) {
-                    object : Shape {
-                        override fun createOutline(
-                            size: Size,
-                            layoutDirection: LayoutDirection,
-                            density: Density,
-                        ): Outline {
-                            val rawProgress = progressState.value
-                            val minW = anchorWidthPx.coerceAtMost(size.width)
-                            val minH = anchorHeightPx.coerceAtMost(size.height)
-                            val sizeT = rawProgress.coerceIn(0f, 1.04f)
-                            val currentW = lerp(minW, size.width, sizeT).coerceIn(minW, size.width)
-                            val currentH =
-                                lerp(minH, size.height, sizeT).coerceIn(minH, size.height)
-                            val cornerT = rawProgress.coerceIn(0f, 1f)
-
-                            return Outline.Rounded(
-                                RoundRect(
-                                    rect = Rect(
-                                        left = size.width - currentW,
-                                        top = 0f,
-                                        right = size.width,
-                                        bottom = currentH,
-                                    ),
-                                    topLeft = CornerRadius(
-                                        lerp(anchorCorners[0], targetCornerPx, cornerT)
-                                    ),
-                                    topRight = CornerRadius(
-                                        lerp(anchorCorners[1], targetCornerPx, cornerT)
-                                    ),
-                                    bottomRight = CornerRadius(
-                                        lerp(anchorCorners[2], targetCornerPx, cornerT)
-                                    ),
-                                    bottomLeft = CornerRadius(
-                                        lerp(anchorCorners[3], targetCornerPx, cornerT)
-                                    ),
-                                )
-                            )
-                        }
-                    }
-                }
-
                 val startStyle = remember(startColor) {
                     CoreBlurStyle(
                         blurRadius = 26.dp,
                         tint = startColor,
-                        fallbackTint = startColor,
+                        fallbackTint = startColor.copy(
+                            alpha = (startColor.alpha + 0.20f).coerceAtMost(0.88f),
+                        ),
                         saturation = 1.65f,
-                        noiseAlpha = 0.025f,
-                        borderColorTop = Color.White.copy(alpha = 0.36f),
+                        noiseAlpha = 0.028f,
+                        borderColorTop = Color.White.copy(alpha = 0.38f),
                         borderColorBottom = Color.White.copy(alpha = 0.08f),
                         borderAlpha = 1f,
                         borderWidth = 0.8.dp,
-                        shadowElevation = 0.dp,
+                        shadowElevation = 6.dp,
                         downsampleFactor = 0.5f,
                     )
                 }
@@ -330,8 +317,68 @@ fun CustomDropdownMenu(
                 }
 
                 val morphMenu: @Composable () -> Unit = {
-                    val anchor = anchorBounds
+                    val anchor = anchorBoundsState.value
                     if (anchor != null) {
+                        SideEffect {
+                            if (!morphActiveInHost && expanded) {
+                                morphActiveInHost = true
+                                currentOnAnchorCoveredChange?.invoke(true)
+                            }
+                        }
+
+                        val activeAnchorWidthPx =
+                            anchor.width.toFloat().coerceAtLeast(anchorWidthPx)
+                        val activeAnchorHeightPx =
+                            anchor.height.toFloat().coerceAtLeast(anchorHeightPx)
+                        val activeShape = remember(
+                            activeAnchorWidthPx,
+                            activeAnchorHeightPx,
+                            anchorCorners,
+                            targetCornerPx,
+                        ) {
+                            object : Shape {
+                                override fun createOutline(
+                                    size: Size,
+                                    layoutDirection: LayoutDirection,
+                                    density: Density,
+                                ): Outline {
+                                    val rawProgress = morphProgress.value
+                                    val minW = activeAnchorWidthPx.coerceAtMost(size.width)
+                                    val minH = activeAnchorHeightPx.coerceAtMost(size.height)
+                                    val sizeT = rawProgress.coerceIn(0f, 1.04f)
+                                    val currentW = lerp(minW, size.width, sizeT)
+                                        .coerceIn(minW, size.width)
+                                    val currentH = lerp(minH, size.height, sizeT)
+                                        .coerceIn(minH, size.height)
+                                    val cornerT = rawProgress.coerceIn(0f, 1f)
+
+                                    return Outline.Rounded(
+                                        RoundRect(
+                                            rect = Rect(
+                                                left = size.width - currentW,
+                                                top = 0f,
+                                                right = size.width,
+                                                bottom = currentH,
+                                            ),
+                                            topLeft = CornerRadius(
+                                                lerp(anchorCorners[0], targetCornerPx, cornerT)
+                                            ),
+                                            topRight = CornerRadius(
+                                                lerp(anchorCorners[1], targetCornerPx, cornerT)
+                                            ),
+                                            bottomRight = CornerRadius(
+                                                lerp(anchorCorners[2], targetCornerPx, cornerT)
+                                            ),
+                                            bottomLeft = CornerRadius(
+                                                lerp(anchorCorners[3], targetCornerPx, cornerT)
+                                            ),
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        val hasAnchorCover = currentOnAnchorCoveredChange != null
                         Box(
                             modifier = Modifier.placeInOverlayHost(
                                 anchor = anchor,
@@ -349,55 +396,88 @@ fun CustomDropdownMenu(
                                 )
                             ) {
                                 val menuInteraction = remember { MutableInteractionSource() }
+                                val p = morphProgress.value.coerceIn(0f, 1f)
                                 val currentStyle = CoreBlurDefaults.lerpStyle(
                                     startStyle,
                                     endStyle,
-                                    progressState.value.coerceIn(0f, 1f),
+                                    p,
                                 )
-                                CoreBlurBackdrop(
-                                    shape = morphShape,
-                                    style = currentStyle,
-                                    fallbackBackground = colorPalette.mainBackground,
-                                    modifier = modifier
-                                        .width(IntrinsicSize.Max)
-                                        .defaultMinSize(
-                                            minWidth = anchorSize.width,
-                                            minHeight = anchorSize.height,
-                                        )
-                                        .clickable(
-                                            interactionSource = menuInteraction,
-                                            indication = null,
-                                        ) {},
-                                ) {
-                                    Column(
-                                        modifier = Modifier.graphicsLayer {
-                                            val p = progressState.value
-                                            alpha = ((p - 0.16f) / 0.60f).coerceIn(0f, 1f)
-                                            translationY =
-                                                (1f - p.coerceIn(0f, 1f)) * (-maxContentSlidePx)
+                                Box(
+                                    modifier = Modifier.graphicsLayer {
+                                        alpha = when {
+                                            !morphActiveInHost -> 0f
+                                            hasAnchorCover || expanded -> 1f
+                                            else -> (morphProgress.value / 0.22f).coerceIn(0f, 1f)
                                         }
-                                    ) {
-                                        val scope = remember(this) {
-                                            CustomDropdownMenuScope(
-                                                columnScope = this,
-                                                onDismissRequest = { currentOnDismissRequest() },
-                                            )
-                                        }
-                                        scope.content()
                                     }
-
-                                    if (anchorIcon != null) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .size(anchorSize)
-                                                .graphicsLayer {
-                                                    alpha = (1f - (progressState.value * 3.5f))
-                                                        .coerceIn(0f, 1f)
-                                                }
+                                ) {
+                                    CoreBlurBackdrop(
+                                        shape = activeShape,
+                                        style = currentStyle,
+                                        fallbackBackground = colorPalette.mainBackground,
+                                        modifier = modifier
+                                            .width(IntrinsicSize.Max)
+                                            .defaultMinSize(
+                                                minWidth = with(density) { activeAnchorWidthPx.toDp() },
+                                                minHeight = with(density) { activeAnchorHeightPx.toDp() },
+                                            )
+                                            .clickable(
+                                                interactionSource = menuInteraction,
+                                                indication = null,
+                                            ) {},
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.graphicsLayer {
+                                                val animP = morphProgress.value
+                                                alpha = ((animP - 0.18f) / 0.55f).coerceIn(0f, 1f)
+                                                translationY =
+                                                    (1f - animP.coerceIn(
+                                                        0f,
+                                                        1f
+                                                    )) * (-maxContentSlidePx)
+                                            }
                                         ) {
-                                            anchorIcon()
+                                            val scope = remember(this) {
+                                                CustomDropdownMenuScope(
+                                                    columnScope = this,
+                                                    onDismissRequest = {
+                                                        currentOnDismissRequest()
+                                                    },
+                                                )
+                                            }
+                                            scope.content()
+                                        }
+
+                                        if (anchorIcon != null) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .size(
+                                                        width = with(density) {
+                                                            activeAnchorWidthPx.toDp()
+                                                        },
+                                                        height = with(density) {
+                                                            activeAnchorHeightPx.toDp()
+                                                        },
+                                                    )
+                                                    .graphicsLayer {
+                                                        val animP =
+                                                            morphProgress.value.coerceIn(0f, 1f)
+                                                        alpha = if (hasAnchorCover) {
+                                                            ((0.28f - animP) / 0.28f).coerceIn(
+                                                                0f,
+                                                                1f
+                                                            )
+                                                        } else if (expanded) {
+                                                            (1f - (animP * 3.5f)).coerceIn(0f, 1f)
+                                                        } else {
+                                                            0f
+                                                        }
+                                                    }
+                                            ) {
+                                                anchorIcon()
+                                            }
                                         }
                                     }
                                 }
@@ -407,6 +487,8 @@ fun CustomDropdownMenu(
                 }
                 morphMenu
             } else {
+                val transition =
+                    rememberTransition(transitionState = transitionState, label = "PopupTransition")
                 val scaleState = transition.animateFloat(
                     transitionSpec = { StandardPopupTweenFloat },
                     label = "PopupScale",
@@ -423,7 +505,7 @@ fun CustomDropdownMenu(
                 ) { if (it) 8.dp else 0.dp }
 
                 val standardMenu: @Composable () -> Unit = {
-                    val anchor = anchorBounds
+                    val anchor = anchorBoundsState.value
                     if (anchor != null) {
                         Box(
                             modifier = Modifier.placeInOverlayHost(
@@ -495,10 +577,14 @@ fun CustomDropdownMenu(
                 )
                 onDispose {
                     overlayHost.removeOverlay(menuId)
+                    currentOnAnchorCoveredChange?.invoke(false)
                 }
             }
             return
         }
+
+        val transition =
+            rememberTransition(transitionState = transitionState, label = "PopupTransition")
 
         // Fallback Popup path when rendered outside CoreBlurOverlayHost
         if (expandFromAnchor) {

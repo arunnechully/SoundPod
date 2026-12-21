@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -128,6 +129,7 @@ fun FavoriteTracksScreen(
             val shareInteractionSource = remember { MutableInteractionSource() }
             val moreInteractionSource = remember { MutableInteractionSource() }
             var showDropDown by remember { mutableStateOf(false) }
+            var hideMoreButtonForMorph by remember { mutableStateOf(false) }
             val actionContainerColor = Color(0xFF141416).copy(alpha = 0.24f)
             val actionContentColor = Color.White
             val actionButtonColors = IconButtonDefaults.filledIconButtonColors(
@@ -190,7 +192,11 @@ fun FavoriteTracksScreen(
                                 shape = trailingShape,
                                 pressedShape = trailingPressedShape,
                                 interactionSource = moreInteractionSource,
-                                modifier = Modifier.matchParentSize(),
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .graphicsLayer {
+                                        alpha = if (hideMoreButtonForMorph) 0f else 1f
+                                    },
                             ) {
                                 FilledIconButton(
                                     onClick = { showDropDown = true },
@@ -217,6 +223,7 @@ fun FavoriteTracksScreen(
                                 anchorSize = DpSize(40.dp, 40.dp),
                                 anchorShape = trailingShape,
                                 anchorColor = actionContainerColor,
+                                onAnchorCoveredChange = { hideMoreButtonForMorph = it },
                                 anchorIcon = {
                                     Icon(
                                         imageVector = Icons.Default.MoreHoriz,

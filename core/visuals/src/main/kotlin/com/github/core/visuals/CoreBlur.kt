@@ -190,12 +190,16 @@ fun Modifier.coreBlurSource(state: CoreBlurState): Modifier = this
         state.sourceCoordinates = coords
     }
     .then(
-        if (state.isEnabled && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             Modifier.drawWithContent {
-                state.sourceLayer.record {
-                    this@drawWithContent.drawContent()
+                if (state.isEnabled) {
+                    state.sourceLayer.record {
+                        this@drawWithContent.drawContent()
+                    }
+                    drawLayer(state.sourceLayer)
+                } else {
+                    drawContent()
                 }
-                drawLayer(state.sourceLayer)
             }
         } else {
             Modifier
