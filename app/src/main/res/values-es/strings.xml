@@ -225,7 +225,7 @@
     <string name="ok">OK</string>
     <string name="off">Apagado</string>
     <string name="off_description">Color temático puro</string>
-    <string name="static_colors">Transición estática</string>
+    <string name="static_colors">Static Colors</string>
     <string name="static_colors_description">Fondo minimalista</string>
     <string name="add_to_favorites">Agregar a favoritos</string>
     <string name="add_to_blocklist">Agregar a la lista de bloqueo</string>
@@ -279,8 +279,8 @@
     <string name="update_channel_beta">Beta (Acceso anticipado)</string>
     <string name="update_channel_nightly">Nightly</string>
     <string name="player_style">Estilo del reproductor</string>
-    <string name="home_style">Estilo de inicio</string>
-    <string name="home_screen">Pantalla de inicio</string>
+    <string name="home_style">Tab Style</string>
+    <string name="home_screen">Home Screen Tabs</string>
     <string name="track_details">Detalles de la pista</string>
     <string name="album">Álbum</string>
     <string name="clear_image_cache">¿Está seguro de que desea borrar la caché de imágenes? Esta acción no se puede deshacer.</string>
@@ -307,7 +307,7 @@
     <string name="results">Resultados</string>
     <string name="track_title">Título de la pista</string>
     <string name="play">Jugar</string>
-    <string name="play_all">Reproducir todo</string>
+    <string name="play_all" tools:ignore="MissingTranslation">Reproducir todo</string>
     <string name="following_remix">Siguiendo Remix</string>
     <string name="no_artists_followed">No hay artistas seguidos</string>
     <string name="follow_artists_description">Sigue a los artistas para obtener un Remix personalizado y actualizaciones</string>
@@ -355,7 +355,7 @@
     <string name="retrieve">Recuperar</string>
     <string name="clear_blacklist">Limpiar lista negra</string>
     <string name="clear_blacklist_confirm">¿Estás seguro de que quieres recuperar todas las canciones de la lista negra?</string>
-    <string name="minimize">Minimizar</string>
+    <string name="minimize">Minimize</string>
     <string name="back">Atrás</string>
     <string name="hue">Tono</string>
     <string name="saturation">Saturación</string>
