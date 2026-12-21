@@ -8,6 +8,7 @@ import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
@@ -18,7 +19,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -90,14 +94,29 @@ fun MainNavigation(
                 .fillMaxSize()
                 .onGloballyPositioned { cardExpandController.hostCoordinates = it }
         ) {
-            NavHost(
-                navController = navController,
-                startDestination = Routes.Home,
-                enterTransition = { Transitions.enter(this) },
-                exitTransition = { Transitions.exit(this) },
-                popEnterTransition = { Transitions.popEnter(this) },
-                popExitTransition = { Transitions.popExit(this) },
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = cardExpandController.currentExpandProgress.coerceIn(0f, 1f)
+                        if (p > 0f) {
+                            val scale = lerp(1f, 0.94f, p)
+                            scaleX = scale
+                            scaleY = scale
+                            val radiusPx = 24.dp.toPx() * p
+                            shape = RoundedCornerShape(radiusPx)
+                            clip = radiusPx > 0.5f
+                        }
+                    }
             ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = Routes.Home,
+                    enterTransition = { Transitions.enter(this) },
+                    exitTransition = { Transitions.exit(this) },
+                    popEnterTransition = { Transitions.popEnter(this) },
+                    popExitTransition = { Transitions.popExit(this) },
+                ) {
                 fun <T : Any> NavGraphBuilder.playerComposable(
                     route: KClass<T>,
                     content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit
@@ -204,6 +223,7 @@ fun MainNavigation(
                         onSearchClick = onNavigateToSearch,
                         onSettingsClick = onNavigateToSettings
                     )
+                }
                 }
             }
 

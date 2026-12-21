@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -59,6 +60,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
 import com.github.core.ui.LocalAppearance
+import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.ui.screens.album.AlbumScreen
 import com.github.soundpod.ui.screens.artist.ArtistScreen
 import com.github.soundpod.ui.screens.favorites.FavoriteTracksScreen
@@ -91,6 +93,7 @@ class CardExpandController {
     var hostCoordinates: LayoutCoordinates? = null
     var activeExpand by mutableStateOf<ActiveCardExpand?>(null)
     var targetExpandProgress by mutableFloatStateOf(0f)
+    var currentExpandProgress by mutableFloatStateOf(0f)
 
     fun boundsRelativeToHost(cardCoordinates: LayoutCoordinates?): Rect? {
         val card = cardCoordinates?.takeIf { it.isAttached } ?: return null
@@ -132,6 +135,7 @@ class CardExpandController {
 
     fun clearImmediate() {
         targetExpandProgress = 0f
+        currentExpandProgress = 0f
         activeExpand = null
     }
 }
@@ -156,20 +160,28 @@ fun FavoriteCardExpandOverlay(
     val expandState = expandAnimatable.asState()
     var hasSettledOnce by remember(active) { mutableStateOf(value = false) }
 
+    DisposableEffect(active) {
+        onDispose {
+            controller.currentExpandProgress = 0f
+        }
+    }
+
     LaunchedEffect(active, controller.targetExpandProgress) {
         if (controller.targetExpandProgress >= 1f) {
             expandAnimatable.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
-                    dampingRatio = 0.88f,
-                    stiffness = 165f,
-                    visibilityThreshold = 0.004f,
+                    dampingRatio = 0.92f,
+                    stiffness = 280f,
+                    visibilityThreshold = 0.002f,
                 ),
             ) {
-                if (!hasSettledOnce && value >= 0.97f) {
+                controller.currentExpandProgress = value
+                if ((!hasSettledOnce) && (value >= 0.92f)) {
                     hasSettledOnce = true
                 }
             }
+            controller.currentExpandProgress = 1f
             if (!hasSettledOnce) {
                 hasSettledOnce = true
             }
@@ -177,11 +189,14 @@ fun FavoriteCardExpandOverlay(
             expandAnimatable.animateTo(
                 targetValue = 0f,
                 animationSpec = spring(
-                    dampingRatio = 0.90f,
-                    stiffness = 220f,
+                    dampingRatio = 0.94f,
+                    stiffness = 320f,
                     visibilityThreshold = 0.002f,
                 ),
-            )
+            ) {
+                controller.currentExpandProgress = value
+            }
+            controller.currentExpandProgress = 0f
             controller.activeExpand = null
         }
     }
@@ -232,13 +247,30 @@ fun FavoriteCardExpandOverlay(
         val startBounds = active.boundsInHost
         val startCornerPx = with(density) { active.cornerRadius.toPx() }
 
+        val playerPaddingPx = with(density) { LocalPlayerPadding.current.toPx() }
+        val targetHeaderHeightPx = remember(screenHPx, playerPaddingPx, landscape, density) {
+            val contentHeightPx = (screenHPx - playerPaddingPx).coerceAtLeast(1f)
+            if (landscape) {
+                (contentHeightPx * 0.50f).coerceIn(
+                    with(density) { 200.dp.toPx() },
+                    with(density) { 280.dp.toPx() },
+                )
+            } else {
+                (contentHeightPx * 0.50f).coerceIn(
+                    with(density) { 380.dp.toPx() },
+                    with(density) { 500.dp.toPx() },
+                )
+            }
+        }
+        val isFavoriteTracks = active.target is FavoriteExpandTarget.FavoriteTracks
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawBehind {
                     val p = expandState.value.coerceIn(0f, 1f)
                     if (p > 0f) {
-                        drawRect(Color.Black.copy(alpha = 0.25f * p))
+                        drawRect(Color.Black.copy(alpha = 0.40f * p))
                     }
                 },
         )
@@ -262,7 +294,11 @@ fun FavoriteCardExpandOverlay(
                 }
                 .graphicsLayer {
                     val p = expandState.value.coerceIn(0f, 1f)
-                    val radiusPx = lerp(startCornerPx, 0f, p).coerceAtLeast(0f)
+                    val radiusPx = lerp(startCornerPx, 0f, (p / 0.88f).coerceIn(0f, 1f))
+                        .coerceAtLeast(0f)
+                    val elevationFactor = (p / 0.15f).coerceIn(0f, 1f) *
+                            (1f - ((p - 0.72f) / 0.28f).coerceIn(0f, 1f))
+                    shadowElevation = 22.dp.toPx() * elevationFactor
                     shape = RoundedCornerShape(radiusPx)
                     clip = radiusPx > 0.5f
                 }
@@ -271,7 +307,7 @@ fun FavoriteCardExpandOverlay(
                     val bg = lerp(
                         active.cardColor,
                         destinationBgColor,
-                        (p / 0.55f).coerceIn(0f, 1f),
+                        (p / 0.42f).coerceIn(0f, 1f),
                     )
                     drawRect(bg)
                 },
@@ -288,7 +324,11 @@ fun FavoriteCardExpandOverlay(
                     }
                     .graphicsLayer {
                         val p = expandState.value.coerceIn(0f, 1f)
-                        alpha = ((p - 0.12f) / 0.65f).coerceIn(0f, 1f)
+                        alpha = if (isFavoriteTracks) {
+                            ((p - 0.05f) / 0.33f).coerceIn(0f, 1f)
+                        } else {
+                            ((p - 0.12f) / 0.65f).coerceIn(0f, 1f)
+                        }
                     },
             ) {
                 CompositionLocalProvider(
@@ -337,21 +377,34 @@ fun FavoriteCardExpandOverlay(
                 }
             }
 
-            // Card surface layer dissolving smoothly into the expanded screen
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val p = expandState.value.coerceIn(0f, 1f)
-                        alpha = (1f - (p / 0.45f)).coerceIn(0f, 1f)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                if ((!active.thumbnailUrl.isNullOrBlank()) && (active.target is FavoriteExpandTarget.FavoriteTracks)) {
+            // Card surface / hero-header morph layer dissolving smoothly into the expanded screen
+            if (isFavoriteTracks && !active.thumbnailUrl.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .layout { measurable, constraints ->
+                            val p = expandState.value.coerceIn(0f, 1f)
+                            val h = lerp(startBounds.height, targetHeaderHeightPx, p)
+                                .roundToInt()
+                                .coerceAtLeast(1)
+                            val placeable = measurable.measure(
+                                Constraints.fixed(constraints.maxWidth.coerceAtLeast(1), h)
+                            )
+                            layout(constraints.maxWidth, h) {
+                                placeable.placeRelative(0, 0)
+                            }
+                        }
+                        .graphicsLayer {
+                            val p = expandState.value.coerceIn(0f, 1f)
+                            alpha = (1f - ((p - 0.40f) / 0.32f)).coerceIn(0f, 1f)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
                     AsyncImage(
                         model = rememberThumbnailRequest(
                             url = active.thumbnailUrl,
                             cacheKey = active.thumbnailCacheKey,
+                            crossfade = false,
                         ),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -360,23 +413,47 @@ fun FavoriteCardExpandOverlay(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .graphicsLayer {
+                                val p = expandState.value.coerceIn(0f, 1f)
+                                alpha = (1f - (p / 0.28f)).coerceIn(0f, 1f)
+                            }
                             .background(Color.Black.copy(alpha = 0.4f)),
-                    )
-                } else if (active.thumbnailUrl.isNullOrBlank()) {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = active.title,
-                        tint = colorPalette.accent.copy(alpha = 0.25f),
-                        modifier = Modifier.fillMaxSize(0.6f),
-                    )
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CardOverlayLabels(
+                            label = active.label,
+                            title = active.title,
+                            subtitle = active.subtitle,
+                        )
+                    }
                 }
-
-                if (active.thumbnailUrl.isNullOrBlank() || (active.target is FavoriteExpandTarget.FavoriteTracks)) {
-                    CardOverlayLabels(
-                        label = active.label,
-                        title = active.title,
-                        subtitle = active.subtitle,
-                    )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = expandState.value.coerceIn(0f, 1f)
+                            alpha = if (isFavoriteTracks) {
+                                (1f - ((p - 0.35f) / 0.33f)).coerceIn(0f, 1f)
+                            } else {
+                                (1f - (p / 0.45f)).coerceIn(0f, 1f)
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (active.thumbnailUrl.isNullOrBlank()) {
+                        Icon(
+                            imageVector = Icons.Default.MusicNote,
+                            contentDescription = active.title,
+                            tint = colorPalette.accent.copy(alpha = 0.25f),
+                            modifier = Modifier.fillMaxSize(0.6f),
+                        )
+                        CardOverlayLabels(
+                            label = active.label,
+                            title = active.title,
+                            subtitle = active.subtitle,
+                        )
+                    }
                 }
             }
         }
@@ -442,6 +519,7 @@ fun FavoriteCardExpandOverlay(
                     model = rememberThumbnailRequest(
                         url = active.thumbnailUrl,
                         cacheKey = morphCacheKey,
+                        crossfade = false,
                     ),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,

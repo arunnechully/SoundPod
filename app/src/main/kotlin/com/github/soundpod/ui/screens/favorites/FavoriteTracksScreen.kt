@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -123,13 +124,15 @@ fun FavoriteTracksScreen(
         thumbnailUrl = firstThumbnailUrl,
         listState = listState,
         onBackClick = onBackClick,
-        actions = {
+        actions = { _ ->
             val shareInteractionSource = remember { MutableInteractionSource() }
             val moreInteractionSource = remember { MutableInteractionSource() }
             var showDropDown by remember { mutableStateOf(false) }
+            val actionContainerColor = Color(0xFF141416).copy(alpha = 0.24f)
+            val actionContentColor = Color.White
             val actionButtonColors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = colorPalette.iconColor,
+                containerColor = Color.Transparent,
+                contentColor = actionContentColor,
             )
 
             ButtonGroup(
@@ -140,23 +143,33 @@ fun FavoriteTracksScreen(
             ) {
                 customItem(
                     buttonGroupContent = {
-                        FilledIconButton(
-                            onClick = { /* share the whole favorite songs */ },
-                            shapes = IconButtonShapes(
-                                shape = ButtonGroupDefaults.connectedLeadingButtonShape,
-                                pressedShape = ButtonGroupDefaults.connectedLeadingButtonPressShape,
-                            ),
-                            colors = actionButtonColors,
+                        val leadingShape = ButtonGroupDefaults.connectedLeadingButtonShape
+                        val leadingPressedShape =
+                            ButtonGroupDefaults.connectedLeadingButtonPressShape
+                        HeaderGlassButton(
+                            shape = leadingShape,
+                            pressedShape = leadingPressedShape,
                             interactionSource = shareInteractionSource,
                             modifier = Modifier
                                 .size(40.dp)
                                 .animateWidth(shareInteractionSource),
                         ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.share_ios),
-                                contentDescription = stringResource(id = R.string.share),
-                                modifier = Modifier.size(22.dp),
-                            )
+                            FilledIconButton(
+                                onClick = { /* share the whole favorite songs */ },
+                                shapes = IconButtonShapes(
+                                    shape = leadingShape,
+                                    pressedShape = leadingPressedShape,
+                                ),
+                                colors = actionButtonColors,
+                                interactionSource = shareInteractionSource,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.share_ios),
+                                    contentDescription = stringResource(id = R.string.share),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
                     },
                     menuContent = {},
@@ -165,26 +178,36 @@ fun FavoriteTracksScreen(
                 customItem(
                     buttonGroupContent = {
                         val trailingShape = ButtonGroupDefaults.connectedTrailingButtonShape
-                        val trailingContainerColor = MaterialTheme.colorScheme.surfaceVariant
+                        val trailingPressedShape =
+                            ButtonGroupDefaults.connectedTrailingButtonPressShape
                         Box(
                             contentAlignment = Alignment.TopEnd,
-                            modifier = Modifier.animateWidth(moreInteractionSource),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .animateWidth(moreInteractionSource),
                         ) {
-                            FilledIconButton(
-                                onClick = { showDropDown = true },
-                                shapes = IconButtonShapes(
-                                    shape = trailingShape,
-                                    pressedShape = ButtonGroupDefaults.connectedTrailingButtonPressShape,
-                                ),
-                                colors = actionButtonColors,
+                            HeaderGlassButton(
+                                shape = trailingShape,
+                                pressedShape = trailingPressedShape,
                                 interactionSource = moreInteractionSource,
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.matchParentSize(),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreHoriz,
-                                    contentDescription = stringResource(id = R.string.more_settings),
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                FilledIconButton(
+                                    onClick = { showDropDown = true },
+                                    shapes = IconButtonShapes(
+                                        shape = trailingShape,
+                                        pressedShape = trailingPressedShape,
+                                    ),
+                                    colors = actionButtonColors,
+                                    interactionSource = moreInteractionSource,
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreHoriz,
+                                        contentDescription = stringResource(id = R.string.more_settings),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
 
                             CustomDropdownMenu(
@@ -193,12 +216,12 @@ fun FavoriteTracksScreen(
                                 expandFromAnchor = true,
                                 anchorSize = DpSize(40.dp, 40.dp),
                                 anchorShape = trailingShape,
-                                anchorColor = trailingContainerColor,
+                                anchorColor = actionContainerColor,
                                 anchorIcon = {
                                     Icon(
                                         imageVector = Icons.Default.MoreHoriz,
                                         contentDescription = null,
-                                        tint = colorPalette.iconColor,
+                                        tint = actionContentColor,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 },

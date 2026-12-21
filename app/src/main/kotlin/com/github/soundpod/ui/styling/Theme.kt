@@ -21,6 +21,7 @@ import com.github.core.ui.ColorSource
 import com.github.core.ui.Darkness
 import com.github.core.ui.LocalAppearance
 import com.github.core.ui.appearance
+import com.github.core.visuals.CoreBlurOverlayHost
 import com.github.soundpod.enums.AccentColorMode
 import com.github.soundpod.utils.accentColorModeKey
 import com.github.soundpod.utils.customAccentColorKey
@@ -137,8 +138,9 @@ fun AppTheme(
         MaterialTheme(
             colorScheme = baseColorScheme,
             typography = Typography,
-            content = content
-        )
+        ) {
+            CoreBlurOverlayHost(content = content)
+        }
     }
 
 }

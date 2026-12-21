@@ -61,6 +61,7 @@ object ThumbnailCache {
         sizePx: Int? = null,
         size: Size? = null,
         crossfade: Boolean? = null,
+        placeholderMemoryCacheKey: String? = null,
     ): ImageRequest? {
         if (url.isNullOrBlank()) return null
         return ImageRequest.Builder(context)
@@ -75,6 +76,7 @@ object ThumbnailCache {
                     }
                     diskCacheKey(resolvedKey)
                     memoryCacheKey(resolvedMemoryKey)
+                    placeholderMemoryCacheKey(placeholderMemoryCacheKey ?: resolvedMemoryKey)
                 }
                 when {
                     size != null -> size(size)
@@ -95,9 +97,10 @@ fun rememberThumbnailRequest(
     sizePx: Int? = null,
     size: Size? = null,
     crossfade: Boolean? = null,
+    placeholderMemoryCacheKey: String? = null,
 ): ImageRequest? {
     val context = LocalContext.current
-    return remember(context, url, cacheKey, sizePx, size, crossfade) {
+    return remember(context, url, cacheKey, sizePx, size, crossfade, placeholderMemoryCacheKey) {
         ThumbnailCache.request(
             context = context,
             url = url,
@@ -105,6 +108,7 @@ fun rememberThumbnailRequest(
             sizePx = sizePx,
             size = size,
             crossfade = crossfade,
+            placeholderMemoryCacheKey = placeholderMemoryCacheKey,
         )
     }
 }

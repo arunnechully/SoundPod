@@ -10,7 +10,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,14 +42,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -56,10 +59,10 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -72,11 +75,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
 import com.github.core.ui.LocalAppearance
+import com.github.core.visuals.CoreBlurBackdrop
+import com.github.core.visuals.CoreBlurDefaults
+import com.github.core.visuals.CoreBlurStyle
+import com.github.core.visuals.LocalCoreBlurState
+import com.github.core.visuals.coreBlurSource
+import com.github.core.visuals.rememberCoreBlurState
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.R
 import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.ui.components.CustomDropdownMenuScope
-import com.github.soundpod.ui.navigation.LocalDeferHeavyContent
 import com.github.soundpod.utils.isLandscape
 import com.github.soundpod.utils.rememberThumbnailRequest
 
@@ -87,9 +95,39 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 @Composable
+internal fun HeaderGlassButton(
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    pressedShape: Shape = shape,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val (colorPalette) = LocalAppearance.current
+    val isPressed = interactionSource?.collectIsPressedAsState()?.value == true
+    val activeShape = if (isPressed) pressedShape else shape
+
+    val glassStyle = remember {
+        CoreBlurDefaults.iosDarkGlass(
+            tintAlpha = 0.24f,
+            blurRadius = 24.dp,
+            shadowElevation = 6.dp,
+            borderAlpha = 1f,
+        )
+    }
+
+    CoreBlurBackdrop(
+        shape = activeShape,
+        style = glassStyle,
+        fallbackBackground = colorPalette.mainBackground,
+        modifier = modifier,
+        content = content,
+    )
+}
+
+@Composable
 fun NewScreenLayout(
     title: @Composable (() -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {},
+    actions: @Composable RowScope.(topBarScrimAlpha: Float) -> Unit = {},
     dropDownMenuContent: @Composable (CustomDropdownMenuScope.(dismissMenu: () -> Unit) -> Unit)? = null,
     thumbnailUrl: String? = null,
     listState: LazyListState = rememberLazyListState(),
@@ -165,18 +203,7 @@ fun NewScreenLayout(
                 }
             }
 
-            val deferParent = LocalDeferHeavyContent.current
-            var enablePostSettleEffects by remember { mutableStateOf(!deferParent) }
-            LaunchedEffect(deferParent) {
-                if (deferParent) {
-                    enablePostSettleEffects = false
-                } else {
-                    withFrameNanos { }
-                    enablePostSettleEffects = true
-                }
-            }
-
-            if (!view.isInEditMode && enablePostSettleEffects) {
+            if (!view.isInEditMode) {
                 DisposableEffect(view, useLightStatusBars, colorPalette.isDark) {
                     val window = view.context.findActivity()?.window
                     val controller = window?.let { WindowCompat.getInsetsController(it, view) }
@@ -189,33 +216,29 @@ fun NewScreenLayout(
 
             var showDropDown by remember { mutableStateOf(false) }
 
-            val recordForBlur =
-                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) && enablePostSettleEffects
-            val contentLayer = rememberGraphicsLayer()
+            val blurState = rememberCoreBlurState(
+                enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                drawInvalidationReader = {
+                    listState.firstVisibleItemIndex
+                    listState.firstVisibleItemScrollOffset
+                },
+            )
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(
-                        if (recordForBlur) {
-                            Modifier.drawWithContent {
-                                contentLayer.record {
-                                    this@drawWithContent.drawContent()
-                                }
-                                drawLayer(contentLayer)
-                            }
-                        } else {
-                            Modifier
-                        }
-                    )
+                    .coreBlurSource(blurState)
             ) {
                 content(headerHeightDp)
             }
 
-            if (statusBarHeight > 0.dp) {
-                val statusBarFadeBrush = remember {
-                    val fadeStart = 0.35f
-                    val steps = 10
+            if (topBarHeight > 0.dp) {
+                val blurBarHeight = topBarHeight
+                val fadeStart = remember(statusBarHeight, blurBarHeight) {
+                    (statusBarHeight / blurBarHeight).coerceIn(0.25f, 0.55f)
+                }
+                val topBarFadeBrush = remember(fadeStart) {
+                    val steps = 16
                     val stops = buildList {
                         add(0.0f to Color.Black)
                         add(fadeStart to Color.Black)
@@ -229,50 +252,47 @@ fun NewScreenLayout(
                     Brush.verticalGradient(*stops)
                 }
 
+                val topBarBlurStyle = remember(colorPalette.mainBackground, colorPalette.isDark) {
+                    CoreBlurStyle(
+                        blurRadius = 24.dp,
+                        tint = colorPalette.mainBackground.copy(
+                            alpha = if (colorPalette.isDark) 0.44f else 0.56f,
+                        ),
+                        fallbackTint = colorPalette.mainBackground.copy(
+                            alpha = if (colorPalette.isDark) 0.86f else 0.90f,
+                        ),
+                        saturation = 1.65f,
+                        noiseAlpha = if (colorPalette.isDark) 0.025f else 0.020f,
+                        borderAlpha = 0f,
+                        borderWidth = 0.dp,
+                        shadowElevation = 0.dp,
+                        downsampleFactor = 0.5f,
+                    )
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(statusBarHeight + 28.dp)
+                        .height(blurBarHeight)
                         .graphicsLayer {
+                            alpha = topBarScrimAlpha
                             compositingStrategy = CompositingStrategy.Offscreen
                         }
                         .drawWithContent {
                             drawContent()
                             drawRect(
-                                brush = statusBarFadeBrush,
+                                brush = topBarFadeBrush,
                                 blendMode = BlendMode.DstIn,
                             )
                         }
                 ) {
-                    if (recordForBlur) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clipToBounds()
-                                .blur(
-                                    radius = 20.dp,
-                                    edgeTreatment = BlurredEdgeTreatment.Rectangle,
-                                )
-                                .drawWithContent {
-                                    drawLayer(contentLayer)
-                                }
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    colorPalette.mainBackground.copy(alpha = 0.42f * topBarScrimAlpha)
-                                )
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    colorPalette.mainBackground.copy(alpha = 0.82f * topBarScrimAlpha)
-                                )
-                        )
-                    }
+                    CoreBlurBackdrop(
+                        shape = RectangleShape,
+                        state = blurState,
+                        style = topBarBlurStyle,
+                        fallbackBackground = colorPalette.mainBackground,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
 
@@ -282,64 +302,83 @@ fun NewScreenLayout(
                 topBarScrimAlpha,
             )
 
-            TopAppBar(
-                windowInsets = WindowInsets.statusBars,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent,
-                ),
-                navigationIcon = {
-                    onBackClick?.let {
-                        FilledIconButton(
-                            onClick = it,
-                            colors = IconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = colorPalette.iconColor,
-                                disabledContainerColor = colorPalette.iconColor,
-                                disabledContentColor = colorPalette.iconColor,
-                            )
-                        ) {
-                            Icon(
-                                painter = painterResource(backIcon),
-                                contentDescription = "Back",
-                                modifier = Modifier.size(18.dp),
-                                tint = colorPalette.iconColor,
-                            )
-                        }
-                    }
-                },
-                title = {
-                    AnimatedVisibility(
-                        visible = isAtTop,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                    ) {
-                        title?.invoke()
-                    }
-                },
-                actions = {
-                    actions()
-                    if (dropDownMenuContent != null) {
-                        Box(contentAlignment = Alignment.TopEnd) {
-                            IconButton(onClick = { showDropDown = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "More Options",
-                                    tint = topBarContentColor,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
+            val navButtonContentColor = Color.White
 
-                            CustomDropdownMenu(
-                                expanded = showDropDown,
-                                onDismissRequest = { showDropDown = false },
+            CompositionLocalProvider(LocalCoreBlurState provides blurState) {
+                TopAppBar(
+                    windowInsets = WindowInsets.statusBars,
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    ),
+                    navigationIcon = {
+                        onBackClick?.let {
+                            val backInteractionSource = remember { MutableInteractionSource() }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(48.dp),
                             ) {
-                                dropDownMenuContent { showDropDown = false }
+                                HeaderGlassButton(
+                                    shape = CircleShape,
+                                    interactionSource = backInteractionSource,
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    FilledIconButton(
+                                        onClick = it,
+                                        shape = CircleShape,
+                                        interactionSource = backInteractionSource,
+                                        colors = IconButtonColors(
+                                            containerColor = Color.Transparent,
+                                            contentColor = navButtonContentColor,
+                                            disabledContainerColor = Color.Transparent,
+                                            disabledContentColor = navButtonContentColor,
+                                        ),
+                                        modifier = Modifier.fillMaxSize(),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(backIcon),
+                                            contentDescription = "Back",
+                                            modifier = Modifier.size(18.dp),
+                                            tint = navButtonContentColor,
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
-                },
-            )
+                    },
+                    title = {
+                        AnimatedVisibility(
+                            visible = isAtTop,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                        ) {
+                            title?.invoke()
+                        }
+                    },
+                    actions = {
+                        actions(topBarScrimAlpha)
+                        if (dropDownMenuContent != null) {
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                IconButton(onClick = { showDropDown = true }) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "More Options",
+                                        tint = topBarContentColor,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+
+                                CustomDropdownMenu(
+                                    expanded = showDropDown,
+                                    onDismissRequest = { showDropDown = false },
+                                ) {
+                                    dropDownMenuContent { showDropDown = false }
+                                }
+                            }
+                        }
+                    },
+                )
+            }
         }
     }
 }
@@ -360,7 +399,7 @@ fun NewScreenHeader(
     val thumbnailRequest = rememberThumbnailRequest(
         url = thumbnailUrl,
         cacheKey = thumbnailCacheKey,
-        crossfade = true,
+        crossfade = false,
     )
 
     val blurMaskBrush = remember {

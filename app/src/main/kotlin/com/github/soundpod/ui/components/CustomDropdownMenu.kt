@@ -1,5 +1,6 @@
 package com.github.soundpod.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDp
@@ -7,6 +8,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,15 +22,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenuItem as Material3DropdownMenuItem
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.currentCompositionLocalContext
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -42,6 +48,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -55,7 +64,14 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.github.core.ui.ColorPalette
 import com.github.core.ui.LocalAppearance
+import com.github.core.visuals.CoreBlurBackdrop
+import com.github.core.visuals.CoreBlurDefaults
+import com.github.core.visuals.CoreBlurStyle
+import com.github.core.visuals.LocalCoreBlurOverlayHost
+import kotlin.math.roundToInt
+import androidx.compose.material3.DropdownMenuItem as Material3DropdownMenuItem
 
 private val MenuCornerRadius = 18.dp
 private val MenuCornerShape = RoundedCornerShape(MenuCornerRadius)
@@ -66,6 +82,39 @@ private val ExpandSpringSpec = spring(
 )
 private val StandardPopupTweenFloat = tween<Float>(300, easing = LinearOutSlowInEasing)
 private val StandardPopupTweenDp = tween<Dp>(300, easing = LinearOutSlowInEasing)
+
+private fun menuGlassBlurStyle(
+    colorPalette: ColorPalette,
+    shadowElevation: Dp,
+): CoreBlurStyle = if (colorPalette.isDark) {
+    CoreBlurStyle(
+        blurRadius = 26.dp,
+        tint = colorPalette.boxColor.copy(alpha = 0.60f),
+        fallbackTint = colorPalette.boxColor,
+        saturation = 1.65f,
+        noiseAlpha = 0.025f,
+        borderColorTop = Color.White.copy(alpha = 0.28f),
+        borderColorBottom = Color.White.copy(alpha = 0.08f),
+        borderAlpha = 1f,
+        borderWidth = 0.8.dp,
+        shadowElevation = shadowElevation,
+        downsampleFactor = 0.5f,
+    )
+} else {
+    CoreBlurStyle(
+        blurRadius = 26.dp,
+        tint = colorPalette.boxColor.copy(alpha = 0.72f),
+        fallbackTint = colorPalette.boxColor,
+        saturation = 1.65f,
+        noiseAlpha = 0.020f,
+        borderColorTop = Color.White.copy(alpha = 0.75f),
+        borderColorBottom = Color.Black.copy(alpha = 0.08f),
+        borderAlpha = 0.90f,
+        borderWidth = 0.8.dp,
+        shadowElevation = shadowElevation,
+        downsampleFactor = 0.5f,
+    )
+}
 
 @Stable
 class CustomDropdownMenuScope internal constructor(
@@ -101,6 +150,32 @@ class CustomDropdownMenuScope internal constructor(
     }
 }
 
+/**
+ * Places this menu within the full-screen overlay host, clamping inside finite bounds and
+ * avoiding unbounded dimensions if an ancestor queries intrinsic measurements.
+ */
+private fun Modifier.placeInOverlayHost(
+    anchor: IntRect,
+    alignRightEdgeToAnchor: Boolean,
+    rightPadPx: Int = 0,
+    topPadPx: Int = 0,
+): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    val hostWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
+    val hostHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else placeable.height
+    val rawX = if (alignRightEdgeToAnchor) {
+        (anchor.right + rightPadPx) - placeable.width
+    } else {
+        anchor.left
+    }
+    val rawY = anchor.top - topPadPx
+    val x = rawX.coerceIn(0, (hostWidth - placeable.width).coerceAtLeast(0))
+    val y = rawY.coerceIn(0, (hostHeight - placeable.height).coerceAtLeast(0))
+    layout(hostWidth, hostHeight) {
+        placeable.place(x, y)
+    }
+}
+
 @Composable
 fun CustomDropdownMenu(
     expanded: Boolean,
@@ -117,6 +192,7 @@ fun CustomDropdownMenu(
 ) {
     val (colorPalette) = LocalAppearance.current
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val overlayHost = LocalCoreBlurOverlayHost.current
 
     val transitionState = remember { MutableTransitionState(initialState = false) }
     transitionState.targetState = expanded
@@ -125,6 +201,306 @@ fun CustomDropdownMenu(
         val transition =
             rememberTransition(transitionState = transitionState, label = "PopupTransition")
 
+        if (overlayHost != null) {
+            BackHandler(enabled = expanded) {
+                currentOnDismissRequest()
+            }
+
+            val menuId = remember { Any() }
+            val locals = currentCompositionLocalContext
+            var anchorBounds by remember { mutableStateOf<IntRect?>(null) }
+
+            Layout(
+                content = {},
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    val parent = coords.parentLayoutCoordinates?.takeIf { it.isAttached }
+                        ?: return@onGloballyPositioned
+                    val host = overlayHost.hostCoordinates?.takeIf { it.isAttached }
+                        ?: return@onGloballyPositioned
+                    val box = host.localBoundingBoxOf(parent, clipBounds = false)
+                    anchorBounds = IntRect(
+                        left = box.left.roundToInt(),
+                        top = box.top.roundToInt(),
+                        right = box.right.roundToInt(),
+                        bottom = box.bottom.roundToInt(),
+                    )
+                },
+            ) { _, _ ->
+                layout(0, 0) {}
+            }
+
+            val overlayContent: @Composable () -> Unit = if (expandFromAnchor) {
+                val density = LocalDensity.current
+                val progressState = transition.animateFloat(
+                    transitionSpec = { ExpandSpringSpec },
+                    label = "AnchorMenuExpandProgress",
+                ) { if (it) 1f else 0f }
+
+                val startColor =
+                    if (anchorColor == Color.Unspecified) colorPalette.boxColor else anchorColor
+                val startPad = 16.dp
+                val topPad = 8.dp
+                val endPad = 6.dp
+                val bottomPad = 16.dp
+
+                val endPadPx = with(density) { endPad.roundToPx() }
+                val topPadPx = with(density) { topPad.roundToPx() }
+                val anchorWidthPx = with(density) { anchorSize.width.toPx() }
+                val anchorHeightPx = with(density) { anchorSize.height.toPx() }
+                val targetCornerPx = with(density) { MenuCornerRadius.toPx() }
+                val maxContentSlidePx = with(density) { 10.dp.toPx() }
+
+                val anchorCorners = remember(anchorWidthPx, anchorHeightPx, anchorShape, density) {
+                    val anchorRectSize = Size(anchorWidthPx, anchorHeightPx)
+                    val cornerShape = anchorShape as? CornerBasedShape
+                    val defaultRadius = anchorHeightPx * 0.5f
+                    floatArrayOf(
+                        cornerShape?.topStart?.toPx(anchorRectSize, density) ?: defaultRadius,
+                        cornerShape?.topEnd?.toPx(anchorRectSize, density) ?: defaultRadius,
+                        cornerShape?.bottomEnd?.toPx(anchorRectSize, density) ?: defaultRadius,
+                        cornerShape?.bottomStart?.toPx(anchorRectSize, density) ?: defaultRadius,
+                    )
+                }
+
+                val morphShape = remember(
+                    anchorWidthPx,
+                    anchorHeightPx,
+                    anchorCorners,
+                    targetCornerPx,
+                    progressState,
+                ) {
+                    object : Shape {
+                        override fun createOutline(
+                            size: Size,
+                            layoutDirection: LayoutDirection,
+                            density: Density,
+                        ): Outline {
+                            val rawProgress = progressState.value
+                            val minW = anchorWidthPx.coerceAtMost(size.width)
+                            val minH = anchorHeightPx.coerceAtMost(size.height)
+                            val sizeT = rawProgress.coerceIn(0f, 1.04f)
+                            val currentW = lerp(minW, size.width, sizeT).coerceIn(minW, size.width)
+                            val currentH =
+                                lerp(minH, size.height, sizeT).coerceIn(minH, size.height)
+                            val cornerT = rawProgress.coerceIn(0f, 1f)
+
+                            return Outline.Rounded(
+                                RoundRect(
+                                    rect = Rect(
+                                        left = size.width - currentW,
+                                        top = 0f,
+                                        right = size.width,
+                                        bottom = currentH,
+                                    ),
+                                    topLeft = CornerRadius(
+                                        lerp(anchorCorners[0], targetCornerPx, cornerT)
+                                    ),
+                                    topRight = CornerRadius(
+                                        lerp(anchorCorners[1], targetCornerPx, cornerT)
+                                    ),
+                                    bottomRight = CornerRadius(
+                                        lerp(anchorCorners[2], targetCornerPx, cornerT)
+                                    ),
+                                    bottomLeft = CornerRadius(
+                                        lerp(anchorCorners[3], targetCornerPx, cornerT)
+                                    ),
+                                )
+                            )
+                        }
+                    }
+                }
+
+                val startStyle = remember(startColor) {
+                    CoreBlurStyle(
+                        blurRadius = 26.dp,
+                        tint = startColor,
+                        fallbackTint = startColor,
+                        saturation = 1.65f,
+                        noiseAlpha = 0.025f,
+                        borderColorTop = Color.White.copy(alpha = 0.36f),
+                        borderColorBottom = Color.White.copy(alpha = 0.08f),
+                        borderAlpha = 1f,
+                        borderWidth = 0.8.dp,
+                        shadowElevation = 0.dp,
+                        downsampleFactor = 0.5f,
+                    )
+                }
+                val endStyle = remember(colorPalette) {
+                    menuGlassBlurStyle(colorPalette = colorPalette, shadowElevation = 8.dp)
+                }
+
+                val morphMenu: @Composable () -> Unit = {
+                    val anchor = anchorBounds
+                    if (anchor != null) {
+                        Box(
+                            modifier = Modifier.placeInOverlayHost(
+                                anchor = anchor,
+                                alignRightEdgeToAnchor = true,
+                                rightPadPx = endPadPx,
+                                topPadPx = topPadPx,
+                            )
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(
+                                    start = startPad,
+                                    top = topPad,
+                                    end = endPad,
+                                    bottom = bottomPad,
+                                )
+                            ) {
+                                val menuInteraction = remember { MutableInteractionSource() }
+                                val currentStyle = CoreBlurDefaults.lerpStyle(
+                                    startStyle,
+                                    endStyle,
+                                    progressState.value.coerceIn(0f, 1f),
+                                )
+                                CoreBlurBackdrop(
+                                    shape = morphShape,
+                                    style = currentStyle,
+                                    fallbackBackground = colorPalette.mainBackground,
+                                    modifier = modifier
+                                        .width(IntrinsicSize.Max)
+                                        .defaultMinSize(
+                                            minWidth = anchorSize.width,
+                                            minHeight = anchorSize.height,
+                                        )
+                                        .clickable(
+                                            interactionSource = menuInteraction,
+                                            indication = null,
+                                        ) {},
+                                ) {
+                                    Column(
+                                        modifier = Modifier.graphicsLayer {
+                                            val p = progressState.value
+                                            alpha = ((p - 0.16f) / 0.60f).coerceIn(0f, 1f)
+                                            translationY =
+                                                (1f - p.coerceIn(0f, 1f)) * (-maxContentSlidePx)
+                                        }
+                                    ) {
+                                        val scope = remember(this) {
+                                            CustomDropdownMenuScope(
+                                                columnScope = this,
+                                                onDismissRequest = { currentOnDismissRequest() },
+                                            )
+                                        }
+                                        scope.content()
+                                    }
+
+                                    if (anchorIcon != null) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(anchorSize)
+                                                .graphicsLayer {
+                                                    alpha = (1f - (progressState.value * 3.5f))
+                                                        .coerceIn(0f, 1f)
+                                                }
+                                        ) {
+                                            anchorIcon()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                morphMenu
+            } else {
+                val scaleState = transition.animateFloat(
+                    transitionSpec = { StandardPopupTweenFloat },
+                    label = "PopupScale",
+                ) { if (it) 1f else 0.8f }
+
+                val alphaState = transition.animateFloat(
+                    transitionSpec = { StandardPopupTweenFloat },
+                    label = "PopupAlpha",
+                ) { if (it) 1f else 0f }
+
+                val elevationState = transition.animateDp(
+                    transitionSpec = { StandardPopupTweenDp },
+                    label = "PopupElevation",
+                ) { if (it) 8.dp else 0.dp }
+
+                val standardMenu: @Composable () -> Unit = {
+                    val anchor = anchorBounds
+                    if (anchor != null) {
+                        Box(
+                            modifier = Modifier.placeInOverlayHost(
+                                anchor = anchor,
+                                alignRightEdgeToAnchor = false,
+                            )
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(top = topPadding, end = endPadding)
+                            ) {
+                                val menuInteraction = remember { MutableInteractionSource() }
+                                Box(
+                                    modifier = Modifier.graphicsLayer {
+                                        transformOrigin = TransformOrigin(1f, 0f)
+                                        scaleX = scaleState.value
+                                        scaleY = scaleState.value
+                                        alpha = alphaState.value
+                                    }
+                                ) {
+                                    CoreBlurBackdrop(
+                                        shape = MenuCornerShape,
+                                        style = menuGlassBlurStyle(
+                                            colorPalette = colorPalette,
+                                            shadowElevation = elevationState.value,
+                                        ),
+                                        fallbackBackground = colorPalette.mainBackground,
+                                        modifier = modifier
+                                            .width(IntrinsicSize.Max)
+                                            .clickable(
+                                                interactionSource = menuInteraction,
+                                                indication = null,
+                                            ) {},
+                                    ) {
+                                        Column {
+                                            val scope = remember(this) {
+                                                CustomDropdownMenuScope(
+                                                    columnScope = this,
+                                                    onDismissRequest = {
+                                                        currentOnDismissRequest()
+                                                    },
+                                                )
+                                            }
+                                            scope.content()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                standardMenu
+            }
+
+            SideEffect {
+                overlayHost.upsertOverlay(
+                    id = menuId,
+                    locals = locals,
+                    onDismiss = { currentOnDismissRequest() },
+                    content = overlayContent,
+                )
+            }
+
+            DisposableEffect(overlayHost, menuId) {
+                overlayHost.upsertOverlay(
+                    id = menuId,
+                    locals = locals,
+                    onDismiss = { currentOnDismissRequest() },
+                    content = overlayContent,
+                )
+                onDispose {
+                    overlayHost.removeOverlay(menuId)
+                }
+            }
+            return
+        }
+
+        // Fallback Popup path when rendered outside CoreBlurOverlayHost
         if (expandFromAnchor) {
             val density = LocalDensity.current
             val progressState = transition.animateFloat(
@@ -244,7 +620,8 @@ fun CustomDropdownMenu(
                             .graphicsLayer {
                                 shape = morphShape
                                 clip = true
-                                shadowElevation = maxElevationPx * progressState.value.coerceIn(0f, 1f)
+                                shadowElevation =
+                                    maxElevationPx * progressState.value.coerceIn(0f, 1f)
                             }
                             .drawBehind {
                                 drawRect(
