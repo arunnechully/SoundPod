@@ -207,7 +207,7 @@
     <string name="seamless_update">Sorunsuz Güncelleme</string>
     <string name="seamless_update_description">Güncellemeleri doğrudan uygulamadan yükle</string>
     <string name="enable_seamless_update">Sorunsuz Güncellemeler Etkinleştirilsin mi?</string>
-    <string name="enable_seamless_update_description">Güncellemeleri uygulama içinden yüklemek için SoundPod\'un bilinmeyen uygulamaları yükleme iznine ihtiyacı vardır.\nAksi takdirde güncellemeler İndirilenler klasörünüze kaydedilir.</string>
+    <string name="enable_seamless_update_description">To install updates internally, SoundPod needs permission to install unknown apps.\nOtherwise, updates will be saved to your Downloads folder.</string>
     <string name="permissions">İzinler</string>
     <string name="notifications">Bildirimler</string>
     <string name="update_now">Şimdi Güncelle</string>
@@ -279,8 +279,8 @@
     <string name="update_channel_beta">Beta (Erken erişim)</string>
     <string name="update_channel_nightly">Nightly</string>
     <string name="player_style">Oynatıcı Stili</string>
-    <string name="home_style">Ana ekran stili</string>
-    <string name="home_screen">Ana ekran</string>
+    <string name="home_style">Tab Style</string>
+    <string name="home_screen">Home Screen Tabs</string>
     <string name="track_details">Parça ayrıntıları</string>
     <string name="album">Albüm</string>
     <string name="clear_image_cache">Görsel önbelleğini temizlemek istediğinizden emin misiniz? Bu işlem geri alınamaz.</string>
@@ -307,7 +307,7 @@
     <string name="results">Sonuçlar</string>
     <string name="track_title">Parça başlığı</string>
     <string name="play">Çal</string>
-    <string name="play_all">Tümünü oynat</string>
+    <string name="play_all" tools:ignore="MissingTranslation">Tümünü oynat</string>
     <string name="following_remix">Takip Edilenler Remix</string>
     <string name="no_artists_followed">Takip edilen sanatçı yok</string>
     <string name="follow_artists_description">Kişiselleştirilmiş bir Remix ve güncellemeler almak için sanatçıları takip edin</string>
@@ -344,7 +344,7 @@
     <string name="download_success">%s başarıyla indirildi</string>
     <string name="download_failed">%1$s indirilemedi: %2$s</string>
     <string name="update_notification_description">Yeni bir güncelleme mevcut olduğunda bildirimler</string>
-    <string name="update_channel_name">Uygulama güncellemeleri</string>
+    <string name="update_channel_name">App updates</string>
     <string name="update_ready">Sürüm %s indirilmeye hazır.</string>
     <string name="wikipedia_attribution">Creative Commons Attribution CC-BY-SA 3.0 kapsamında Wikipedia\'dan</string>
     <string name="accent_color_discription">Tercih ettiğiniz vurgu rengini seçin</string>
