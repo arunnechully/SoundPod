@@ -16,8 +16,10 @@ import com.github.soundpod.models.Album
 import com.github.soundpod.models.Artist
 import com.github.soundpod.models.Playlist
 import com.github.soundpod.models.SongPlaylistMap
+import com.github.soundpod.utils.ScreenCache
 import com.github.soundpod.utils.asMediaItem
 import com.github.soundpod.utils.completed
+import com.github.soundpod.utils.isMixBrowseId
 import com.github.soundpod.withDbTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -180,7 +182,8 @@ object YouTubeLibrarySyncManager {
 
     private suspend fun syncLikedSongs(): Int {
         _syncState.value = _syncState.value.copy(statusMessage = "Syncing liked songs...")
-        val page = Innertube.playlistPage("VLLM")?.completed()?.getOrNull() ?: return 0
+        val page =
+            Innertube.playlistPage("VLLM")?.completed(maxPages = 100)?.getOrNull() ?: return 0
         val items = page.songsPage?.items.orEmpty().filter { it.key.isNotBlank() }
         if (items.isEmpty()) return 0
 
@@ -222,6 +225,33 @@ object YouTubeLibrarySyncManager {
                 statusMessage = "Syncing playlist ${idx + 1}/${eligible.size}: $fallbackName"
             )
 
+            if (browseId.isMixBrowseId()) {
+                ScreenCache.savePlaylistThumbnail(browseId, playlistItem.thumbnail?.url)
+                withDbTransaction {
+                    val existingPlaylist = db.playlistMatchingBrowseId(browseId).first()
+                    val playlistId = if (existingPlaylist != null) {
+                        // Keep dynamic mixes online-only by clearing any previously synced songs.
+                        db.clearPlaylist(existingPlaylist.id)
+                        if (existingPlaylist.browseId.isNullOrBlank()) {
+                            db.update(existingPlaylist.copy(browseId = browseId))
+                        }
+                        existingPlaylist.id
+                    } else {
+                        db.insert(
+                            Playlist(
+                                name = fallbackName,
+                                browseId = browseId
+                            )
+                        )
+                    }
+                    if (playlistId > 0L) {
+                        syncedPlaylists++
+                    }
+                }
+                _syncState.value = _syncState.value.copy(playlistsCount = syncedPlaylists)
+                continue
+            }
+
             val fullPage = runCatching {
                 Innertube.playlistPage(browseId)?.completed()?.getOrNull()
             }.getOrNull()
@@ -233,8 +263,7 @@ object YouTubeLibrarySyncManager {
             }
 
             withDbTransaction {
-                val existingPlaylist = db.playlist(browseId).first()
-                    ?: db.playlist(browseId.removePrefix("VL")).first()
+                val existingPlaylist = db.playlistMatchingBrowseId(browseId).first()
                 val playlistId = if (existingPlaylist != null) {
                     existingPlaylist.id
                 } else {

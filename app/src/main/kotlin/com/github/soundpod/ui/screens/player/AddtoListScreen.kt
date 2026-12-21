@@ -58,9 +58,10 @@ fun AddToListScreen() {
     val noPlaylistsYetMessage = stringResource(R.string.playlist_place_holder)
     val noSongPlayingMessage = stringResource(R.string.no_song_playing)
 
-    val playlists by remember {
+    val rawPlaylists by remember {
         db.playlistPreviews(PlaylistSortBy.DateAdded, SortOrder.Descending)
     }.collectAsState(initial = emptyList(), context = Dispatchers.IO)
+    val playlists = remember(rawPlaylists) { rawPlaylists.filterNot { it.isOnlineMix } }
 
     var isCreatingNewPlaylist by rememberSaveable { mutableStateOf(false) }
 

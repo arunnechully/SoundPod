@@ -35,19 +35,20 @@ import com.github.core.ui.LocalAppearance
 import com.github.soundpod.R
 import com.github.soundpod.enums.BuiltInPlaylist
 import com.github.soundpod.ui.components.ClassicHorizontalTabs
+import com.github.soundpod.ui.components.TabItem
 import com.github.soundpod.ui.components.common.SettingsCard
 import com.github.soundpod.ui.components.common.StaticScreenLayout
-import com.github.soundpod.ui.components.TabItem
 import com.github.soundpod.ui.navigation.Routes
-import com.github.soundpod.ui.screens.home.HomeFavorites
 import com.github.soundpod.ui.screens.home.FollowingScreen
 import com.github.soundpod.ui.screens.home.HomeAlbums
 import com.github.soundpod.ui.screens.home.HomeArtistList
+import com.github.soundpod.ui.screens.home.HomeFavorites
 import com.github.soundpod.ui.screens.home.HomePlaylists
 import com.github.soundpod.ui.screens.home.HomeSongs
 import com.github.soundpod.ui.screens.home.QuickPicks
 import com.github.soundpod.utils.HomeTab
 import com.github.soundpod.utils.appearanceUpdatedKey
+import com.github.soundpod.utils.isMixBrowseId
 import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.updateAvailableKey
 
@@ -200,7 +201,12 @@ fun SoundPodHome(
                             }
                         },
                         onPlaylistClick = { playlist ->
-                            navController.navigate(route = Routes.LocalPlaylist(id = playlist.id))
+                            val mixBrowseId = playlist.browseId?.takeIf { it.isMixBrowseId() }
+                            if (mixBrowseId != null) {
+                                navController.navigate(route = Routes.Playlist(id = mixBrowseId))
+                            } else {
+                                navController.navigate(route = Routes.LocalPlaylist(id = playlist.id))
+                            }
                         }
                     )
                 }

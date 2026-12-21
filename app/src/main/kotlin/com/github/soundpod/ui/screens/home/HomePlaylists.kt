@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -27,6 +30,8 @@ import com.github.soundpod.enums.PlaylistSortBy
 import com.github.soundpod.enums.SortOrder
 import com.github.soundpod.models.Playlist
 import com.github.soundpod.ui.components.FavoritesCard
+import com.github.soundpod.ui.components.common.IconSource
+import com.github.soundpod.utils.ScreenCache
 import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.playlistSortByKey
 import com.github.soundpod.utils.playlistSortOrderKey
@@ -93,17 +98,49 @@ fun HomePlaylists(
             items = viewModel.items,
             key = { it.playlist.id }
         ) { playlistPreview ->
-            FavoritesCard(
-                modifier = Modifier.animateItem(),
-                title = playlistPreview.playlist.name,
-                thumbnailUrls = playlistPreview.thumbnails.filterNotNull(),
-                subtitle = pluralStringResource(
-                    id = R.plurals.number_of_songs,
-                    count = playlistPreview.songCount,
-                    playlistPreview.songCount
-                ),
-                onClick = { onPlaylistClick(playlistPreview.playlist) }
-            )
+            if (playlistPreview.isOnlineMix) {
+                val mixBrowseId = playlistPreview.browseId
+                val cachedThumb = remember(mixBrowseId) {
+                    mixBrowseId?.let(ScreenCache::loadPlaylistThumbnail)
+                }
+                val thumbnailUrls = remember(playlistPreview.thumbnails, cachedThumb) {
+                    playlistPreview.thumbnails.filterNotNull()
+                        .ifEmpty { listOfNotNull(cachedThumb) }
+                }
+                val thumbnailCacheKeys =
+                    remember(playlistPreview.thumbnails, cachedThumb, mixBrowseId) {
+                        if (playlistPreview.thumbnails.all { it == null } && cachedThumb != null && mixBrowseId != null) {
+                            listOf(ThumbnailCache.playlistKey(mixBrowseId))
+                        } else {
+                            emptyList()
+                        }
+                    }
+                FavoritesCard(
+                    modifier = Modifier.animateItem(),
+                    title = playlistPreview.playlist.name,
+                    icon = if (thumbnailUrls.isEmpty()) {
+                        IconSource.Vector(Icons.AutoMirrored.Outlined.QueueMusic)
+                    } else {
+                        null
+                    },
+                    thumbnailUrls = thumbnailUrls,
+                    thumbnailCacheKeys = thumbnailCacheKeys,
+                    subtitle = stringResource(id = R.string.online_mix),
+                    onClick = { onPlaylistClick(playlistPreview.playlist) }
+                )
+            } else {
+                FavoritesCard(
+                    modifier = Modifier.animateItem(),
+                    title = playlistPreview.playlist.name,
+                    thumbnailUrls = playlistPreview.thumbnails.filterNotNull(),
+                    subtitle = pluralStringResource(
+                        id = R.plurals.number_of_songs,
+                        count = playlistPreview.songCount,
+                        playlistPreview.songCount
+                    ),
+                    onClick = { onPlaylistClick(playlistPreview.playlist) }
+                )
+            }
         }
     }
 }

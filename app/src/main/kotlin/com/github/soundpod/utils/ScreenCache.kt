@@ -55,4 +55,17 @@ object ScreenCache {
             remove("${key}_time")
         }
     }
+
+    fun savePlaylistThumbnail(browseId: String, thumbnailUrl: String?) {
+        val cleanUrl = thumbnailUrl?.takeIf { it.isNotBlank() } ?: return
+        val normalizedId = browseId.normalizePlaylistBrowseId() ?: return
+        preferences.edit {
+            putString("playlist_thumb_$normalizedId", cleanUrl)
+        }
+    }
+
+    fun loadPlaylistThumbnail(browseId: String): String? {
+        val normalizedId = browseId.normalizePlaylistBrowseId() ?: return null
+        return preferences.getString("playlist_thumb_$normalizedId", null)
+    }
 }

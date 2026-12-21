@@ -11,6 +11,8 @@ import com.github.innertube.requests.playlistPageContinuation
 import com.github.innertube.utils.plus
 import com.github.soundpod.models.Album
 import com.github.soundpod.models.Song
+import java.io.IOException
+import java.nio.channels.UnresolvedAddressException
 
 private val AUTHOR_JOINER_WORDS = setOf("&", "and", "x", "×", "feat.", "ft.")
 private val AUTHOR_SEPARATOR_SYMBOLS = setOf("/", "•", "·", "∙")
@@ -145,22 +147,89 @@ fun Song.asMediaItemWithAlbum(album: Album?): MediaItem = MediaItem.Builder()
 
 fun formatAsDuration(millis: Long) = DateUtils.formatElapsedTime(millis / 1000).removePrefix("0")
 
-suspend fun Result<Innertube.PlaylistOrAlbumPage>.completed(): Result<Innertube.PlaylistOrAlbumPage>? {
-    var playlistPage = getOrNull() ?: return null
+private const val DEFAULT_PLAYLIST_CONTINUATION_PAGES = 50
 
-    while (playlistPage.songsPage?.continuation != null) {
-        val continuation = playlistPage.songsPage?.continuation!!
-        val otherPlaylistPageResult =
-            Innertube.playlistPageContinuation(continuation = continuation) ?: break
+fun String?.normalizePlaylistBrowseId(): String? {
+    val trimmed = this?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val extracted = if (trimmed.contains("list=")) {
+        trimmed.substringAfter("list=").substringBefore("&")
+    } else {
+        trimmed
+    }
+    return extracted.removePrefix("VL").takeIf { it.isNotEmpty() }
+}
 
-        if (otherPlaylistPageResult.isFailure) break
+/**
+ * Returns true for dynamic/infinite YouTube Music radio & mix playlists (e.g. RDMM, RDAT,
+ * RDTMAK, RDEM, RDAM, RDQM), while keeping finite curated RDCLAK playlists eligible for sync.
+ */
+fun String?.isMixBrowseId(): Boolean {
+    val rawId = normalizePlaylistBrowseId() ?: return false
+    return rawId.startsWith("RD", ignoreCase = true) &&
+            !rawId.startsWith("RDCLAK", ignoreCase = true)
+}
 
-        otherPlaylistPageResult.getOrNull()?.let { otherSongsPage ->
-            playlistPage = playlistPage.copy(songsPage = playlistPage.songsPage + otherSongsPage)
+fun Throwable?.isNetworkError(): Boolean {
+    var current = this
+    val visited = HashSet<Throwable>()
+    while (current != null && visited.add(current)) {
+        if (current is IOException || current is UnresolvedAddressException) {
+            return true
         }
+        val className = current::class.simpleName.orEmpty()
+        if (className.contains("Timeout", ignoreCase = true) ||
+            className.contains("Connect", ignoreCase = true) ||
+            className.contains("Network", ignoreCase = true)
+        ) {
+            return true
+        }
+        current = current.cause
+    }
+    return false
+}
+
+/**
+ * Fetches remaining playlist/album continuation pages up to [maxPages], stopping early on
+ * null responses, failures, repeated continuation tokens, or lack of forward progress.
+ */
+suspend fun Innertube.PlaylistOrAlbumPage.completeSongsPages(
+    maxPages: Int = DEFAULT_PLAYLIST_CONTINUATION_PAGES,
+    fetchContinuation: suspend (String) -> Result<Innertube.ItemsPage<Innertube.SongItem>?>? = { token ->
+        Innertube.playlistPageContinuation(continuation = token)
+    },
+    onPageUpdated: (suspend (Innertube.PlaylistOrAlbumPage) -> Unit)? = null,
+): Innertube.PlaylistOrAlbumPage {
+    var playlistPage = this
+    val seenContinuations = HashSet<String>()
+    var pagesFetched = 0
+
+    while (pagesFetched < maxPages) {
+        val continuation = playlistPage.songsPage?.continuation ?: break
+        if (!seenContinuations.add(continuation)) break
+
+        val otherResult = fetchContinuation(continuation) ?: break
+        if (otherResult.isFailure) break
+
+        val otherSongsPage = otherResult.getOrNull() ?: break
+        val previousSize = playlistPage.songsPage?.items?.size ?: 0
+        val mergedSongsPage = playlistPage.songsPage + otherSongsPage
+        playlistPage = playlistPage.copy(songsPage = mergedSongsPage)
+        pagesFetched++
+        onPageUpdated?.invoke(playlistPage)
+
+        val newSize = mergedSongsPage.items?.size ?: 0
+        if (newSize <= previousSize && mergedSongsPage.continuation == continuation) break
+        if (otherSongsPage.items.isNullOrEmpty() && mergedSongsPage.continuation == null) break
     }
 
-    return Result.success(playlistPage)
+    return playlistPage
+}
+
+suspend fun Result<Innertube.PlaylistOrAlbumPage>.completed(
+    maxPages: Int = DEFAULT_PLAYLIST_CONTINUATION_PAGES,
+): Result<Innertube.PlaylistOrAlbumPage>? {
+    val playlistPage = getOrNull() ?: return null
+    return Result.success(playlistPage.completeSongsPages(maxPages = maxPages))
 }
 
 // Removed `isAtLeastAndroid6` entirely since your minSdkVersion is >= 23

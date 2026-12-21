@@ -427,21 +427,26 @@ fun MediaItemMenu(
                 }
 
                 onAddToPlaylist?.let { onAddToPlaylist ->
-                    playlistPreviews.forEach { playlistPreview ->
-                        MenuEntry(
-                            icon = Icons.AutoMirrored.Outlined.QueueMusic,
-                            text = playlistPreview.playlist.name,
-                            secondaryText = pluralStringResource(
-                                id = R.plurals.number_of_songs,
-                                count = playlistPreview.songCount,
-                                playlistPreview.songCount
-                            ),
-                            onClick = {
-                                onDismiss()
-                                onAddToPlaylist(playlistPreview.playlist, playlistPreview.songCount)
-                            }
-                        )
-                    }
+                    playlistPreviews
+                        .filterNot { it.isOnlineMix }
+                        .forEach { playlistPreview ->
+                            MenuEntry(
+                                icon = Icons.AutoMirrored.Outlined.QueueMusic,
+                                text = playlistPreview.playlist.name,
+                                secondaryText = pluralStringResource(
+                                    id = R.plurals.number_of_songs,
+                                    count = playlistPreview.songCount,
+                                    playlistPreview.songCount
+                                ),
+                                onClick = {
+                                    onDismiss()
+                                    onAddToPlaylist(
+                                        playlistPreview.playlist,
+                                        playlistPreview.songCount
+                                    )
+                                }
+                            )
+                        }
                 }
             }
         } else {

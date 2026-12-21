@@ -62,6 +62,7 @@ import com.github.soundpod.ui.screens.home.HomePlaylists
 import com.github.soundpod.ui.screens.home.HomeSongs
 import com.github.soundpod.ui.screens.home.QuickPicks
 import com.github.soundpod.utils.HomeTab
+import com.github.soundpod.utils.isMixBrowseId
 import com.github.soundpod.utils.playlistSortByKey
 import com.github.soundpod.utils.playlistSortOrderKey
 import com.github.soundpod.utils.rememberPreference
@@ -290,7 +291,12 @@ fun SamsungHome(
                             }
                         },
                         onPlaylistClick = { playlist ->
-                            navController.navigate(route = Routes.LocalPlaylist(id = playlist.id))
+                            val mixBrowseId = playlist.browseId?.takeIf { it.isMixBrowseId() }
+                            if (mixBrowseId != null) {
+                                navController.navigate(route = Routes.Playlist(id = mixBrowseId))
+                            } else {
+                                navController.navigate(route = Routes.LocalPlaylist(id = playlist.id))
+                            }
                         }
                     )
                 }

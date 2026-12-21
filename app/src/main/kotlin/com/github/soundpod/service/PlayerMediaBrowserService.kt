@@ -100,6 +100,7 @@ class PlayerMediaBrowserService : MediaBrowserService(), ServiceConnection {
                     MediaId.PLAYLISTS -> db
                         .playlistPreviewsByDateAddedDesc()
                         .first()
+                        .filterNot { it.isOnlineMix }
                         .map { it.asBrowserMediaItem }
                         .toMutableList()
                         .apply {
