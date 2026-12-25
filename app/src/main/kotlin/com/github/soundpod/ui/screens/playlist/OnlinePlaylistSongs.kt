@@ -1,110 +1,197 @@
 package com.github.soundpod.ui.screens.playlist
 
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import com.github.core.ui.LocalAppearance
 import com.github.innertube.Innertube
-import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
-import com.github.soundpod.R
 import com.github.soundpod.db
-import com.github.soundpod.models.ActionInfo
 import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
 import com.github.soundpod.ui.components.ShimmerHost
-import com.github.soundpod.ui.components.SwipeToActionBox
 import com.github.soundpod.ui.items.ListItemPlaceholder
-import com.github.soundpod.ui.items.SongItem
+import com.github.soundpod.ui.screens.favorites.NewScreenHeader
 import com.github.soundpod.utils.asMediaItem
-import com.github.soundpod.utils.enqueue
 import com.github.soundpod.utils.forcePlayAtIndex
-
+import com.github.soundpod.utils.forcePlayFromBeginning
 
 @ExperimentalAnimationApi
 @UnstableApi
 @Composable
 fun OnlinePlaylistSongs(
+    headerHeightDp: Dp,
+    headerTitle: String,
+    headerSubtitle: String?,
+    thumbnailUrl: String?,
+    thumbnailCacheKey: String?,
     playlistPage: Innertube.PlaylistOrAlbumPage?,
+    isLoading: Boolean = false,
     isLoadingMore: Boolean = false,
+    thumbSizePx: Int,
+    listState: LazyListState,
     onLoadMore: () -> Unit = {},
     onGoToAlbum: (String) -> Unit,
     onGoToArtist: (String) -> Unit,
 ) {
+    val (colorPalette) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
-    val playerPadding = LocalPlayerPadding.current
+    val dividerColor = remember(colorPalette.text) { colorPalette.text.copy(alpha = 0.22f) }
 
     val blacklistedSongIds by remember { db.blacklistedSongIds() }.collectAsState(initial = emptyList())
     val blacklistedSet = remember(blacklistedSongIds) { blacklistedSongIds.toSet() }
 
-    val songs = (playlistPage?.songsPage?.items ?: emptyList()).filterNot { it.key in blacklistedSet }
+    val songs = remember(playlistPage, blacklistedSet) {
+        (playlistPage?.songsPage?.items ?: emptyList()).filterNot { it.key in blacklistedSet }
+    }
+    val mediaItems = remember(songs) { songs.map(Innertube.SongItem::asMediaItem) }
+    val songIds = remember(songs) { songs.map { it.key } }
+    val totalDurationSeconds = remember(songs) {
+        songs.sumOf { parseDurationSeconds(it.durationText) }
+    }
     val continuation = playlistPage?.songsPage?.continuation
 
-    androidx.compose.runtime.LaunchedEffect(playlistPage) {
-        songs.take(5).map(Innertube.SongItem::asMediaItem).let { mediaItems ->
-            binder?.preCacheManager?.preCache(mediaItems)
+    val allSongsDownloaded = rememberAllSongsDownloaded(songIds)
+    val (currentMediaId, isPlayerPlaying) = rememberCurrentPlayingState()
+
+    LaunchedEffect(playlistPage) {
+        mediaItems.take(5).let { items ->
+            binder?.preCacheManager?.preCache(items)
+        }
+    }
+
+    val openSongMenu: (MediaItem) -> Unit = { mediaItem ->
+        menuState.display {
+            NonQueuedMediaItemMenu(
+                onDismiss = menuState::hide,
+                mediaItem = mediaItem,
+                onGoToAlbum = onGoToAlbum,
+                onGoToArtist = onGoToArtist,
+            )
         }
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + playerPadding),
+        state = listState,
+        contentPadding = PaddingValues(bottom = 28.dp),
         modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        itemsIndexed(
-            items = songs,
-            key = { index, song -> "${song.key}_$index" }
-        ) { index, song ->
-            if (index >= songs.size - 5 && continuation != null && !isLoadingMore) {
-                androidx.compose.runtime.LaunchedEffect(index, continuation) {
-                    onLoadMore()
-                }
-            }
+        item(
+            key = "header",
+            contentType = "header",
+        ) {
+            NewScreenHeader(
+                headerHeightDp = headerHeightDp,
+                headerTitle = headerTitle,
+                headerSubtitle = headerSubtitle,
+                headerSummary = playlistSummaryText(
+                    songCount = songs.size,
+                    totalDurationSeconds = totalDurationSeconds,
+                ),
+                thumbnailUrl = thumbnailUrl,
+                thumbnailCacheKey = thumbnailCacheKey,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
 
-            SwipeToActionBox(
-                primaryAction = ActionInfo(
-                    onClick = {
-                        binder?.player?.enqueue(song.asMediaItem)
-                    },
-                    icon = Icons.AutoMirrored.Outlined.PlaylistPlay,
-                    description = R.string.enqueue
-                )
+        if (songs.isNotEmpty()) {
+            item(
+                key = "actions_row",
+                contentType = "actions",
             ) {
-                SongItem(
-                    song = song,
-                    onClick = {
-                        songs.map(Innertube.SongItem::asMediaItem).let { mediaItems ->
+                PlaylistActionsRow(
+                    allSongsDownloaded = allSongsDownloaded,
+                    dividerColor = dividerColor,
+                    onShuffle = {
+                        if (mediaItems.isNotEmpty()) {
                             binder?.stopRadio()
-                            binder?.player?.forcePlayAtIndex(mediaItems, index)
+                            binder?.player?.forcePlayFromBeginning(mediaItems.shuffled())
                         }
                     },
-                    onLongClick = {
-                        menuState.display {
-                            NonQueuedMediaItemMenu(
-                                onDismiss = menuState::hide,
-                                mediaItem = song.asMediaItem,
-                                onGoToAlbum = onGoToAlbum,
-                                onGoToArtist = onGoToArtist
-                            )
+                    onPlay = {
+                        if (mediaItems.isNotEmpty()) {
+                            binder?.stopRadio()
+                            binder?.player?.forcePlayFromBeginning(mediaItems)
                         }
-                    }
+                    },
+                    onDownload = {
+                        val downloadManager = binder?.downloadManager
+                        if (downloadManager != null) {
+                            mediaItems.forEach { item ->
+                                if (!downloadManager.isDownloaded(item.mediaId)) {
+                                    downloadManager.download(item)
+                                }
+                            }
+                        }
+                    },
                 )
             }
         }
 
-        if (playlistPage == null) {
+        itemsIndexed(
+            items = songs,
+            key = { index, song -> "${song.key}_$index" },
+            contentType = { _, _ -> "song" },
+        ) { index, song ->
+            if (index >= songs.size - 5 && continuation != null && !isLoadingMore) {
+                LaunchedEffect(index, continuation) {
+                    onLoadMore()
+                }
+            }
+
+            val mediaItem = mediaItems[index]
+            val subtitle = remember(song.authors) {
+                song.authors
+                    ?.mapNotNull { it.name?.trim()?.takeIf(String::isNotEmpty) }
+                    ?.joinToString(", ")
+                    .orEmpty()
+            }
+
+            Column(modifier = Modifier.animateItem()) {
+                PlaylistTrackRow(
+                    songId = song.key,
+                    title = song.info?.name.orEmpty(),
+                    subtitle = subtitle,
+                    thumbnailUrl = song.thumbnail?.url,
+                    thumbSizePx = thumbSizePx,
+                    isPlaying = isPlayerPlaying && currentMediaId == song.key,
+                    onClick = {
+                        binder?.stopRadio()
+                        binder?.player?.forcePlayAtIndex(mediaItems, index)
+                    },
+                    onLongClick = { openSongMenu(mediaItem) },
+                    onMoreClick = { openSongMenu(mediaItem) },
+                )
+                if (index < songs.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 76.dp, end = 16.dp),
+                        thickness = 0.8.dp,
+                        color = dividerColor,
+                    )
+                }
+            }
+        }
+
+        if (isLoading || playlistPage == null) {
             item(key = "loading") {
                 ShimmerHost {
                     repeat(8) {

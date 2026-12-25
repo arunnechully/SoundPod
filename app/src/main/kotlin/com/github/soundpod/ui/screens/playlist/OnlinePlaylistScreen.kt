@@ -4,23 +4,35 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButtonShapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,14 +46,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import com.github.core.ui.LocalAppearance
+import com.github.core.ui.adaptiveGlassColor
+import com.github.core.ui.adaptiveIconColor
+import com.github.core.ui.glassDarkFraction
 import com.github.innertube.Innertube
 import com.github.innertube.requests.playlistPage
 import com.github.innertube.requests.playlistPageContinuation
@@ -52,8 +72,10 @@ import com.github.soundpod.db
 import com.github.soundpod.models.Playlist
 import com.github.soundpod.models.SongPlaylistMap
 import com.github.soundpod.query
+import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.ui.components.TextFieldDialog
-import com.github.soundpod.ui.components.common.ParallaxScreenLayout
+import com.github.soundpod.ui.screens.favorites.HeaderGlassButton
+import com.github.soundpod.ui.screens.favorites.NewScreenLayout
 import com.github.soundpod.utils.ScreenCache
 import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.asMediaItem
@@ -70,6 +92,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import kotlin.math.roundToInt
 
 @UnstableApi
 @OptIn(ExperimentalFoundationApi::class, ExperimentalAnimationApi::class)
@@ -81,7 +104,12 @@ fun OnlinePlaylistScreen(
     onGoToArtist: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val (colorPalette) = LocalAppearance.current
+    val listState = rememberLazyListState()
+    val thumbSizePx = remember(density) {
+        with(density) { 56.dp.toPx() }.roundToInt().coerceAtLeast(1)
+    }
     val networkErrorText = stringResource(R.string.network_error)
     val genericErrorText = stringResource(R.string.home_error)
     val isMix = remember(browseId) { browseId.isMixBrowseId() }
@@ -201,86 +229,250 @@ fun OnlinePlaylistScreen(
     BackHandler(onBack = onBack)
 
     val resolvedTitle = playlistPage?.title ?: localPlaylist?.name.orEmpty()
+    val resolvedThumbnailUrl = playlistPage?.thumbnail?.url ?: cachedThumbnailUrl
+    val resolvedThumbnailCacheKey = remember(browseId) { ThumbnailCache.playlistKey(browseId) }
+    val headerSubtitle = remember(playlistPage) {
+        val authorsText = playlistPage?.authors
+            ?.mapNotNull { it.name?.trim()?.takeIf(String::isNotEmpty) }
+            ?.joinToString(", ")
+            ?.takeIf { it.isNotEmpty() }
+        val yearText = playlistPage?.year?.trim()?.takeIf { it.isNotEmpty() }
+        listOfNotNull(authorsText, yearText)
+            .joinToString(" • ")
+            .takeIf { it.isNotEmpty() }
+    }
 
-    ParallaxScreenLayout(
+    val sharePlaylist: () -> Unit = {
+        val url = playlistPage?.url
+            ?: "https://music.youtube.com/playlist?list=${browseId.removePrefix("VL")}"
+        val sendIntent = Intent().apply {
+            action = Intent.ACTION_SEND
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, url)
+        }
+        context.startActivity(Intent.createChooser(sendIntent, null))
+    }
+
+    NewScreenLayout(
         title = {
             Text(
                 text = resolvedTitle,
                 color = colorPalette.text,
-                style = typography.titleMedium,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         },
-        actions = {
-            if (playlistPage != null || localPlaylist != null) {
-                val isBookmarked = localPlaylist != null
-                IconButton(
-                    onClick = {
-                        if (isBookmarked) {
-                            query { localPlaylist?.let { db.delete(it) } }
-                        } else {
-                            isImportingPlaylist = true
+        thumbnailUrl = resolvedThumbnailUrl,
+        listState = listState,
+        onBackClick = onBack,
+        actions = { topBarScrimAlpha ->
+            val hasThumbnail = !resolvedThumbnailUrl.isNullOrBlank()
+            val darkGlassFraction = colorPalette.glassDarkFraction(
+                hasThumbnail = hasThumbnail,
+                scrimAlpha = topBarScrimAlpha,
+            )
+            val actionContainerColor = colorPalette.adaptiveGlassColor(darkGlassFraction)
+            val actionContentColor = colorPalette.adaptiveIconColor(
+                hasThumbnail = hasThumbnail,
+                scrimAlpha = topBarScrimAlpha,
+            )
+            val actionButtonColors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = actionContentColor,
+            )
+            val showBookmarkButton = playlistPage != null || localPlaylist != null
+            val moreInteractionSource = remember { MutableInteractionSource() }
+            var showDropDown by remember { mutableStateOf(false) }
+            var hideMoreButtonForMorph by remember { mutableStateOf(false) }
+
+            val moreMenuButton: @Composable (
+                shape: Shape,
+                pressedShape: Shape,
+                modifier: Modifier,
+            ) -> Unit = { shape, pressedShape, modifier ->
+                Box(
+                    contentAlignment = Alignment.TopEnd,
+                    modifier = modifier,
+                ) {
+                    HeaderGlassButton(
+                        shape = shape,
+                        pressedShape = pressedShape,
+                        interactionSource = moreInteractionSource,
+                        darkGlassFraction = darkGlassFraction,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .graphicsLayer {
+                                alpha = if (hideMoreButtonForMorph) 0f else 1f
+                            },
+                    ) {
+                        FilledIconButton(
+                            onClick = { showDropDown = true },
+                            shapes = IconButtonShapes(
+                                shape = shape,
+                                pressedShape = pressedShape,
+                            ),
+                            colors = actionButtonColors,
+                            interactionSource = moreInteractionSource,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreHoriz,
+                                contentDescription = stringResource(id = R.string.more_settings),
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            id = if (isBookmarked) R.drawable.heart else R.drawable.heart_outline
-                        ),
-                        contentDescription = stringResource(
-                            if (isBookmarked) R.string.remove_from_favorites else R.string.add_to_playlist
-                        ),
-                        tint = if (isBookmarked) colorPalette.accent else colorPalette.text,
-                        modifier = Modifier.size(24.dp)
-                    )
+
+                    CustomDropdownMenu(
+                        expanded = showDropDown,
+                        onDismissRequest = { showDropDown = false },
+                        expandFromAnchor = true,
+                        anchorSize = DpSize(40.dp, 40.dp),
+                        anchorShape = shape,
+                        anchorColor = actionContainerColor,
+                        onAnchorCoveredChange = { hideMoreButtonForMorph = it },
+                        darkGlassFraction = darkGlassFraction,
+                        anchorIcon = {
+                            Icon(
+                                imageVector = Icons.Default.MoreHoriz,
+                                contentDescription = null,
+                                tint = actionContentColor,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(id = R.string.share),
+                                    color = actionContentColor,
+                                    style = typography.bodyLarge,
+                                )
+                            },
+                            onClick = {
+                                sharePlaylist()
+                                showDropDown = false
+                            },
+                        )
+                    }
                 }
             }
-        },
-        dropDownMenuContent = { dismissMenu ->
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = stringResource(id = R.string.share),
-                        color = colorPalette.text,
-                        style = typography.bodyLarge
+
+            if (showBookmarkButton) {
+                val bookmarkInteractionSource = remember { MutableInteractionSource() }
+                val isBookmarked = localPlaylist != null
+                ButtonGroup(
+                    overflowIndicator = {},
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(end = 4.dp),
+                ) {
+                    customItem(
+                        buttonGroupContent = {
+                            val leadingShape = ButtonGroupDefaults.connectedLeadingButtonShape
+                            val leadingPressedShape =
+                                ButtonGroupDefaults.connectedLeadingButtonPressShape
+                            HeaderGlassButton(
+                                shape = leadingShape,
+                                pressedShape = leadingPressedShape,
+                                interactionSource = bookmarkInteractionSource,
+                                darkGlassFraction = darkGlassFraction,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .animateWidth(bookmarkInteractionSource),
+                            ) {
+                                FilledIconButton(
+                                    onClick = {
+                                        if (isBookmarked) {
+                                            query { localPlaylist?.let { db.delete(it) } }
+                                        } else {
+                                            isImportingPlaylist = true
+                                        }
+                                    },
+                                    shapes = IconButtonShapes(
+                                        shape = leadingShape,
+                                        pressedShape = leadingPressedShape,
+                                    ),
+                                    colors = actionButtonColors,
+                                    interactionSource = bookmarkInteractionSource,
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (isBookmarked) {
+                                                R.drawable.heart
+                                            } else {
+                                                R.drawable.heart_outline
+                                            }
+                                        ),
+                                        contentDescription = stringResource(
+                                            if (isBookmarked) {
+                                                R.string.remove_from_favorites
+                                            } else {
+                                                R.string.add_to_playlist
+                                            }
+                                        ),
+                                        tint = if (isBookmarked) {
+                                            colorPalette.accent
+                                        } else {
+                                            actionContentColor
+                                        },
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        },
+                        menuContent = {},
                     )
-                },
-                onClick = {
-                    val url = playlistPage?.url
-                        ?: "https://music.youtube.com/playlist?list=${browseId.removePrefix("VL")}"
-                    val sendIntent = Intent().apply {
-                        action = Intent.ACTION_SEND
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, url)
-                    }
-                    context.startActivity(Intent.createChooser(sendIntent, null))
-                    dismissMenu()
+
+                    customItem(
+                        buttonGroupContent = {
+                            moreMenuButton(
+                                ButtonGroupDefaults.connectedTrailingButtonShape,
+                                ButtonGroupDefaults.connectedTrailingButtonPressShape,
+                                Modifier
+                                    .size(40.dp)
+                                    .animateWidth(moreInteractionSource),
+                            )
+                        },
+                        menuContent = {},
+                    )
                 }
-            )
+            } else {
+                moreMenuButton(
+                    CircleShape,
+                    CircleShape,
+                    Modifier
+                        .padding(end = 4.dp)
+                        .size(40.dp),
+                )
+            }
         },
-        isLoading = isLoading && playlistPage == null,
-        thumbnailUrl = playlistPage?.thumbnail?.url ?: cachedThumbnailUrl,
-        thumbnailCacheKey = ThumbnailCache.playlistKey(browseId),
-        headerTitle = resolvedTitle,
-        content = {
+        content = { headerHeightDp ->
             if (loadError != null && playlistPage == null) {
                 OnlinePlaylistErrorContent(
                     isMix = isMix,
                     isNetworkError = loadError.isNetworkError(),
-                    onRetry = { retryKey++ }
+                    onRetry = { retryKey++ },
                 )
             } else {
                 OnlinePlaylistSongs(
+                    headerHeightDp = headerHeightDp,
+                    headerTitle = resolvedTitle,
+                    headerSubtitle = headerSubtitle,
+                    thumbnailUrl = resolvedThumbnailUrl,
+                    thumbnailCacheKey = resolvedThumbnailCacheKey,
                     playlistPage = playlistPage,
+                    isLoading = isLoading && playlistPage == null,
                     isLoadingMore = isLoadingMore,
+                    thumbSizePx = thumbSizePx,
+                    listState = listState,
                     onLoadMore = loadMore,
                     onGoToAlbum = onGoToAlbum,
-                    onGoToArtist = onGoToArtist
+                    onGoToArtist = onGoToArtist,
                 )
             }
         },
-        onBackClick = onBack,
     )
 
     if (isImportingPlaylist) {
@@ -348,6 +540,7 @@ private fun OnlinePlaylistErrorContent(
 ) {
     val (colorPalette) = LocalAppearance.current
     val playerPadding = LocalPlayerPadding.current
+    val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val messageRes = when {
         isNetworkError && isMix -> R.string.online_mix_no_internet
         isNetworkError -> R.string.online_playlist_no_internet
@@ -359,7 +552,12 @@ private fun OnlinePlaylistErrorContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 32.dp + playerPadding),
+            .padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = statusBarPadding + 80.dp,
+                bottom = 32.dp + playerPadding,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
