@@ -67,11 +67,9 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import com.github.core.ui.ColorPalette
 import com.github.core.ui.LocalAppearance
 import com.github.core.visuals.CoreBlurBackdrop
 import com.github.core.visuals.CoreBlurDefaults
-import com.github.core.visuals.CoreBlurStyle
 import com.github.core.visuals.LocalCoreBlurOverlayHost
 import kotlin.math.roundToInt
 import androidx.compose.material3.DropdownMenuItem as Material3DropdownMenuItem
@@ -86,39 +84,6 @@ private val ExpandSpringSpec = spring(
 private val CollapseTweenSpec = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
 private val StandardPopupTweenFloat = tween<Float>(300, easing = LinearOutSlowInEasing)
 private val StandardPopupTweenDp = tween<Dp>(300, easing = LinearOutSlowInEasing)
-
-private fun menuGlassBlurStyle(
-    colorPalette: ColorPalette,
-    shadowElevation: Dp,
-): CoreBlurStyle = if (colorPalette.isDark) {
-    CoreBlurStyle(
-        blurRadius = 26.dp,
-        tint = colorPalette.boxColor.copy(alpha = 0.60f),
-        fallbackTint = colorPalette.boxColor,
-        saturation = 1.65f,
-        noiseAlpha = 0.025f,
-        borderColorTop = Color.White.copy(alpha = 0.28f),
-        borderColorBottom = Color.White.copy(alpha = 0.08f),
-        borderAlpha = 1f,
-        borderWidth = 0.8.dp,
-        shadowElevation = shadowElevation,
-        downsampleFactor = 0.5f,
-    )
-} else {
-    CoreBlurStyle(
-        blurRadius = 26.dp,
-        tint = colorPalette.boxColor.copy(alpha = 0.72f),
-        fallbackTint = colorPalette.boxColor,
-        saturation = 1.65f,
-        noiseAlpha = 0.020f,
-        borderColorTop = Color.White.copy(alpha = 0.75f),
-        borderColorBottom = Color.Black.copy(alpha = 0.08f),
-        borderAlpha = 0.90f,
-        borderWidth = 0.8.dp,
-        shadowElevation = shadowElevation,
-        downsampleFactor = 0.5f,
-    )
-}
 
 @Stable
 class CustomDropdownMenuScope internal constructor(
@@ -193,6 +158,7 @@ fun CustomDropdownMenu(
     anchorColor: Color = Color.Unspecified,
     anchorIcon: (@Composable () -> Unit)? = null,
     onAnchorCoveredChange: ((Boolean) -> Unit)? = null,
+    darkGlassFraction: Float = 0f,
     content: @Composable CustomDropdownMenuScope.() -> Unit,
 ) {
     val (colorPalette) = LocalAppearance.current
@@ -269,8 +235,11 @@ fun CustomDropdownMenu(
             val overlayContent: @Composable () -> Unit = if (expandFromAnchor) {
                 val density = LocalDensity.current
 
-                val startColor =
-                    if (anchorColor == Color.Unspecified) colorPalette.boxColor else anchorColor
+                val startColor = if (anchorColor == Color.Unspecified) {
+                    CoreBlurDefaults.menuFallbackColor(colorPalette, darkGlassFraction)
+                } else {
+                    anchorColor
+                }
                 val startPad = 16.dp
                 val topPad = 8.dp
                 val endPad = 6.dp
@@ -296,24 +265,24 @@ fun CustomDropdownMenu(
                 }
 
                 val startStyle = remember(startColor) {
-                    CoreBlurStyle(
+                    CoreBlurDefaults.iosDarkGlass(
                         blurRadius = 26.dp,
+                        shadowElevation = 6.dp,
+                        borderAlpha = 1f,
+                    ).copy(
                         tint = startColor,
                         fallbackTint = startColor.copy(
                             alpha = (startColor.alpha + 0.20f).coerceAtMost(0.88f),
                         ),
-                        saturation = 1.65f,
-                        noiseAlpha = 0.028f,
-                        borderColorTop = Color.White.copy(alpha = 0.38f),
-                        borderColorBottom = Color.White.copy(alpha = 0.08f),
-                        borderAlpha = 1f,
-                        borderWidth = 0.8.dp,
-                        shadowElevation = 6.dp,
-                        downsampleFactor = 0.5f,
                     )
                 }
-                val endStyle = remember(colorPalette) {
-                    menuGlassBlurStyle(colorPalette = colorPalette, shadowElevation = 8.dp)
+                val endStyle =
+                    remember(colorPalette.mainBackground, colorPalette.isDark, darkGlassFraction) {
+                        CoreBlurDefaults.menuGlass(
+                            colorPalette = colorPalette,
+                            shadowElevation = 8.dp,
+                            darkGlassFraction = darkGlassFraction,
+                        )
                 }
 
                 val morphMenu: @Composable () -> Unit = {
@@ -527,9 +496,10 @@ fun CustomDropdownMenu(
                                 ) {
                                     CoreBlurBackdrop(
                                         shape = MenuCornerShape,
-                                        style = menuGlassBlurStyle(
+                                        style = CoreBlurDefaults.menuGlass(
                                             colorPalette = colorPalette,
                                             shadowElevation = elevationState.value,
+                                            darkGlassFraction = darkGlassFraction,
                                         ),
                                         fallbackBackground = colorPalette.mainBackground,
                                         modifier = modifier
@@ -594,9 +564,12 @@ fun CustomDropdownMenu(
                 label = "AnchorMenuExpandProgress",
             ) { if (it) 1f else 0f }
 
+            val endColor = CoreBlurDefaults.menuFallbackColor(
+                colorPalette = colorPalette,
+                darkGlassFraction = darkGlassFraction,
+            )
             val startColor =
-                if (anchorColor == Color.Unspecified) colorPalette.boxColor else anchorColor
-            val endColor = colorPalette.boxColor
+                if (anchorColor == Color.Unspecified) endColor else anchorColor
 
             val startPad = 16.dp
             val topPad = 8.dp
@@ -805,7 +778,10 @@ fun CustomDropdownMenu(
                             shape = MenuCornerShape
                             clip = false
                         },
-                    color = colorPalette.boxColor,
+                    color = CoreBlurDefaults.menuFallbackColor(
+                        colorPalette = colorPalette,
+                        darkGlassFraction = darkGlassFraction,
+                    ),
                     shape = MenuCornerShape,
                     shadowElevation = 0.dp,
                 ) {

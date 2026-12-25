@@ -5,6 +5,7 @@ import android.os.Parcel
 import android.os.Parcelable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.palette.graphics.Palette
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parceler
@@ -236,6 +237,40 @@ inline val ColorPalette.favoritesIcon: ParcelableColor
 
 inline val ColorPalette.surface: ParcelableColor
     get() = if (isPureBlack) Color(0xff272727) else background2
+
+val DarkGlassTintColor: Color = Color(0xFF141416)
+
+fun ColorPalette.glassDarkFraction(
+    hasThumbnail: Boolean,
+    scrimAlpha: Float
+): Float = if (!isDark && hasThumbnail) {
+    1f - scrimAlpha.coerceIn(0f, 1f)
+} else {
+    0f
+}
+
+fun ColorPalette.adaptiveGlassColor(
+    darkGlassFraction: Float,
+    darkAlpha: Float = 0.24f,
+    lightAlpha: Float = 0.72f
+): Color {
+    val dark = DarkGlassTintColor.copy(alpha = darkAlpha)
+    if (isDark) return dark
+    val t = darkGlassFraction.coerceIn(0f, 1f)
+    if (t >= 1f) return dark
+    val light = mainBackground.copy(alpha = lightAlpha)
+    if (t <= 0f) return light
+    return lerp(light, dark, t)
+}
+
+fun ColorPalette.adaptiveIconColor(
+    hasThumbnail: Boolean,
+    scrimAlpha: Float
+): Color = lerp(
+    start = if (hasThumbnail) Color.White else text,
+    stop = text,
+    fraction = scrimAlpha
+)
 
 object ColorParceler : Parceler<Color> {
     override fun Color.write(parcel: Parcel, flags: Int) {

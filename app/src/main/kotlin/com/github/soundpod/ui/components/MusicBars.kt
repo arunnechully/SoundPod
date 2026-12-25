@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.service.AudioVisualizer
 import kotlin.math.exp
 
@@ -26,12 +27,18 @@ fun MusicBars(
     dotSpacing: Dp = 1.5.dp,
     columnSpacing: Dp = 1.5.dp,
 ) {
+    val binder = LocalPlayerServiceBinder.current
     val colCount = columns.coerceAtLeast(1)
-    val displayedLevels = remember(colCount) { FloatArray(colCount) { 0.12f } }
+    val displayedLevels = remember(colCount) { FloatArray(colCount) { AudioVisualizer.MIN_LEVEL } }
+    val targetScratch =
+        remember { FloatArray(AudioVisualizer.BAND_COUNT) { AudioVisualizer.MIN_LEVEL } }
     val frameTick = remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(colCount) {
+    LaunchedEffect(colCount, binder) {
         var lastNanos = 0L
+        var lastPlayerPosMs = -1L
+        var smoothPosUs = -1L
+
         while (true) {
             withFrameNanos { nowNanos ->
                 val dt = if (lastNanos == 0L) {
@@ -41,13 +48,39 @@ fun MusicBars(
                 }
                 lastNanos = nowNanos
 
-                val targets = AudioVisualizer.targetLevels
+                val player = binder?.player
+                if ((player != null) && !player.isPlaying) {
+                    lastPlayerPosMs = -1L
+                    smoothPosUs = -1L
+                    targetScratch.fill(AudioVisualizer.MIN_LEVEL)
+                } else {
+                    val playbackPosUs = if (player != null) {
+                        val rawPosMs = player.currentPosition.coerceAtLeast(0L)
+                        val rawPosUs = rawPosMs * 1_000L
+                        val speed = player.playbackParameters.speed.coerceAtLeast(0.1f)
+                        if (rawPosMs != lastPlayerPosMs || smoothPosUs < 0L || kotlin.math.abs(
+                                rawPosUs - smoothPosUs
+                            ) > 120_000L
+                        ) {
+                            lastPlayerPosMs = rawPosMs
+                            smoothPosUs = rawPosUs
+                        } else {
+                            smoothPosUs += (dt * 1_000_000f * speed).toLong()
+                        }
+                        smoothPosUs
+                    } else {
+                        -1L
+                    }
+                    AudioVisualizer.readLevelsAt(playbackPosUs, targetScratch)
+                }
+
                 for (i in 0 until colCount) {
-                    val target = targets.getOrElse(i) { 0.12f }.coerceIn(0.12f, 1f)
+                    val target = targetScratch.getOrElse(i) { AudioVisualizer.MIN_LEVEL }
+                        .coerceIn(AudioVisualizer.MIN_LEVEL, 1f)
                     val current = displayedLevels[i]
-                    val rate = if (target > current) 26f else 10f
+                    val rate = if (target > current) 42f else 9.5f
                     val factor = 1f - exp(-rate * dt)
-                    displayedLevels[i] = current + (target - current) * factor
+                    displayedLevels[i] = current + ((target - current) * factor)
                 }
                 frameTick.longValue = nowNanos
             }

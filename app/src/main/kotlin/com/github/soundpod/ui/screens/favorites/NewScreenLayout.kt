@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.github.soundpod.ui.screens.favorites
 
 import android.app.Activity
@@ -30,7 +28,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,9 +72,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
 import com.github.core.ui.LocalAppearance
+import com.github.core.ui.adaptiveIconColor
+import com.github.core.ui.glassDarkFraction
 import com.github.core.visuals.CoreBlurBackdrop
 import com.github.core.visuals.CoreBlurDefaults
-import com.github.core.visuals.CoreBlurStyle
 import com.github.core.visuals.LocalCoreBlurState
 import com.github.core.visuals.coreBlurSource
 import com.github.core.visuals.rememberCoreBlurState
@@ -100,18 +98,17 @@ internal fun HeaderGlassButton(
     modifier: Modifier = Modifier,
     pressedShape: Shape = shape,
     interactionSource: MutableInteractionSource? = null,
+    darkGlassFraction: Float = 0f,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val (colorPalette) = LocalAppearance.current
     val isPressed = interactionSource?.collectIsPressedAsState()?.value == true
     val activeShape = if (isPressed) pressedShape else shape
 
-    val glassStyle = remember {
-        CoreBlurDefaults.iosDarkGlass(
-            tintAlpha = 0.24f,
-            blurRadius = 24.dp,
-            shadowElevation = 6.dp,
-            borderAlpha = 1f,
+    val glassStyle = remember(colorPalette.mainBackground, colorPalette.isDark, darkGlassFraction) {
+        CoreBlurDefaults.adaptiveGlassButton(
+            colorPalette = colorPalette,
+            darkGlassFraction = darkGlassFraction,
         )
     }
 
@@ -235,21 +232,7 @@ fun NewScreenLayout(
 
             if (topBarHeight > 0.dp) {
                 val topBarBlurStyle = remember(colorPalette.mainBackground, colorPalette.isDark) {
-                    CoreBlurStyle(
-                        blurRadius = 24.dp,
-                        tint = colorPalette.mainBackground.copy(
-                            alpha = if (colorPalette.isDark) 0.44f else 0.56f,
-                        ),
-                        fallbackTint = colorPalette.mainBackground.copy(
-                            alpha = if (colorPalette.isDark) 0.86f else 0.90f,
-                        ),
-                        saturation = 1.65f,
-                        noiseAlpha = if (colorPalette.isDark) 0.025f else 0.020f,
-                        borderAlpha = 0f,
-                        borderWidth = 0.dp,
-                        shadowElevation = 0.dp,
-                        downsampleFactor = 0.5f,
-                    )
+                    CoreBlurDefaults.topBarGlass(colorPalette = colorPalette)
                 }
 
                 val bottomBorderColor = remember(colorPalette.isDark) {
@@ -282,13 +265,15 @@ fun NewScreenLayout(
                 }
             }
 
-            val topBarContentColor = lerp(
-                if (thumbnailUrl.isNullOrBlank()) colorPalette.text else Color.White,
-                colorPalette.text,
-                topBarScrimAlpha,
+            val hasThumbnail = !thumbnailUrl.isNullOrBlank()
+            val darkGlassFraction = colorPalette.glassDarkFraction(
+                hasThumbnail = hasThumbnail,
+                scrimAlpha = topBarScrimAlpha,
             )
-
-            val navButtonContentColor = Color.White
+            val topBarContentColor = colorPalette.adaptiveIconColor(
+                hasThumbnail = hasThumbnail,
+                scrimAlpha = topBarScrimAlpha,
+            )
 
             CompositionLocalProvider(LocalCoreBlurState provides blurState) {
                 TopAppBar(
@@ -308,6 +293,7 @@ fun NewScreenLayout(
                                 HeaderGlassButton(
                                     shape = CircleShape,
                                     interactionSource = backInteractionSource,
+                                    darkGlassFraction = darkGlassFraction,
                                     modifier = Modifier.size(40.dp),
                                 ) {
                                     FilledIconButton(
@@ -316,9 +302,9 @@ fun NewScreenLayout(
                                         interactionSource = backInteractionSource,
                                         colors = IconButtonColors(
                                             containerColor = Color.Transparent,
-                                            contentColor = navButtonContentColor,
+                                            contentColor = topBarContentColor,
                                             disabledContainerColor = Color.Transparent,
-                                            disabledContentColor = navButtonContentColor,
+                                            disabledContentColor = topBarContentColor,
                                         ),
                                         modifier = Modifier.fillMaxSize(),
                                     ) {
@@ -326,7 +312,7 @@ fun NewScreenLayout(
                                             painter = painterResource(backIcon),
                                             contentDescription = "Back",
                                             modifier = Modifier.size(18.dp),
-                                            tint = navButtonContentColor,
+                                            tint = topBarContentColor,
                                         )
                                     }
                                 }
@@ -358,6 +344,7 @@ fun NewScreenLayout(
                                 CustomDropdownMenu(
                                     expanded = showDropDown,
                                     onDismissRequest = { showDropDown = false },
+                                    darkGlassFraction = darkGlassFraction,
                                 ) {
                                     dropDownMenuContent { showDropDown = false }
                                 }
@@ -378,6 +365,7 @@ fun NewScreenHeader(
     thumbnailUrl: String?,
     thumbnailCacheKey: String?,
     modifier: Modifier = Modifier,
+    headerSummary: String? = null,
 ) {
     val (colorPalette) = LocalAppearance.current
     val density = LocalDensity.current
@@ -504,6 +492,17 @@ fun NewScreenHeader(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = headerSubtitle,
+                            style = typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!headerSummary.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = headerSummary,
                             style = typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,

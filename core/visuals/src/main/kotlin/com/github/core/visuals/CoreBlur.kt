@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.core.graphics.createBitmap
+import com.github.core.ui.ColorPalette
+import com.github.core.ui.DarkGlassTintColor
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -87,6 +89,11 @@ data class CoreBlurStyle(
 )
 
 object CoreBlurDefaults {
+    private const val GLASS_SATURATION = 1.65f
+    private const val DARK_NOISE_ALPHA = 0.025f
+    private const val LIGHT_NOISE_ALPHA = 0.020f
+    private const val OVER_MEDIA_NOISE_ALPHA = 0.028f
+
     fun iosDarkGlass(
         tintAlpha: Float = 0.24f,
         blurRadius: Dp = 24.dp,
@@ -94,15 +101,134 @@ object CoreBlurDefaults {
         borderAlpha: Float = 1f,
     ): CoreBlurStyle = CoreBlurStyle(
         blurRadius = blurRadius,
-        tint = Color(0xFF141416).copy(alpha = tintAlpha),
-        fallbackTint = Color(0xFF141416).copy(alpha = (tintAlpha + 0.20f).coerceAtMost(0.88f)),
-        saturation = 1.65f,
-        noiseAlpha = 0.028f,
+        tint = DarkGlassTintColor.copy(alpha = tintAlpha),
+        fallbackTint = DarkGlassTintColor.copy(alpha = (tintAlpha + 0.20f).coerceAtMost(0.88f)),
+        saturation = GLASS_SATURATION,
+        noiseAlpha = OVER_MEDIA_NOISE_ALPHA,
         borderColorTop = Color.White.copy(alpha = 0.38f),
         borderColorBottom = Color.White.copy(alpha = 0.08f),
         borderAlpha = borderAlpha,
         shadowElevation = shadowElevation,
     )
+
+    fun topBarGlass(
+        colorPalette: ColorPalette,
+        blurRadius: Dp = 24.dp,
+    ): CoreBlurStyle = CoreBlurStyle(
+        blurRadius = blurRadius,
+        tint = colorPalette.mainBackground.copy(
+            alpha = if (colorPalette.isDark) 0.44f else 0.56f,
+        ),
+        fallbackTint = colorPalette.mainBackground.copy(
+            alpha = if (colorPalette.isDark) 0.86f else 0.90f,
+        ),
+        saturation = GLASS_SATURATION,
+        noiseAlpha = if (colorPalette.isDark) DARK_NOISE_ALPHA else LIGHT_NOISE_ALPHA,
+        borderAlpha = 0f,
+        borderWidth = 0.dp,
+        shadowElevation = 0.dp,
+        downsampleFactor = 0.5f,
+    )
+
+    fun adaptiveGlassButton(
+        colorPalette: ColorPalette,
+        darkGlassFraction: Float,
+        blurRadius: Dp = 24.dp,
+        shadowElevation: Dp = 6.dp,
+    ): CoreBlurStyle {
+        val darkStyle = iosDarkGlass(
+            tintAlpha = 0.24f,
+            blurRadius = blurRadius,
+            shadowElevation = shadowElevation,
+            borderAlpha = 1f,
+        )
+        if (colorPalette.isDark) return darkStyle
+
+        val t = darkGlassFraction.coerceIn(0f, 1f)
+        if (t >= 1f) return darkStyle
+
+        val lightStyle = CoreBlurStyle(
+            blurRadius = blurRadius,
+            tint = colorPalette.mainBackground.copy(alpha = 0.72f),
+            fallbackTint = colorPalette.mainBackground.copy(alpha = 0.92f),
+            saturation = GLASS_SATURATION,
+            noiseAlpha = LIGHT_NOISE_ALPHA,
+            borderColorTop = Color.White.copy(alpha = 0.85f),
+            borderColorBottom = Color.Black.copy(alpha = 0.10f),
+            borderAlpha = 1f,
+            borderWidth = 0.8.dp,
+            shadowElevation = 4.dp,
+            downsampleFactor = 0.5f,
+        )
+        if (t <= 0f) return lightStyle
+        return lerpStyle(lightStyle, darkStyle, t)
+    }
+
+    fun menuGlass(
+        colorPalette: ColorPalette,
+        shadowElevation: Dp = 8.dp,
+        darkGlassFraction: Float = 0f,
+    ): CoreBlurStyle {
+        if (colorPalette.isDark) {
+            return CoreBlurStyle(
+                blurRadius = 26.dp,
+                tint = colorPalette.mainBackground.copy(alpha = 0.44f),
+                fallbackTint = colorPalette.mainBackground.copy(alpha = 0.86f),
+                saturation = GLASS_SATURATION,
+                noiseAlpha = DARK_NOISE_ALPHA,
+                borderColorTop = Color.White.copy(alpha = 0.28f),
+                borderColorBottom = Color.White.copy(alpha = 0.08f),
+                borderAlpha = 1f,
+                borderWidth = 0.8.dp,
+                shadowElevation = shadowElevation,
+                downsampleFactor = 0.5f,
+            )
+        }
+
+        val t = darkGlassFraction.coerceIn(0f, 1f)
+        if (t >= 1f) {
+            return iosDarkGlass(
+                tintAlpha = 0.36f,
+                blurRadius = 26.dp,
+                shadowElevation = shadowElevation,
+                borderAlpha = 1f,
+            )
+        }
+
+        val lightStyle = CoreBlurStyle(
+            blurRadius = 26.dp,
+            tint = colorPalette.mainBackground.copy(alpha = 0.85f),
+            fallbackTint = colorPalette.mainBackground.copy(alpha = 0.96f),
+            saturation = GLASS_SATURATION,
+            noiseAlpha = LIGHT_NOISE_ALPHA,
+            borderColorTop = Color.White.copy(alpha = 0.75f),
+            borderColorBottom = Color.Black.copy(alpha = 0.10f),
+            borderAlpha = 0.90f,
+            borderWidth = 0.8.dp,
+            shadowElevation = shadowElevation,
+            downsampleFactor = 0.5f,
+        )
+        if (t <= 0f) return lightStyle
+
+        val overMediaDarkStyle = iosDarkGlass(
+            tintAlpha = 0.36f,
+            blurRadius = 26.dp,
+            shadowElevation = shadowElevation,
+            borderAlpha = 1f,
+        )
+        return lerpStyle(lightStyle, overMediaDarkStyle, t)
+    }
+
+    fun menuFallbackColor(
+        colorPalette: ColorPalette,
+        darkGlassFraction: Float = 0f,
+    ): Color {
+        if (colorPalette.isDark) return colorPalette.mainBackground
+        val t = darkGlassFraction.coerceIn(0f, 1f)
+        if (t <= 0f) return colorPalette.mainBackground
+        if (t >= 1f) return DarkGlassTintColor
+        return lerp(colorPalette.mainBackground, DarkGlassTintColor, t)
+    }
 
     fun lerpStyle(start: CoreBlurStyle, stop: CoreBlurStyle, fraction: Float): CoreBlurStyle {
         if (start == stop) return start

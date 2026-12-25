@@ -50,7 +50,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -58,6 +57,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.github.core.ui.LocalAppearance
+import com.github.core.ui.adaptiveGlassColor
+import com.github.core.ui.adaptiveIconColor
+import com.github.core.ui.glassDarkFraction
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.db
@@ -134,18 +136,25 @@ fun FavoriteTracksScreen(
         thumbnailUrl = firstThumbnailUrl,
         listState = listState,
         onBackClick = onBackClick,
-        actions = { _ ->
+        actions = { topBarScrimAlpha ->
             val shareInteractionSource = remember { MutableInteractionSource() }
             val moreInteractionSource = remember { MutableInteractionSource() }
             var showDropDown by remember { mutableStateOf(false) }
             var hideMoreButtonForMorph by remember { mutableStateOf(false) }
-            val actionContainerColor = Color(0xFF141416).copy(alpha = 0.24f)
-            val actionContentColor = Color.White
+            val hasThumbnail = !firstThumbnailUrl.isNullOrBlank()
+            val darkGlassFraction = colorPalette.glassDarkFraction(
+                hasThumbnail = hasThumbnail,
+                scrimAlpha = topBarScrimAlpha,
+            )
+            val actionContainerColor = colorPalette.adaptiveGlassColor(darkGlassFraction)
+            val actionContentColor = colorPalette.adaptiveIconColor(
+                hasThumbnail = hasThumbnail,
+                scrimAlpha = topBarScrimAlpha,
+            )
             val actionButtonColors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = Color.Transparent,
                 contentColor = actionContentColor,
             )
-
             ButtonGroup(
                 overflowIndicator = {},
                 horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -161,6 +170,7 @@ fun FavoriteTracksScreen(
                             shape = leadingShape,
                             pressedShape = leadingPressedShape,
                             interactionSource = shareInteractionSource,
+                            darkGlassFraction = darkGlassFraction,
                             modifier = Modifier
                                 .size(40.dp)
                                 .animateWidth(shareInteractionSource),
@@ -201,6 +211,7 @@ fun FavoriteTracksScreen(
                                 shape = trailingShape,
                                 pressedShape = trailingPressedShape,
                                 interactionSource = moreInteractionSource,
+                                darkGlassFraction = darkGlassFraction,
                                 modifier = Modifier
                                     .matchParentSize()
                                     .graphicsLayer {
@@ -233,6 +244,7 @@ fun FavoriteTracksScreen(
                                 anchorShape = trailingShape,
                                 anchorColor = actionContainerColor,
                                 onAnchorCoveredChange = { hideMoreButtonForMorph = it },
+                                darkGlassFraction = darkGlassFraction,
                                 anchorIcon = {
                                     Icon(
                                         imageVector = Icons.Default.MoreHoriz,
@@ -246,7 +258,7 @@ fun FavoriteTracksScreen(
                                     text = {
                                         Text(
                                             text = "Add to Playlist",
-                                            color = colorPalette.text,
+                                            color = actionContentColor,
                                             style = typography.bodyLarge,
                                         )
                                     },
@@ -256,7 +268,7 @@ fun FavoriteTracksScreen(
                                     text = {
                                         Text(
                                             text = "Sort By",
-                                            color = colorPalette.text,
+                                            color = actionContentColor,
                                             style = typography.bodyLarge,
                                         )
                                     },
@@ -355,10 +367,52 @@ private fun FavoriteSongsList(
             key = "header",
             contentType = "header",
         ) {
+            val summaryText = if (items.isNotEmpty()) {
+                val songCountText = pluralStringResource(
+                    id = R.plurals.number_of_songs,
+                    count = items.size,
+                    items.size,
+                )
+                val totalMinutes = if (totalDurationSeconds >= 60L) {
+                    (totalDurationSeconds + 30L) / 60L
+                } else {
+                    0L
+                }
+                val hours = (totalMinutes / 60L).toInt()
+                val minutes = (totalMinutes % 60L).toInt()
+                val durationText = when {
+                    hours > 0 && minutes > 0 -> {
+                        val hoursPart =
+                            pluralStringResource(R.plurals.number_of_hours, hours, hours)
+                        val minutesPart =
+                            pluralStringResource(R.plurals.number_of_minutes, minutes, minutes)
+                        "$hoursPart $minutesPart"
+                    }
+
+                    hours > 0 -> pluralStringResource(R.plurals.number_of_hours, hours, hours)
+                    minutes > 0 -> pluralStringResource(
+                        R.plurals.number_of_minutes,
+                        minutes,
+                        minutes
+                    )
+
+                    totalDurationSeconds > 0L -> pluralStringResource(
+                        R.plurals.number_of_seconds,
+                        totalDurationSeconds.toInt(),
+                        totalDurationSeconds.toInt(),
+                    )
+
+                    else -> null
+                }
+                if (durationText != null) "$songCountText, $durationText" else songCountText
+            } else {
+                null
+            }
             NewScreenHeader(
                 headerHeightDp = headerHeightDp,
                 headerTitle = headerTitle,
                 headerSubtitle = headerSubtitle,
+                headerSummary = summaryText,
                 thumbnailUrl = thumbnailUrl,
                 thumbnailCacheKey = thumbnailCacheKey,
             )
@@ -515,54 +569,6 @@ private fun FavoriteSongsList(
                         color = dividerColor,
                     )
                 }
-            }
-        }
-        if (items.isNotEmpty()) {
-            item(
-                key = "summary_footer",
-                contentType = "summary",
-            ) {
-                val songCountText = pluralStringResource(
-                    id = R.plurals.number_of_songs,
-                    count = items.size,
-                    items.size,
-                )
-                val totalMinutes = if (totalDurationSeconds >= 60L) {
-                    (totalDurationSeconds + 30L) / 60L
-                } else {
-                    0L
-                }
-                val hours = (totalMinutes / 60L).toInt()
-                val minutes = (totalMinutes % 60L).toInt()
-                val durationText = when {
-                    hours > 0 && minutes > 0 -> {
-                        val hoursPart = pluralStringResource(R.plurals.number_of_hours, hours, hours)
-                        val minutesPart = pluralStringResource(R.plurals.number_of_minutes, minutes, minutes)
-                        "$hoursPart $minutesPart"
-                    }
-                    hours > 0 -> pluralStringResource(R.plurals.number_of_hours, hours, hours)
-                    minutes > 0 -> pluralStringResource(R.plurals.number_of_minutes, minutes, minutes)
-                    totalDurationSeconds > 0L -> pluralStringResource(
-                        R.plurals.number_of_seconds,
-                        totalDurationSeconds.toInt(),
-                        totalDurationSeconds.toInt(),
-                    )
-                    else -> null
-                }
-                val summaryText = if (durationText != null) {
-                    "$songCountText, $durationText"
-                } else {
-                    songCountText
-                }
-                Text(
-                    text = summaryText,
-                    style = typography.bodySmall,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
-                )
             }
         }
     }
