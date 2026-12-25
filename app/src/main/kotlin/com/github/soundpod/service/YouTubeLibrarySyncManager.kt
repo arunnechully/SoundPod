@@ -198,9 +198,15 @@ object YouTubeLibrarySyncManager {
                         song.copy(likedAt = now - index)
                     }
                     synced++
-                } else if (existing.likedAt == null && existing.blacklistedAt == null) {
-                    db.like(existing.id, now - index)
-                    synced++
+                } else {
+                    if (existing.likedAt == null && existing.blacklistedAt == null) {
+                        db.like(existing.id, now - index)
+                        synced++
+                    }
+                    val duration = songItem.durationText?.trim()?.takeIf { it.isNotEmpty() }
+                    if (existing.durationText.isNullOrBlank() && duration != null) {
+                        db.updateDurationText(existing.id, duration)
+                    }
                 }
             }
         }

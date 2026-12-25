@@ -45,6 +45,7 @@ import com.github.soundpod.utils.InvincibleService
 import com.github.soundpod.utils.broadCastPendingIntent
 import com.github.soundpod.utils.forceSeekToNext
 import com.github.soundpod.utils.forceSeekToPrevious
+import com.github.soundpod.utils.formatAsDuration
 import com.github.soundpod.utils.intent
 import com.github.soundpod.utils.isAtLeastAndroid13
 import com.github.soundpod.utils.isAtLeastAndroid8
@@ -506,6 +507,21 @@ class PlayerService : InvincibleService(), Player.Listener,
         radioManager.onMediaItemTransition(mediaItem, reason)
     }
 
+    private fun maybePersistDuration(mediaItem: MediaItem?, durationMs: Long) {
+        val mediaId = mediaItem?.mediaId
+            ?.takeIf { it.isNotBlank() && !it.startsWith("content://") }
+            ?: return
+        if (durationMs <= 0L) return
+        val formattedDuration = formatAsDuration(durationMs)
+
+        coroutineScope.launch(Dispatchers.IO) {
+            val existing = db.getSong(mediaId) ?: return@launch
+            if (existing.durationText.isNullOrBlank()) {
+                db.updateDurationText(mediaId, formattedDuration)
+            }
+        }
+    }
+
     private fun maybeFetchLyrics(mediaItem: MediaItem?) {
         val mediaId = mediaItem?.mediaId ?: return
         val durationMs = player.duration.takeIf { it > 0L }
@@ -580,6 +596,9 @@ class PlayerService : InvincibleService(), Player.Listener,
             player.playbackState == Player.STATE_READY &&
             player.duration > 0L
         ) {
+            if (!player.isCurrentMediaItemLive && !player.isCurrentMediaItemDynamic) {
+                maybePersistDuration(player.currentMediaItem, player.duration)
+            }
             maybeFetchLyrics(player.currentMediaItem)
         }
 

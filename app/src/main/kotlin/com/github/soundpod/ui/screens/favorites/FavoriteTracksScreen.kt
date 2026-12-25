@@ -527,7 +527,11 @@ private fun FavoriteSongsList(
                     count = items.size,
                     items.size,
                 )
-                val totalMinutes = totalDurationSeconds / 60L
+                val totalMinutes = if (totalDurationSeconds >= 60L) {
+                    (totalDurationSeconds + 30L) / 60L
+                } else {
+                    0L
+                }
                 val hours = (totalMinutes / 60L).toInt()
                 val minutes = (totalMinutes % 60L).toInt()
                 val durationText = when {

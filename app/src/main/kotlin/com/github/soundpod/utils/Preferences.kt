@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
-import com.github.soundpod.R
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -16,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
+import com.github.soundpod.R
 
 const val coilDiskCacheMaxSizeKey = "coilDiskCacheMaxSize"
 const val exoPlayerDiskCacheMaxSizeKey = "exoPlayerDiskCacheMaxSize"
@@ -85,6 +85,7 @@ const val listGesturesEnabledKey = "listGesturesEnabled"
 
 const val updateAvailableKey = "updateAvailable"
 const val appearanceUpdatedKey = "appearanceUpdated"
+const val favoritesLastUpdatedAtKey = "favoritesLastUpdatedAt"
 
 enum class HomeStyle(val resourceId: Int) {
     SamsungHome(R.string.samsung_music),

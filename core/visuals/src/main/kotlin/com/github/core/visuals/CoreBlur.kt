@@ -71,9 +71,6 @@ private val BlurRevealTweenSpec = tween<Float>(durationMillis = 180)
 private const val MIN_EFFECT_EPSILON = 0.01f
 private const val SATURATION_EPSILON = 0.001f
 
-/**
- * Styling parameters for an iOS-inspired frosted glass backdrop rendered via [CoreBlurBackdrop].
- */
 @Immutable
 data class CoreBlurStyle(
     val blurRadius: Dp = 24.dp,
@@ -107,29 +104,12 @@ object CoreBlurDefaults {
         shadowElevation = shadowElevation,
     )
 
-    fun iosLightGlass(
-        tintAlpha: Float = 0.62f,
-        blurRadius: Dp = 24.dp,
-        shadowElevation: Dp = 4.dp,
-        borderAlpha: Float = 0.85f,
-    ): CoreBlurStyle = CoreBlurStyle(
-        blurRadius = blurRadius,
-        tint = Color(0xFFF6F6F9).copy(alpha = tintAlpha),
-        fallbackTint = Color(0xFFF6F6F9).copy(alpha = (tintAlpha + 0.24f).coerceAtMost(0.94f)),
-        saturation = 1.65f,
-        noiseAlpha = 0.022f,
-        borderColorTop = Color.White.copy(alpha = 0.72f),
-        borderColorBottom = Color.Black.copy(alpha = 0.10f),
-        borderAlpha = borderAlpha,
-        shadowElevation = shadowElevation,
-    )
-
     fun lerpStyle(start: CoreBlurStyle, stop: CoreBlurStyle, fraction: Float): CoreBlurStyle {
         if (start == stop) return start
         val t = fraction.coerceIn(0f, 1f)
         if (t == 0f) return start
         if (t == 1f) return stop
-        // Preserve exact endpoint values when fields match to avoid float drift invalidating caches.
+
         return CoreBlurStyle(
             blurRadius = if (start.blurRadius == stop.blurRadius) {
                 start.blurRadius
@@ -227,11 +207,6 @@ fun rememberCoreBlurState(
     }
     return state
 }
-
-/**
- * Records this subtree into [CoreBlurState.sourceLayer] so descendant/sibling
- * [CoreBlurBackdrop] surfaces can render a live, expanded iOS-style backdrop blur.
- */
 fun Modifier.coreBlurSource(state: CoreBlurState): Modifier =
     this.then(CoreBlurSourceElement(state))
 
@@ -368,12 +343,6 @@ private fun computeOffsetInSource(
         Offset.Zero
     }
 }
-
-/**
- * Renders an iOS-style frosted glass surface behind [content] by sampling an expanded region
- * around this composable from [state] at downsampled resolution, applying GPU blur + vibrance
- * saturation boost, subtle micro-noise grain, translucent tint, specular border, and elevation.
- */
 @Composable
 fun CoreBlurBackdrop(
     shape: Shape,
@@ -585,8 +554,6 @@ private class CoreBlurBackdropNode(
 
     private var selfCoordinates: LayoutCoordinates? = null
     private var lastOffsetInSource: Offset = Offset.Unspecified
-
-    // Cache parameters of the last blurLayer.record() to skip DisplayList re-recording when static.
     private var recordedSourceLayer: GraphicsLayer? = null
     private var recordedSourceVersion: Int = 0
     private var recordedScaledW: Int = 0
@@ -896,11 +863,6 @@ class CoreBlurOverlayHostState internal constructor() {
 }
 
 val LocalCoreBlurOverlayHost = staticCompositionLocalOf<CoreBlurOverlayHostState?> { null }
-
-/**
- * Hosts overlays (such as glass dropdown menus) in the same window as [content] so
- * [CoreBlurBackdrop] can sample live screen content across every screen without cross-window issues.
- */
 @Composable
 fun CoreBlurOverlayHost(
     modifier: Modifier = Modifier,

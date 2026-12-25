@@ -6,10 +6,13 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import coil3.imageLoader
+import com.github.innertube.Innertube
+import com.github.innertube.requests.queue
 import com.github.soundpod.appContext
 import com.github.soundpod.db
 import com.github.soundpod.enums.AlbumSortBy
@@ -22,8 +25,10 @@ import com.github.soundpod.models.PlaylistPreview
 import com.github.soundpod.models.Song
 import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.asMediaItem
+import com.github.soundpod.utils.favoritesLastUpdatedAtKey
 import com.github.soundpod.utils.filterUniqueLocalAlbums
 import com.github.soundpod.utils.filterUniqueLocalArtists
+import com.github.soundpod.utils.preferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -49,6 +54,8 @@ private data class PreparedFavoriteTracks(
 class FavoritesViewModel : ViewModel() {
     private val rawFavoriteSongs = MutableStateFlow<List<Song>>(emptyList())
     private val prewarmedUrls = HashSet<String>()
+    private val durationFetchAttemptedIds = HashSet<String>()
+    private var previousFavoriteIds: Set<String>? = null
 
     val listThumbSizePx: Int =
         (56f * appContext.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
@@ -79,11 +86,27 @@ class FavoritesViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             db.favorites().collectLatest { favorites ->
                 rawFavoriteSongs.value = favorites
-                val updatedAt = favorites.firstNotNullOfOrNull { it.likedAt }
+                val currentIds = favorites.mapTo(HashSet(favorites.size)) { it.id }
+                val previousIds = previousFavoriteIds
+                previousFavoriteIds = currentIds
+
+                val latestLikedAt = favorites.firstNotNullOfOrNull { it.likedAt }
+                val storedUpdatedAt = appContext.preferences
+                    .getLong(favoritesLastUpdatedAtKey, 0L)
+                    .takeIf { it > 0L }
+                val updatedAt = if (previousIds != null && currentIds != previousIds) {
+                    val now = System.currentTimeMillis()
+                    val resolved = listOfNotNull(now, latestLikedAt).maxOrNull() ?: now
+                    appContext.preferences.edit { putLong(favoritesLastUpdatedAtKey, resolved) }
+                    resolved
+                } else {
+                    listOfNotNull(storedUpdatedAt, latestLikedAt).maxOrNull()
+                }
                 withContext(Dispatchers.Main) {
                     lastUpdatedAt = updatedAt
                 }
                 prewarmThumbnails(favorites)
+                backfillMissingDurations(favorites)
             }
         }
 
@@ -169,22 +192,70 @@ class FavoritesViewModel : ViewModel() {
     }
 
     fun removeFavorite(songId: String) {
+        val now = System.currentTimeMillis()
+        lastUpdatedAt = now
         viewModelScope.launch(Dispatchers.IO) {
+            appContext.preferences.edit { putLong(favoritesLastUpdatedAtKey, now) }
             db.like(songId, null)
         }
         com.github.soundpod.service.YouTubeLibrarySyncManager.syncLikeStatusAsync(songId, false)
+    }
+
+    private fun backfillMissingDurations(songs: List<Song>) {
+        val missingIds = synchronized(durationFetchAttemptedIds) {
+            songs.asSequence()
+                .filter { song ->
+                    song.id.isNotBlank() &&
+                            !song.id.startsWith("content://") &&
+                            parseDurationSeconds(song.durationText) <= 0L &&
+                            durationFetchAttemptedIds.add(song.id)
+                }
+                .map { it.id }
+                .toList()
+        }
+        if (missingIds.isEmpty()) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            missingIds.chunked(DURATION_FETCH_BATCH_SIZE).forEach { batch ->
+                val result = Innertube.queue(videoIds = batch)
+                if (result == null || result.isFailure) {
+                    synchronized(durationFetchAttemptedIds) {
+                        durationFetchAttemptedIds.removeAll(batch.toSet())
+                    }
+                    return@forEach
+                }
+                val fetchedItems = result.getOrNull().orEmpty()
+                fetchedItems.forEach { songItem ->
+                    val duration = songItem.durationText?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: return@forEach
+                    if (parseDurationSeconds(duration) > 0L) {
+                        db.updateDurationText(songItem.key, duration)
+                    }
+                }
+            }
+        }
     }
 
     private fun buildSongSubtitle(song: Song): String = song.artistsText.orEmpty()
 
     private fun parseDurationSeconds(durationText: String?): Long {
         val raw = durationText?.trim()?.takeIf { it.isNotEmpty() } ?: return 0L
-        val parts = raw.split(":").mapNotNull { it.toLongOrNull() }
+        val rawParts = raw.split(":")
+        val parts = ArrayList<Long>(rawParts.size)
+        for (part in rawParts) {
+            val value = part.trim().toLongOrNull() ?: return 0L
+            if (value < 0L) return 0L
+            parts.add(value)
+        }
         return when (parts.size) {
-            1 -> parts[0].coerceAtLeast(0L)
-            2 -> (parts[0] * 60L + parts[1]).coerceAtLeast(0L)
-            3 -> (parts[0] * 3600L + parts[1] * 60L + parts[2]).coerceAtLeast(0L)
+            1 -> parts[0]
+            2 -> parts[0] * 60L + parts[1]
+            3 -> parts[0] * 3600L + parts[1] * 60L + parts[2]
             else -> 0L
         }
+    }
+
+    companion object {
+        private const val DURATION_FETCH_BATCH_SIZE = 50
     }
 }
