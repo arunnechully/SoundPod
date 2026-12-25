@@ -20,14 +20,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -37,6 +42,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.github.core.ui.LocalAppearance
+import com.github.core.visuals.CoreBlurBackdrop
+import com.github.core.visuals.CoreBlurDefaults
+import com.github.core.visuals.CoreBlurStyle
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
 
 data class ActionChipItem(
     val id: String,
@@ -65,7 +76,59 @@ fun PlayerTabs(
     @DrawableRes dislikeIcon: Int,
     @DrawableRes dislikeFilledIcon: Int = dislikeIcon,
 ) {
+    val (colorPalette) = LocalAppearance.current
+    val glassStyle = remember(colorPalette.mainBackground, colorPalette.isDark) {
+        CoreBlurDefaults.adaptiveGlassButton(
+            colorPalette = colorPalette,
+            darkGlassFraction = if (colorPalette.isDark) 1f else 0f,
+            blurRadius = 24.dp,
+            shadowElevation = 0.dp,
+        )
+    }
+    val selectedGlassStyle =
+        remember(glassStyle, selectedPillBackgroundColor, colorPalette.isDark) {
+            glassStyle.copy(
+                tint = selectedPillBackgroundColor,
+                fallbackTint = if (colorPalette.isDark) {
+                    selectedPillBackgroundColor.copy(
+                        alpha = (selectedPillBackgroundColor.alpha + 0.18f).coerceAtMost(0.88f)
+                    )
+                } else {
+                    selectedPillBackgroundColor.copy(
+                        alpha = (selectedPillBackgroundColor.alpha + 0.30f).coerceAtMost(0.92f)
+                    )
+                },
+            )
+        }
+    val fallbackBackground = remember(colorPalette.mainBackground, pillBackgroundColor) {
+        colorPalette.mainBackground
+    }
+
+    val listState = rememberLazyListState()
+    var isAutoScrolling by remember { mutableStateOf(value = false) }
+    val isScrolledFromStart by remember {
+        derivedStateOf {
+            (listState.firstVisibleItemIndex > 0) || (listState.firstVisibleItemScrollOffset > 0)
+        }
+    }
+    val isUserScrolling by remember {
+        derivedStateOf { listState.isScrollInProgress && !isAutoScrolling }
+    }
+
+    LaunchedEffect(isUserScrolling, isScrolledFromStart) {
+        if (!isUserScrolling && isScrolledFromStart) {
+            delay(3.seconds)
+            isAutoScrolling = true
+            try {
+                listState.animateScrollToItem(index = 0)
+            } finally {
+                isAutoScrolling = false
+            }
+        }
+    }
+
     LazyRow(
+        state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -78,7 +141,8 @@ fun PlayerTabs(
                 likeCount = likeCount,
                 onLikeClick = onLikeClick,
                 onDislikeClick = onDislikeClick,
-                backgroundColor = pillBackgroundColor,
+                blurStyle = glassStyle,
+                fallbackBackground = fallbackBackground,
                 contentColor = contentColor,
                 dividerColor = dividerColor,
                 likeIcon = likeIcon,
@@ -94,7 +158,8 @@ fun PlayerTabs(
             } else {
                 SingleActionPill(
                     item = action,
-                    backgroundColor = if (action.isSelected) selectedPillBackgroundColor else pillBackgroundColor,
+                    blurStyle = if (action.isSelected) selectedGlassStyle else glassStyle,
+                    fallbackBackground = fallbackBackground,
                     contentColor = contentColor
                 )
             }
@@ -109,7 +174,8 @@ private fun LikeDislikePill(
     likeCount: String?,
     onLikeClick: () -> Unit,
     onDislikeClick: () -> Unit,
-    backgroundColor: Color,
+    blurStyle: CoreBlurStyle,
+    fallbackBackground: Color,
     contentColor: Color,
     dividerColor: Color,
     @DrawableRes likeIcon: Int,
@@ -132,67 +198,78 @@ private fun LikeDislikePill(
         label = "likeDislikeContainerScale"
     )
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    CoreBlurBackdrop(
+        shape = CircleShape,
+        style = blurStyle,
+        fallbackBackground = fallbackBackground,
         modifier = Modifier
             .height(38.dp)
-            .clip(CircleShape)
-            .background(backgroundColor)
+            .graphicsLayer {
+                scaleX = containerScale
+                scaleY = containerScale
+            },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .fillMaxHeight()
-                .clickable(
-                    interactionSource = likeInteraction,
-                    indication = ripple(color = contentColor),
-                    onClick = onLikeClick
-                )
-                .padding(start = 14.dp, end = 12.dp)
+                .clip(CircleShape),
         ) {
-            Icon(
-                painter = painterResource(id = if (isLiked) likeFilledIcon else likeIcon),
-                contentDescription = "Like",
-                tint = contentColor,
-                modifier = Modifier.size(18.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .clickable(
+                        interactionSource = likeInteraction,
+                        indication = ripple(color = contentColor),
+                        onClick = onLikeClick
+                    )
+                    .padding(start = 14.dp, end = 12.dp)
+            ) {
+                Icon(
+                    painter = painterResource(id = if (isLiked) likeFilledIcon else likeIcon),
+                    contentDescription = "Like",
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                if (!likeCount.isNullOrBlank()) {
+                    Text(
+                        text = likeCount,
+                        color = contentColor,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Medium
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(20.dp)
+                    .background(dividerColor)
             )
-            if (!likeCount.isNullOrBlank()) {
-                Text(
-                    text = likeCount,
-                    color = contentColor,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Medium
-                    ),
-                    maxLines = 1
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .clickable(
+                        interactionSource = dislikeInteraction,
+                        indication = ripple(color = contentColor),
+                        onClick = onDislikeClick
+                    )
+                    .padding(start = 12.dp, end = 14.dp)
+            ) {
+                Icon(
+                    painter = painterResource(id = if (isDisliked) dislikeFilledIcon else dislikeIcon),
+                    contentDescription = "Dislike",
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp)
                 )
             }
-        }
-
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(20.dp)
-                .background(dividerColor)
-        )
-
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxHeight()
-                .clickable(
-                    interactionSource = dislikeInteraction,
-                    indication = ripple(color = contentColor),
-                    onClick = onDislikeClick
-                )
-                .padding(start = 12.dp, end = 14.dp)
-        ) {
-            Icon(
-                painter = painterResource(id = if (isDisliked) dislikeFilledIcon else dislikeIcon),
-                contentDescription = "Dislike",
-                tint = contentColor,
-                modifier = Modifier.size(18.dp)
-            )
         }
     }
 }
@@ -200,34 +277,61 @@ private fun LikeDislikePill(
 @Composable
 private fun SingleActionPill(
     item: ActionChipItem,
-    backgroundColor: Color,
+    blurStyle: CoreBlurStyle,
+    fallbackBackground: Color,
     contentColor: Color,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "pillBounceScale"
+    )
+
+    CoreBlurBackdrop(
+        shape = CircleShape,
+        style = blurStyle,
+        fallbackBackground = fallbackBackground,
         modifier = Modifier
-            .bounceClick(pressedScale = 0.94f, rippleColor = contentColor, onClick = item.onClick)
             .height(38.dp)
-            .clip(CircleShape)
-            .background(backgroundColor)
-            .padding(horizontal = 14.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
     ) {
-        Icon(
-            painter = painterResource(id = item.icon),
-            contentDescription = item.label,
-            tint = contentColor,
-            modifier = Modifier.size(18.dp)
-        )
-        if (!item.label.isNullOrBlank()) {
-            Text(
-                text = item.label,
-                color = contentColor,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Medium
-                ),
-                maxLines = 1
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(color = contentColor),
+                    onClick = item.onClick,
+                )
+                .padding(horizontal = 14.dp)
+        ) {
+            Icon(
+                painter = painterResource(id = item.icon),
+                contentDescription = item.label,
+                tint = contentColor,
+                modifier = Modifier.size(18.dp)
             )
+            if (!item.label.isNullOrBlank()) {
+                Text(
+                    text = item.label,
+                    color = contentColor,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Medium
+                    ),
+                    maxLines = 1
+                )
+            }
         }
     }
 }

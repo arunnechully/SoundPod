@@ -1,11 +1,13 @@
 package com.github.soundpod.ui.animations
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,9 +22,12 @@ import androidx.compose.ui.platform.LocalContext
 import com.github.core.ui.LocalAppearance
 import com.github.core.visuals.BlurredBackground
 import com.github.core.visuals.ColorClusters
+import com.github.core.visuals.LocalCoreBlurState
 import com.github.core.visuals.ThemedLottieBackground
 import com.github.core.visuals.adaptToTheme
+import com.github.core.visuals.coreBlurSource
 import com.github.core.visuals.extractColorClusters
+import com.github.core.visuals.rememberCoreBlurState
 import com.github.soundpod.utils.rememberPreference
 
 const val PLAYER_BACKGROUND_STYLE_KEY = "player_background_style"
@@ -42,7 +47,6 @@ fun PlayerBackground(
     thumbnailUrl: String?,
     modifier: Modifier = Modifier,
     thumbnailCacheKey: String? = null,
-    isPlaying: Boolean = false,
     expandProgress: Float = 0f,
     content: @Composable () -> Unit
 ) {
@@ -77,54 +81,74 @@ fun PlayerBackground(
         label = "targetBackgroundColor"
     )
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(targetBackgroundColor)
-    ) {
-        Box(modifier = Modifier
-            .fillMaxSize()
-            .alpha(expandProgress)) {
-            when (currentStyle) {
-                BackgroundStyles.OFF -> {
-                    // Already handled by targetBackgroundColor
-                }
-                BackgroundStyles.CROSS_FADE -> {
-                    val staticColor by animateColorAsState(
-                        targetValue = clusters.c1,
-                        animationSpec = tween(1000),
-                        label = "staticColor"
-                    )
-                    Box(Modifier
-                        .fillMaxSize()
-                        .background(baseBackground))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to staticColor.copy(alpha = if (isDark) 0.45f else 0.35f),
-                                    0.5f to staticColor.copy(alpha = if (isDark) 0.45f else 0.35f),
-                                    1f to Color.Transparent
+    val blurState = rememberCoreBlurState(
+        enabled = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) && (expandProgress > 0f),
+        drawInvalidationReader = {
+            targetBackgroundColor
+            currentStyle
+        },
+    )
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .coreBlurSource(blurState)
+                .background(targetBackgroundColor),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(expandProgress),
+            ) {
+                when (currentStyle) {
+                    BackgroundStyles.OFF -> {
+                        // Already handled by targetBackgroundColor
+                    }
+
+                    BackgroundStyles.CROSS_FADE -> {
+                        val staticColor by animateColorAsState(
+                            targetValue = clusters.c1,
+                            animationSpec = tween(1000),
+                            label = "staticColor"
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(baseBackground)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to staticColor.copy(alpha = if (isDark) 0.45f else 0.35f),
+                                        0.5f to staticColor.copy(alpha = if (isDark) 0.45f else 0.35f),
+                                        1f to Color.Transparent
+                                    )
                                 )
-                            )
-                    )
-                }
-                BackgroundStyles.BLURRED -> {
-                    BlurredBackground(
-                        thumbnailUrl = thumbnailUrl,
-                        cacheKey = thumbnailCacheKey,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                else -> {
-                    ThemedLottieBackground(
-                        animationNumber = currentStyle,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                        )
+                    }
+
+                    BackgroundStyles.BLURRED -> {
+                        BlurredBackground(
+                            thumbnailUrl = thumbnailUrl,
+                            cacheKey = thumbnailCacheKey,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    else -> {
+                        ThemedLottieBackground(
+                            animationNumber = currentStyle,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             }
         }
-        content()
+        CompositionLocalProvider(LocalCoreBlurState provides blurState) {
+            content()
+        }
     }
 }

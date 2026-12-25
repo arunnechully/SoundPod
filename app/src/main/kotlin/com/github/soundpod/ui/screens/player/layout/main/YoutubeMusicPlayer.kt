@@ -1,18 +1,18 @@
-@file:kotlin.OptIn(ExperimentalAnimationApi::class)
-
 package com.github.soundpod.ui.screens.player.layout.main
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,12 +30,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButtonShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,29 +51,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import com.github.core.ui.LocalAppearance
+import com.github.core.ui.adaptiveGlassColor
 import com.github.innertube.Innertube
 import com.github.innertube.requests.likeData
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
 import com.github.soundpod.db
 import com.github.soundpod.github.DownloadProgressBar
-import com.github.soundpod.models.LocalMenuState
 import com.github.soundpod.models.SongLikeData
 import com.github.soundpod.query
 import com.github.soundpod.ui.animations.LoadingAnimation
-import com.github.soundpod.ui.components.NonQueuedMediaItemMenu
+import com.github.soundpod.ui.components.CustomDropdownMenu
+import com.github.soundpod.ui.components.common.HeaderGlassButton
 import com.github.soundpod.ui.screens.player.ActionChipItem
 import com.github.soundpod.ui.screens.player.PlayerMediaItem
 import com.github.soundpod.ui.screens.player.PlayerMetrics
@@ -95,6 +108,21 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 private val LIKE_DATA_CACHE_TTL_MS = TimeUnit.DAYS.toMillis(3)
+
+private fun resolveUpcomingSongTitle(player: Player): String? {
+    val count = player.mediaItemCount
+    if (count <= 1) return null
+    val currentIndex = player.currentMediaItemIndex
+    val nextIndex = player.nextMediaItemIndex
+    if ((nextIndex !in 0 until count) || (nextIndex == currentIndex)) return null
+    return player.getMediaItemAt(nextIndex)
+        .mediaMetadata
+        .title
+        ?.toString()
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 fun YoutubeMusicPlayer(
@@ -110,7 +138,6 @@ fun YoutubeMusicPlayer(
     val binder = LocalPlayerServiceBinder.current
     val player = binder?.player ?: return
     val context = LocalContext.current
-    val menuState = LocalMenuState.current
     val (colorPalette) = LocalAppearance.current
 
     val playerViewModel = remember(player) { PlayerViewModel(player) }
@@ -170,16 +197,57 @@ fun YoutubeMusicPlayer(
         }
     }
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                bottom = WindowInsets.navigationBars.asPaddingValues()
-                    .calculateBottomPadding() + 48.dp
+    val darkGlassFraction = if (colorPalette.isDark) 1f else 0f
+    var upcomingSongTitle by remember(player) {
+        mutableStateOf(resolveUpcomingSongTitle(player))
+    }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                upcomingSongTitle = resolveUpcomingSongTitle(player)
+            }
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                upcomingSongTitle = resolveUpcomingSongTitle(player)
+            }
+
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                upcomingSongTitle = resolveUpcomingSongTitle(player)
+            }
+
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                upcomingSongTitle = resolveUpcomingSongTitle(player)
+            }
+        }
+        upcomingSongTitle = resolveUpcomingSongTitle(player)
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    bottom = WindowInsets.navigationBars.asPaddingValues()
+                        .calculateBottomPadding() + 16.dp
+                )
+        ) {
+            Spacer(modifier = Modifier.height(Dimensions.spacer))
+
+            val actionContainerColor = colorPalette.adaptiveGlassColor(darkGlassFraction)
+            val actionContentColor = colorPalette.text
+            val actionButtonColors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = actionContentColor,
             )
-    ) {
-        Spacer(modifier = Modifier.height(Dimensions.spacer))
+            val backInteractionSource = remember { MutableInteractionSource() }
+            val shareInteractionSource = remember { MutableInteractionSource() }
+            val moreInteractionSource = remember { MutableInteractionSource() }
+            var showDropDown by remember { mutableStateOf(value = false) }
+            var hideMoreButtonForMorph by remember { mutableStateOf(value = false) }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -188,42 +256,233 @@ fun YoutubeMusicPlayer(
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .height(PlayerMetrics.topControlHeight)
-                .padding(horizontal = 15.dp)
+                .padding(horizontal = 12.dp)
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    painter = painterResource(id = R.drawable.arrow_down),
-                    tint = colorPalette.iconColor,
-                    contentDescription = stringResource(id = R.string.minimize),
-                    modifier = Modifier.size(22.dp)
-                )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(48.dp),
+            ) {
+                HeaderGlassButton(
+                    shape = CircleShape,
+                    interactionSource = backInteractionSource,
+                    darkGlassFraction = darkGlassFraction,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    FilledIconButton(
+                        onClick = onBack,
+                        shape = CircleShape,
+                        interactionSource = backInteractionSource,
+                        colors = actionButtonColors,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.arrow_down),
+                            contentDescription = stringResource(id = R.string.minimize),
+                            tint = actionContentColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.weight(1f))
 
-            Box(contentAlignment = Alignment.TopEnd) {
-                IconButton(
-                    onClick = {
-                        val currentSong = mediaItem ?: return@IconButton
-                        menuState.display {
-                            NonQueuedMediaItemMenu(
-                                onDismiss = menuState::hide,
-                                mediaItem = currentSong,
-                                onGoToAlbum = albumId?.let { targetId -> { handleGoToAlbum(targetId) } },
-                                onGoToArtist = if (isSingleArtist && artistId != null) {
-                                    { handleGoToArtist(artistId) }
-                                } else null,
-                            )
+            ButtonGroup(
+                overflowIndicator = {},
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 4.dp),
+            ) {
+                customItem(
+                    buttonGroupContent = {
+                        val leadingShape = ButtonGroupDefaults.connectedLeadingButtonShape
+                        val leadingPressedShape =
+                            ButtonGroupDefaults.connectedLeadingButtonPressShape
+                        HeaderGlassButton(
+                            shape = leadingShape,
+                            pressedShape = leadingPressedShape,
+                            interactionSource = shareInteractionSource,
+                            darkGlassFraction = darkGlassFraction,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .animateWidth(shareInteractionSource),
+                        ) {
+                            FilledIconButton(
+                                onClick = {
+                                    val videoId = mediaItem?.mediaId ?: return@FilledIconButton
+                                    val sendIntent = Intent().apply {
+                                        action = Intent.ACTION_SEND
+                                        type = "text/plain"
+                                        putExtra(
+                                            Intent.EXTRA_TEXT,
+                                            "https://music.youtube.com/watch?v=$videoId",
+                                        )
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, null))
+                                },
+                                shapes = IconButtonShapes(
+                                    shape = leadingShape,
+                                    pressedShape = leadingPressedShape,
+                                ),
+                                colors = actionButtonColors,
+                                interactionSource = shareInteractionSource,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.share_ios),
+                                    contentDescription = stringResource(id = R.string.share),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
-                    }
-                ){
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = stringResource(id = R.string.more_settings),
-                        tint = colorPalette.text,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+                    },
+                    menuContent = {},
+                )
+
+                customItem(
+                    buttonGroupContent = {
+                        val trailingShape = ButtonGroupDefaults.connectedTrailingButtonShape
+                        val trailingPressedShape =
+                            ButtonGroupDefaults.connectedTrailingButtonPressShape
+                        Box(
+                            contentAlignment = Alignment.TopEnd,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .animateWidth(moreInteractionSource),
+                        ) {
+                            HeaderGlassButton(
+                                shape = trailingShape,
+                                pressedShape = trailingPressedShape,
+                                interactionSource = moreInteractionSource,
+                                darkGlassFraction = darkGlassFraction,
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .graphicsLayer {
+                                        alpha = if (hideMoreButtonForMorph) 0f else 1f
+                                    },
+                            ) {
+                                FilledIconButton(
+                                    onClick = { showDropDown = true },
+                                    shapes = IconButtonShapes(
+                                        shape = trailingShape,
+                                        pressedShape = trailingPressedShape,
+                                    ),
+                                    colors = actionButtonColors,
+                                    interactionSource = moreInteractionSource,
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreHoriz,
+                                        contentDescription = stringResource(id = R.string.more_settings),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+
+                            CustomDropdownMenu(
+                                expanded = showDropDown,
+                                onDismissRequest = { showDropDown = false },
+                                expandFromAnchor = true,
+                                anchorSize = DpSize(40.dp, 40.dp),
+                                anchorShape = trailingShape,
+                                anchorColor = actionContainerColor,
+                                onAnchorCoveredChange = { hideMoreButtonForMorph = it },
+                                darkGlassFraction = darkGlassFraction,
+                                anchorIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreHoriz,
+                                        contentDescription = null,
+                                        tint = actionContentColor,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                },
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(id = R.string.add_to_playlist),
+                                            color = actionContentColor,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                    },
+                                    onClick = {
+                                        showDropDown = false
+                                        onAddToPlaylist()
+                                    },
+                                )
+                                if (albumId != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(id = R.string.go_to_album),
+                                                color = actionContentColor,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                            )
+                                        },
+                                        onClick = {
+                                            showDropDown = false
+                                            handleGoToAlbum(albumId)
+                                        },
+                                    )
+                                }
+                                if (isSingleArtist && (artistId != null)) {
+                                    val artistName = mediaItem?.mediaMetadata?.artist?.toString()
+                                        ?.takeIf { it.isNotBlank() }
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (artistName != null) {
+                                                    "${stringResource(id = R.string.more_from)} $artistName"
+                                                } else {
+                                                    stringResource(id = R.string.more_from)
+                                                },
+                                                color = actionContentColor,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                            )
+                                        },
+                                        onClick = {
+                                            showDropDown = false
+                                            handleGoToArtist(artistId)
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(id = R.string.lyrics),
+                                            color = actionContentColor,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                    },
+                                    onClick = {
+                                        showDropDown = false
+                                        onLyricsClick()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(
+                                                id = if (showPlaylist) {
+                                                    R.string.close_playlist
+                                                } else {
+                                                    R.string.playlist
+                                                },
+                                            ),
+                                            color = actionContentColor,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                    },
+                                    onClick = {
+                                        showDropDown = false
+                                        onTogglePlaylist(!showPlaylist)
+                                    },
+                                )
+                            }
+                        }
+                    },
+                    menuContent = {},
+                )
             }
         }
 
@@ -616,6 +875,78 @@ fun YoutubeMusicPlayer(
                     contentDescription = null,
                     modifier = Modifier.size(34.dp)
                 )
+            }
+        }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            val pillInteractionSource = remember { MutableInteractionSource() }
+            val openQueueThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+                24.dp.toPx()
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 32.dp)
+                    .pointerInput(openQueueThresholdPx) {
+                        var cumulativeDragY = 0f
+                        var triggered = false
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                cumulativeDragY = 0f
+                                triggered = false
+                            },
+                            onDragCancel = {
+                                cumulativeDragY = 0f
+                                triggered = false
+                            },
+                            onDragEnd = {
+                                cumulativeDragY = 0f
+                                triggered = false
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                cumulativeDragY += dragAmount
+                                if (!triggered && (cumulativeDragY <= -openQueueThresholdPx)) {
+                                    triggered = true
+                                    change.consume()
+                                    onTogglePlaylist(true)
+                                }
+                            },
+                        )
+                    },
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = pillInteractionSource,
+                            indication = null,
+                            onClick = { onTogglePlaylist(true) },
+                        )
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 38.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(colorPalette.text.copy(alpha = 0.28f)),
+                    )
+                    Crossfade(
+                        targetState = upcomingSongTitle,
+                        animationSpec = tween(durationMillis = 250),
+                        label = "BottomUpcomingSongCrossfade",
+                    ) { nextTitle ->
+                        Text(
+                            text = nextTitle ?: stringResource(id = R.string.playlist),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorPalette.text.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }

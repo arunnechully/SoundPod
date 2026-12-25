@@ -60,7 +60,10 @@ import coil3.size.Size
 import com.github.core.ui.LocalAppearance
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
+import com.github.soundpod.utils.PlayerLayout
 import com.github.soundpod.utils.ThumbnailCache
+import com.github.soundpod.utils.playerlayout
+import com.github.soundpod.utils.rememberPreference
 import com.github.soundpod.utils.rememberThumbnailRequest
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -160,9 +163,6 @@ fun SharedThumbnail(
 
     var optimisticMediaItem by remember(player) { mutableStateOf<MediaItem?>(null) }
     var optimisticTargetIndex by remember(player) { mutableIntStateOf(C.INDEX_UNSET) }
-
-    // Persistent slot IDs so an incoming card promoted via swipe keeps its exact
-    // AsyncImage instance without unmounting or flashing the previous artwork.
     var slotCounter by remember(player) { mutableIntStateOf(3) }
     var activeSlotId by remember(player) { mutableIntStateOf(0) }
     var prevSlotId by remember(player) { mutableIntStateOf(1) }
@@ -217,10 +217,12 @@ fun SharedThumbnail(
 
     val context = LocalContext.current
     val density = LocalDensity.current
+    val playerLayout by rememberPreference(playerlayout, PlayerLayout.SamsungMusic)
     val isEffectivelyPlaying = playWhenReady && playbackState != Player.STATE_ENDED
+    val shrinkWhenPaused = playerLayout != PlayerLayout.YoutubeMusic
 
     val playingScale by animateFloatAsState(
-        targetValue = if (isEffectivelyPlaying) 1f else 0.7f,
+        targetValue = if (!shrinkWhenPaused || isEffectivelyPlaying) 1f else 0.7f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMediumLow

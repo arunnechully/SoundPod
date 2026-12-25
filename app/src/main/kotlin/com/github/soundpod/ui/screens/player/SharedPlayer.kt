@@ -1,6 +1,7 @@
 package com.github.soundpod.ui.screens.player
 
 import android.content.Intent
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -51,6 +52,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.navigation.NavController
 import com.github.core.ui.LocalAppearance
+import com.github.core.visuals.LocalCoreBlurState
+import com.github.core.visuals.coreBlurSource
+import com.github.core.visuals.rememberCoreBlurState
 import com.github.soundpod.LocalPlayerPadding
 import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.SettingsActivity
@@ -61,7 +65,11 @@ import com.github.soundpod.ui.screens.player.layout.PlayerLayout
 import com.github.soundpod.ui.screens.player.layout.mini.MiniPlayerContent
 import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.isLandscape
+import com.github.soundpod.utils.playerlayout
+import com.github.soundpod.utils.rememberPreference
+import com.github.soundpod.viewmodels.PlaylistViewModel
 import kotlinx.coroutines.launch
+import com.github.soundpod.utils.PlayerLayout as PlayerLayoutStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,6 +105,11 @@ fun SharedPlayer(
 
     val binder = LocalPlayerServiceBinder.current
     val player = binder?.player
+    val playerLayout by rememberPreference(playerlayout, PlayerLayoutStyle.SamsungMusic)
+    val playlistViewModel = remember(player) { player?.let(::PlaylistViewModel) }
+    DisposableEffect(playlistViewModel) {
+        onDispose { playlistViewModel?.dispose() }
+    }
     var currentArtworkUrl by remember {
         mutableStateOf(player?.currentMediaItem?.mediaMetadata?.artworkUri?.toString())
     }
@@ -218,6 +231,12 @@ fun SharedPlayer(
                 }
             }
 
+            val queueBlurState = rememberCoreBlurState(
+                enabled = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) &&
+                        (playerLayout == PlayerLayoutStyle.YoutubeMusic) &&
+                        showPlaylist,
+            )
+
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -230,14 +249,18 @@ fun SharedPlayer(
                     }
                     .then(dragGestureModifier)
             ) {
-                PlayerBackground(
-                    thumbnailUrl = currentArtworkUrl,
-                    thumbnailCacheKey = currentMediaId?.takeIf { it.isNotBlank() }
-                        ?.let(ThumbnailCache::songKey),
-                    isPlaying = isPlaying,
-                    expandProgress = expandProgress
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .coreBlurSource(queueBlurState),
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    PlayerBackground(
+                        thumbnailUrl = currentArtworkUrl,
+                        thumbnailCacheKey = currentMediaId?.takeIf { it.isNotBlank() }
+                            ?.let(ThumbnailCache::songKey),
+                        expandProgress = expandProgress
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
 
                         if (expandProgress > 0f) {
                             Box(
@@ -358,7 +381,8 @@ fun SharedPlayer(
                         }
 
                         AnimatedVisibility(
-                            visible = !showPlaylist && !showLyrics,
+                            visible = !showLyrics &&
+                                    ((playerLayout == PlayerLayoutStyle.YoutubeMusic) || !showPlaylist),
                             enter = fadeIn(tween(400)),
                             exit = fadeOut(tween(400))
                         ) {
@@ -367,6 +391,19 @@ fun SharedPlayer(
                                 isLandscape = isLandscape
                             )
                         }
+                    }
+                }
+                }
+
+                if ((playerLayout == PlayerLayoutStyle.YoutubeMusic) &&
+                    (playlistViewModel != null)
+                ) {
+                    CompositionLocalProvider(LocalCoreBlurState provides queueBlurState) {
+                        QueueBlurSheet(
+                            visible = showPlaylist,
+                            viewModel = playlistViewModel,
+                            onDismiss = { showPlaylist = false },
+                        )
                     }
                 }
             }

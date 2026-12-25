@@ -148,7 +148,10 @@ fun CommonSongList(
 
     val mediaItems = remember(items) { items.map(CommonSongItem::mediaItem) }
     val songIds = remember(items) { items.map(CommonSongItem::id) }
-    val allSongsDownloaded = rememberAllSongsDownloaded(songIds)
+    val downloadedSongIds = rememberDownloadedSongIds()
+    val allSongsDownloaded = remember(songIds, downloadedSongIds) {
+        songIds.isNotEmpty() && songIds.all { it in downloadedSongIds }
+    }
     val playbackStatus = rememberCurrentPlayingState()
 
     val resolvedOnShuffle = onShuffleClick ?: remember(mediaItems, binder) {
@@ -236,6 +239,7 @@ fun CommonSongList(
                     subtitle = item.subtitle,
                     thumbnailUrl = item.thumbnailUrl,
                     thumbSizePx = thumbSizePx,
+                    isDownloaded = item.id in downloadedSongIds,
                     isRevealed = revealedItemKey == item.key,
                     isPlaying = playbackStatus.isPlaying && (playbackStatus.currentMediaId == item.id),
                     onRevealChange = if (onItemRemove != null) {
@@ -350,28 +354,34 @@ fun songListSummaryText(
 
 @OptIn(UnstableApi::class)
 @Composable
-fun rememberAllSongsDownloaded(songIds: List<String>): Boolean {
+fun rememberDownloadedSongIds(): Set<String> {
     val binder = LocalPlayerServiceBinder.current
-    var allSongsDownloaded by remember { mutableStateOf(value = false) }
+    var downloadedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-    LaunchedEffect(songIds, binder) {
-        if (songIds.isEmpty()) {
-            allSongsDownloaded = false
-            return@LaunchedEffect
-        }
+    LaunchedEffect(binder) {
         val downloadManager = binder?.downloadManager
         combine(
             db.downloadedSongIds(),
             binder?.downloadChanges?.onStart { emit(Unit) } ?: flowOf(Unit),
-        ) { downloadedIds, _ ->
-            val downloadedSet = downloadedIds.toHashSet()
-            songIds.all { id ->
-                id in downloadedSet && downloadManager?.isDownloaded(id) == true
+        ) { ids, _ ->
+            if (downloadManager == null) {
+                emptySet()
+            } else {
+                ids.filterTo(HashSet(ids.size)) { id -> downloadManager.isDownloaded(id) }
             }
-        }.distinctUntilChanged().collect { allSongsDownloaded = it }
+        }.distinctUntilChanged().collect { downloadedIds = it }
     }
 
-    return allSongsDownloaded
+    return downloadedIds
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun rememberAllSongsDownloaded(songIds: List<String>): Boolean {
+    val downloadedIds = rememberDownloadedSongIds()
+    return remember(songIds, downloadedIds) {
+        songIds.isNotEmpty() && songIds.all { it in downloadedIds }
+    }
 }
 
 @OptIn(UnstableApi::class)
@@ -509,6 +519,9 @@ fun SongListItemRow(
     isRevealed: Boolean = false,
     onRevealChange: ((Boolean) -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
+    containerColor: Color = Color.Unspecified,
+    isDownloaded: Boolean? = null,
+    rowKey: Any = songId,
 ) {
     val (colorPalette) = LocalAppearance.current
     val density = LocalDensity.current
@@ -526,15 +539,21 @@ fun SongListItemRow(
         crossfade = false,
     )
 
-    var isDownloaded by remember(songId) { mutableStateOf(value = false) }
-    LaunchedEffect(songId, binder) {
-        val downloadManager = binder?.downloadManager
-        combine(
-            db.isDownloaded(songId),
-            binder?.downloadChanges?.onStart { emit(Unit) } ?: flowOf(Unit),
-        ) { downloadedInDb, _ ->
-            downloadedInDb && downloadManager?.isDownloaded(songId) == true
-        }.distinctUntilChanged().collect { isDownloaded = it }
+    val resolvedIsDownloaded: Boolean
+    if (isDownloaded != null) {
+        resolvedIsDownloaded = isDownloaded
+    } else {
+        var localIsDownloaded by remember(songId) { mutableStateOf(value = false) }
+        LaunchedEffect(songId, binder) {
+            val downloadManager = binder?.downloadManager
+            combine(
+                db.isDownloaded(songId),
+                binder?.downloadChanges?.onStart { emit(Unit) } ?: flowOf(Unit),
+            ) { downloadedInDb, _ ->
+                downloadedInDb && downloadManager?.isDownloaded(songId) == true
+            }.distinctUntilChanged().collect { localIsDownloaded = it }
+        }
+        resolvedIsDownloaded = localIsDownloaded
     }
 
     val rowContent: @Composable RowScope.() -> Unit = {
@@ -571,6 +590,7 @@ fun SongListItemRow(
             Text(
                 text = title,
                 style = typography.bodyMedium,
+                color = colorPalette.text,
                 fontSize = 15.sp,
                 lineHeight = 16.sp,
                 maxLines = 1,
@@ -588,7 +608,7 @@ fun SongListItemRow(
             }
         }
 
-        if (isDownloaded) {
+        if (resolvedIsDownloaded) {
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 painter = painterResource(id = R.drawable.circle_check_filled),
@@ -660,10 +680,10 @@ fun SongListItemRow(
     val reSwipeExtraPx = with(density) { 44.dp.toPx() }
     var rowWidthPx by remember { mutableFloatStateOf(0f) }
 
-    val offsetX = remember(songId) { Animatable(0f) }
-    var dragStartOffset by remember(songId) { mutableFloatStateOf(0f) }
-    var isRemoving by remember(songId) { mutableStateOf(value = false) }
-    var crossedDeleteThreshold by remember(songId) { mutableStateOf(value = false) }
+    val offsetX = remember(rowKey) { Animatable(0f) }
+    var dragStartOffset by remember(rowKey) { mutableFloatStateOf(0f) }
+    var isRemoving by remember(rowKey) { mutableStateOf(value = false) }
+    var crossedDeleteThreshold by remember(rowKey) { mutableStateOf(value = false) }
 
     LaunchedEffect(isRevealed, revealWidthPx) {
         if (isRemoving) return@LaunchedEffect
@@ -709,14 +729,19 @@ fun SongListItemRow(
     }
 
     val revealProgress = (-offsetX.value / revealWidthPx).coerceIn(0f, 1f)
+    val baseContainerColor = if (containerColor == Color.Unspecified) {
+        colorPalette.mainBackground
+    } else {
+        containerColor
+    }
     val swipingSurfaceColor = if (revealProgress > 0f) {
         lerp(
-            colorPalette.mainBackground,
+            baseContainerColor,
             MaterialTheme.colorScheme.surfaceVariant,
             0.55f * revealProgress,
         )
     } else {
-        colorPalette.mainBackground
+        baseContainerColor
     }
 
     Box(
