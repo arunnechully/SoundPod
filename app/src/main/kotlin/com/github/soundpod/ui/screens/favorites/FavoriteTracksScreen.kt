@@ -4,32 +4,18 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconButtonShapes
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,38 +30,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
 import com.github.core.ui.LocalAppearance
 import com.github.core.ui.adaptiveGlassColor
 import com.github.core.ui.adaptiveIconColor
 import com.github.core.ui.glassDarkFraction
-import com.github.soundpod.LocalPlayerServiceBinder
 import com.github.soundpod.R
-import com.github.soundpod.db
 import com.github.soundpod.ui.components.CustomDropdownMenu
-import com.github.soundpod.utils.DisposableListener
+import com.github.soundpod.ui.components.common.CommonSongItem
+import com.github.soundpod.ui.components.common.CommonSongList
+import com.github.soundpod.ui.components.common.HeaderGlassButton
+import com.github.soundpod.ui.components.common.NewScreenLayout
 import com.github.soundpod.utils.ThumbnailCache
-import com.github.soundpod.utils.forcePlayAtIndex
-import com.github.soundpod.utils.forcePlayFromBeginning
-import com.github.soundpod.utils.shouldBePlaying
-import com.github.soundpod.viewmodels.favorites.FavoriteSongUiItem
 import com.github.soundpod.viewmodels.favorites.FavoritesViewModel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.onStart
 import kotlin.time.Duration.Companion.minutes
 
 @Suppress("UNUSED_PARAMETER")
@@ -123,6 +97,24 @@ fun FavoriteTracksScreen(
     }
 
     val headerTitle = stringResource(R.string.favorite_tracks)
+    val isFavoritesLoaded = viewModel.isFavoritesLoaded
+    val songItems = viewModel.favoriteSongItems
+    val mediaItems = viewModel.favoriteMediaItems
+    val items = remember(isFavoritesLoaded, songItems, mediaItems) {
+        if (isFavoritesLoaded) {
+            songItems.mapIndexed { index, item ->
+                CommonSongItem(
+                    id = item.song.id,
+                    title = item.song.title,
+                    subtitle = item.subtitle,
+                    thumbnailUrl = item.thumbnailUrl,
+                    mediaItem = mediaItems[index],
+                )
+            }
+        } else {
+            emptyList()
+        }
+    }
 
     NewScreenLayout(
         title = {
@@ -282,294 +274,18 @@ fun FavoriteTracksScreen(
             }
         },
         content = { headerHeightDp ->
-            FavoriteSongsList(
+            CommonSongList(
                 headerHeightDp = headerHeightDp,
                 headerTitle = headerTitle,
                 headerSubtitle = updatedSubtitle,
                 thumbnailUrl = firstThumbnailUrl,
                 thumbnailCacheKey = firstThumbnailCacheKey,
-                items = if (viewModel.isFavoritesLoaded) viewModel.favoriteSongItems else emptyList(),
-                mediaItems = if (viewModel.isFavoritesLoaded) viewModel.favoriteMediaItems else emptyList(),
+                items = items,
                 totalDurationSeconds = viewModel.totalFavoriteDurationSeconds,
                 thumbSizePx = viewModel.listThumbSizePx,
                 listState = listState,
-                onRemoveFavorite = viewModel::removeFavorite,
+                onItemRemove = { item -> viewModel.removeFavorite(item.id) },
             )
         }
     )
-}
-
-@androidx.annotation.OptIn(UnstableApi::class)
-@Composable
-private fun FavoriteSongsList(
-    headerHeightDp: Dp,
-    headerTitle: String,
-    headerSubtitle: String?,
-    thumbnailUrl: String?,
-    thumbnailCacheKey: String?,
-    items: List<FavoriteSongUiItem>,
-    mediaItems: List<MediaItem>,
-    totalDurationSeconds: Long,
-    thumbSizePx: Int,
-    listState: LazyListState,
-    onRemoveFavorite: (String) -> Unit,
-) {
-    val (colorPalette) = LocalAppearance.current
-    val binder = LocalPlayerServiceBinder.current
-    val dividerColor = remember(colorPalette.text) { colorPalette.text.copy(alpha = 0.22f) }
-    var revealedSongId by remember { mutableStateOf<String?>(null) }
-    var allSongsDownloaded by remember { mutableStateOf(false) }
-
-    val player = binder?.player
-    var currentMediaId by remember(player) { mutableStateOf(player?.currentMediaItem?.mediaId) }
-    var isPlayerPlaying by remember(player) { mutableStateOf(player?.shouldBePlaying == true) }
-
-    player?.DisposableListener {
-        object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                currentMediaId = mediaItem?.mediaId
-            }
-
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                isPlayerPlaying = player.shouldBePlaying
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                isPlayerPlaying = player.shouldBePlaying
-            }
-        }
-    }
-
-    LaunchedEffect(items, binder) {
-        val songIds = items.map { it.song.id }
-        if (songIds.isEmpty()) {
-            allSongsDownloaded = false
-            return@LaunchedEffect
-        }
-        val downloadManager = binder?.downloadManager
-        combine(
-            db.downloadedSongIds(),
-            binder?.downloadChanges?.onStart { emit(Unit) } ?: flowOf(Unit),
-        ) { downloadedIds, _ ->
-            val downloadedSet = downloadedIds.toHashSet()
-            songIds.all { id ->
-                id in downloadedSet && downloadManager?.isDownloaded(id) == true
-            }
-        }.distinctUntilChanged().collect { allSongsDownloaded = it }
-    }
-
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(bottom = 28.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        item(
-            key = "header",
-            contentType = "header",
-        ) {
-            val summaryText = if (items.isNotEmpty()) {
-                val songCountText = pluralStringResource(
-                    id = R.plurals.number_of_songs,
-                    count = items.size,
-                    items.size,
-                )
-                val totalMinutes = if (totalDurationSeconds >= 60L) {
-                    (totalDurationSeconds + 30L) / 60L
-                } else {
-                    0L
-                }
-                val hours = (totalMinutes / 60L).toInt()
-                val minutes = (totalMinutes % 60L).toInt()
-                val durationText = when {
-                    hours > 0 && minutes > 0 -> {
-                        val hoursPart =
-                            pluralStringResource(R.plurals.number_of_hours, hours, hours)
-                        val minutesPart =
-                            pluralStringResource(R.plurals.number_of_minutes, minutes, minutes)
-                        "$hoursPart $minutesPart"
-                    }
-
-                    hours > 0 -> pluralStringResource(R.plurals.number_of_hours, hours, hours)
-                    minutes > 0 -> pluralStringResource(
-                        R.plurals.number_of_minutes,
-                        minutes,
-                        minutes
-                    )
-
-                    totalDurationSeconds > 0L -> pluralStringResource(
-                        R.plurals.number_of_seconds,
-                        totalDurationSeconds.toInt(),
-                        totalDurationSeconds.toInt(),
-                    )
-
-                    else -> null
-                }
-                if (durationText != null) "$songCountText, $durationText" else songCountText
-            } else {
-                null
-            }
-            NewScreenHeader(
-                headerHeightDp = headerHeightDp,
-                headerTitle = headerTitle,
-                headerSubtitle = headerSubtitle,
-                headerSummary = summaryText,
-                thumbnailUrl = thumbnailUrl,
-                thumbnailCacheKey = thumbnailCacheKey,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-
-        if (items.isNotEmpty()) {
-            item(
-                key = "actions_row",
-                contentType = "actions",
-            ) {
-                val iconButtonColors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = colorPalette.iconColor,
-                )
-                val playButtonColors = ButtonDefaults.buttonColors(
-                    containerColor = colorPalette.accent.copy(alpha = 0.8f),
-                    contentColor = colorPalette.iconColor,
-                )
-                val onShuffle = remember(mediaItems, binder) {
-                    {
-                        if (mediaItems.isNotEmpty()) {
-                            binder?.stopRadio()
-                            binder?.player?.forcePlayFromBeginning(mediaItems.shuffled())
-                        }
-                    }
-                }
-                val onPlay = remember(mediaItems, binder) {
-                    {
-                        if (mediaItems.isNotEmpty()) {
-                            binder?.stopRadio()
-                            binder?.player?.forcePlayFromBeginning(mediaItems)
-                        }
-                    }
-                }
-                val onDownload = remember(mediaItems, binder) {
-                    {
-                        val downloadManager = binder?.downloadManager
-                        if (downloadManager != null) {
-                            mediaItems.forEach { item ->
-                                if (!downloadManager.isDownloaded(item.mediaId)) {
-                                    downloadManager.download(item)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 8.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FilledIconButton(
-                            onClick = onShuffle,
-                            shape = CircleShape,
-                            colors = iconButtonColors,
-                            modifier = Modifier.size(44.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.shuffle),
-                                contentDescription = stringResource(id = R.string.shuffle),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-
-                        Button(
-                            onClick = onPlay,
-                            shape = CircleShape,
-                            colors = playButtonColors,
-                            elevation = null,
-                            contentPadding = PaddingValues(horizontal = 32.dp),
-                            modifier = Modifier.height(44.dp),
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.play_all),
-                                style = typography.labelLarge,
-                            )
-                        }
-
-                        FilledIconButton(
-                            onClick = onDownload,
-                            shape = CircleShape,
-                            colors = iconButtonColors,
-                            modifier = Modifier.size(44.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(
-                                    id = if (allSongsDownloaded) {
-                                        R.drawable.check
-                                    } else {
-                                        R.drawable.download
-                                    }
-                                ),
-                                contentDescription = stringResource(
-                                    id = if (allSongsDownloaded) {
-                                        R.string.downloaded
-                                    } else {
-                                        R.string.download
-                                    }
-                                ),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    thickness = 0.8.dp,
-                    color = dividerColor,
-                )
-            }
-        }
-        itemsIndexed(
-            items = items,
-            key = { _, item -> item.song.id },
-            contentType = { _, _ -> "song" },
-        ) { index, item ->
-            Column(modifier = Modifier.animateItem()) {
-                FavoriteTracksItem(
-                    item = item,
-                    thumbSizePx = thumbSizePx,
-                    isRevealed = revealedSongId == item.song.id,
-                    isPlaying = isPlayerPlaying && currentMediaId == item.song.id,
-                    onRevealChange = { revealed ->
-                        revealedSongId = when {
-                            revealed -> item.song.id
-                            revealedSongId == item.song.id -> null
-                            else -> revealedSongId
-                        }
-                    },
-                    onClick = {
-                        revealedSongId = null
-                        binder?.stopRadio()
-                        binder?.player?.forcePlayAtIndex(mediaItems, index)
-                    },
-                    onRemove = {
-                        if (revealedSongId == item.song.id) {
-                            revealedSongId = null
-                        }
-                        onRemoveFavorite(item.song.id)
-                    },
-                )
-                if (index < items.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 76.dp, end = 16.dp),
-                        thickness = 0.8.dp,
-                        color = dividerColor,
-                    )
-                }
-            }
-        }
-    }
 }

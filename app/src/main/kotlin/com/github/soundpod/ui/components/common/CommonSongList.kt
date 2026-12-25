@@ -1,11 +1,10 @@
-package com.github.soundpod.ui.screens.playlist
+package com.github.soundpod.ui.components.common
 
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -28,6 +27,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -66,6 +70,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,6 +85,8 @@ import com.github.soundpod.db
 import com.github.soundpod.ui.components.MusicBars
 import com.github.soundpod.utils.DisposableListener
 import com.github.soundpod.utils.ThumbnailCache
+import com.github.soundpod.utils.forcePlayAtIndex
+import com.github.soundpod.utils.forcePlayFromBeginning
 import com.github.soundpod.utils.rememberThumbnailRequest
 import com.github.soundpod.utils.shouldBePlaying
 import kotlinx.coroutines.flow.combine
@@ -92,7 +99,201 @@ import kotlin.math.roundToInt
 
 private val DeletePillRed = Color(0xFFE53935)
 
-internal fun parseDurationSeconds(durationText: String?): Long {
+@Immutable
+data class CommonSongItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val thumbnailUrl: String?,
+    val mediaItem: MediaItem,
+    val key: String = id,
+    val durationSeconds: Long = 0L,
+)
+
+@Immutable
+data class PlaybackStatus(
+    val currentMediaId: String?,
+    val isPlaying: Boolean,
+)
+
+@OptIn(UnstableApi::class)
+@Composable
+fun CommonSongList(
+    headerHeightDp: Dp,
+    headerTitle: String,
+    items: List<CommonSongItem>,
+    listState: LazyListState,
+    thumbSizePx: Int,
+    modifier: Modifier = Modifier,
+    headerSubtitle: String? = null,
+    thumbnailUrl: String? = null,
+    thumbnailCacheKey: String? = null,
+    totalDurationSeconds: Long = remember(items) { items.sumOf(CommonSongItem::durationSeconds) },
+    contentPadding: PaddingValues = PaddingValues(bottom = 28.dp),
+    onItemClick: ((index: Int, item: CommonSongItem) -> Unit)? = null,
+    onItemLongClick: ((index: Int, item: CommonSongItem) -> Unit)? = null,
+    onItemMoreClick: ((index: Int, item: CommonSongItem) -> Unit)? = null,
+    onItemRemove: ((item: CommonSongItem) -> Unit)? = null,
+    onShuffleClick: (() -> Unit)? = null,
+    onPlayClick: (() -> Unit)? = null,
+    onDownloadClick: (() -> Unit)? = null,
+    onLoadMore: (() -> Unit)? = null,
+    loadMoreThreshold: Int = 5,
+    footerContent: (LazyListScope.() -> Unit)? = null,
+) {
+    val (colorPalette) = LocalAppearance.current
+    val binder = LocalPlayerServiceBinder.current
+    val dividerColor = remember(colorPalette.text) { colorPalette.text.copy(alpha = 0.22f) }
+    var revealedItemKey by remember { mutableStateOf<String?>(null) }
+
+    val mediaItems = remember(items) { items.map(CommonSongItem::mediaItem) }
+    val songIds = remember(items) { items.map(CommonSongItem::id) }
+    val allSongsDownloaded = rememberAllSongsDownloaded(songIds)
+    val playbackStatus = rememberCurrentPlayingState()
+
+    val resolvedOnShuffle = onShuffleClick ?: remember(mediaItems, binder) {
+        {
+            if (mediaItems.isNotEmpty()) {
+                binder?.stopRadio()
+                binder?.player?.forcePlayFromBeginning(mediaItems.shuffled())
+            }
+        }
+    }
+    val resolvedOnPlay = onPlayClick ?: remember(mediaItems, binder) {
+        {
+            if (mediaItems.isNotEmpty()) {
+                binder?.stopRadio()
+                binder?.player?.forcePlayFromBeginning(mediaItems)
+            }
+        }
+    }
+    val resolvedOnDownload = onDownloadClick ?: remember(mediaItems, binder) {
+        {
+            val downloadManager = binder?.downloadManager
+            if (downloadManager != null) {
+                mediaItems.forEach { mediaItem ->
+                    if (!downloadManager.isDownloaded(mediaItem.mediaId)) {
+                        downloadManager.download(mediaItem)
+                    }
+                }
+            }
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        contentPadding = contentPadding,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        item(
+            key = "header",
+            contentType = "header",
+        ) {
+            NewScreenHeader(
+                headerHeightDp = headerHeightDp,
+                headerTitle = headerTitle,
+                headerSubtitle = headerSubtitle,
+                headerSummary = songListSummaryText(
+                    songCount = items.size,
+                    totalDurationSeconds = totalDurationSeconds,
+                ),
+                thumbnailUrl = thumbnailUrl,
+                thumbnailCacheKey = thumbnailCacheKey,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        if (items.isNotEmpty()) {
+            item(
+                key = "actions_row",
+                contentType = "actions",
+            ) {
+                SongListActionsRow(
+                    allSongsDownloaded = allSongsDownloaded,
+                    dividerColor = dividerColor,
+                    onShuffle = resolvedOnShuffle,
+                    onPlay = resolvedOnPlay,
+                    onDownload = resolvedOnDownload,
+                )
+            }
+        }
+
+        itemsIndexed(
+            items = items,
+            key = { _, item -> item.key },
+            contentType = { _, _ -> "song" },
+        ) { index, item ->
+            if ((onLoadMore != null) && (index >= (items.size - loadMoreThreshold))) {
+                LaunchedEffect(index, items.size) {
+                    onLoadMore()
+                }
+            }
+
+            Column(modifier = Modifier.animateItem()) {
+                SongListItemRow(
+                    songId = item.id,
+                    title = item.title,
+                    subtitle = item.subtitle,
+                    thumbnailUrl = item.thumbnailUrl,
+                    thumbSizePx = thumbSizePx,
+                    isRevealed = revealedItemKey == item.key,
+                    isPlaying = playbackStatus.isPlaying && (playbackStatus.currentMediaId == item.id),
+                    onRevealChange = if (onItemRemove != null) {
+                        { revealed ->
+                            revealedItemKey = when {
+                                revealed -> item.key
+                                revealedItemKey == item.key -> null
+                                else -> revealedItemKey
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        revealedItemKey = null
+                        if (onItemClick != null) {
+                            onItemClick(index, item)
+                        } else {
+                            binder?.stopRadio()
+                            binder?.player?.forcePlayAtIndex(mediaItems, index)
+                        }
+                    },
+                    onLongClick = onItemLongClick?.let { handler ->
+                        {
+                            revealedItemKey = null
+                            handler(index, item)
+                        }
+                    },
+                    onMoreClick = onItemMoreClick?.let { handler ->
+                        {
+                            revealedItemKey = null
+                            handler(index, item)
+                        }
+                    },
+                    onRemove = onItemRemove?.let { handler ->
+                        {
+                            if (revealedItemKey == item.key) {
+                                revealedItemKey = null
+                            }
+                            handler(item)
+                        }
+                    },
+                )
+                if (index < items.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 76.dp, end = 16.dp),
+                        thickness = 0.8.dp,
+                        color = dividerColor,
+                    )
+                }
+            }
+        }
+
+        footerContent?.invoke(this)
+    }
+}
+
+fun parseDurationSeconds(durationText: String?): Long {
     val raw = durationText?.trim()?.takeIf { it.isNotEmpty() } ?: return 0L
     val rawParts = raw.split(":")
     val parts = ArrayList<Long>(rawParts.size)
@@ -103,14 +304,14 @@ internal fun parseDurationSeconds(durationText: String?): Long {
     }
     return when (parts.size) {
         1 -> parts[0]
-        2 -> parts[0] * 60L + parts[1]
-        3 -> parts[0] * 3600L + parts[1] * 60L + parts[2]
+        2 -> (parts[0] * 60L) + parts[1]
+        3 -> (parts[0] * 3600L) + (parts[1] * 60L) + parts[2]
         else -> 0L
     }
 }
 
 @Composable
-internal fun playlistSummaryText(
+fun songListSummaryText(
     songCount: Int,
     totalDurationSeconds: Long,
 ): String? {
@@ -149,9 +350,9 @@ internal fun playlistSummaryText(
 
 @OptIn(UnstableApi::class)
 @Composable
-internal fun rememberAllSongsDownloaded(songIds: List<String>): Boolean {
+fun rememberAllSongsDownloaded(songIds: List<String>): Boolean {
     val binder = LocalPlayerServiceBinder.current
-    var allSongsDownloaded by remember { mutableStateOf(false) }
+    var allSongsDownloaded by remember { mutableStateOf(value = false) }
 
     LaunchedEffect(songIds, binder) {
         if (songIds.isEmpty()) {
@@ -175,7 +376,7 @@ internal fun rememberAllSongsDownloaded(songIds: List<String>): Boolean {
 
 @OptIn(UnstableApi::class)
 @Composable
-internal fun rememberCurrentPlayingState(): Pair<String?, Boolean> {
+fun rememberCurrentPlayingState(): PlaybackStatus {
     val binder = LocalPlayerServiceBinder.current
     val player = binder?.player
     var currentMediaId by remember(player) { mutableStateOf(player?.currentMediaItem?.mediaId) }
@@ -197,11 +398,11 @@ internal fun rememberCurrentPlayingState(): Pair<String?, Boolean> {
         }
     }
 
-    return currentMediaId to isPlayerPlaying
+    return PlaybackStatus(currentMediaId = currentMediaId, isPlaying = isPlayerPlaying)
 }
 
 @Composable
-internal fun PlaylistActionsRow(
+fun SongListActionsRow(
     allSongsDownloaded: Boolean,
     dividerColor: Color,
     onShuffle: () -> Unit,
@@ -269,14 +470,14 @@ internal fun PlaylistActionsRow(
                                 R.drawable.check
                             } else {
                                 R.drawable.download
-                            }
+                            },
                         ),
                         contentDescription = stringResource(
                             id = if (allSongsDownloaded) {
                                 R.string.downloaded
                             } else {
                                 R.string.download
-                            }
+                            },
                         ),
                         modifier = Modifier.size(20.dp),
                     )
@@ -292,10 +493,9 @@ internal fun PlaylistActionsRow(
     }
 }
 
-@kotlin.OptIn(ExperimentalFoundationApi::class)
 @OptIn(UnstableApi::class)
 @Composable
-internal fun PlaylistTrackRow(
+fun SongListItemRow(
     songId: String,
     title: String,
     subtitle: String,
@@ -326,7 +526,7 @@ internal fun PlaylistTrackRow(
         crossfade = false,
     )
 
-    var isDownloaded by remember(songId) { mutableStateOf(false) }
+    var isDownloaded by remember(songId) { mutableStateOf(value = false) }
     LaunchedEffect(songId, binder) {
         val downloadManager = binder?.downloadManager
         combine(
@@ -462,8 +662,8 @@ internal fun PlaylistTrackRow(
 
     val offsetX = remember(songId) { Animatable(0f) }
     var dragStartOffset by remember(songId) { mutableFloatStateOf(0f) }
-    var isRemoving by remember(songId) { mutableStateOf(false) }
-    var crossedDeleteThreshold by remember(songId) { mutableStateOf(false) }
+    var isRemoving by remember(songId) { mutableStateOf(value = false) }
+    var crossedDeleteThreshold by remember(songId) { mutableStateOf(value = false) }
 
     LaunchedEffect(isRevealed, revealWidthPx) {
         if (isRemoving) return@LaunchedEffect

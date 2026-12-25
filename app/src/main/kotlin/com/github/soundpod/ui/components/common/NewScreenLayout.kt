@@ -1,4 +1,4 @@
-package com.github.soundpod.ui.screens.favorites
+package com.github.soundpod.ui.components.common
 
 import android.app.Activity
 import android.content.Context

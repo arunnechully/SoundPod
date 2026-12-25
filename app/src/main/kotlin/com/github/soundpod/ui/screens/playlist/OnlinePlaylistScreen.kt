@@ -74,8 +74,8 @@ import com.github.soundpod.models.SongPlaylistMap
 import com.github.soundpod.query
 import com.github.soundpod.ui.components.CustomDropdownMenu
 import com.github.soundpod.ui.components.TextFieldDialog
-import com.github.soundpod.ui.screens.favorites.HeaderGlassButton
-import com.github.soundpod.ui.screens.favorites.NewScreenLayout
+import com.github.soundpod.ui.components.common.HeaderGlassButton
+import com.github.soundpod.ui.components.common.NewScreenLayout
 import com.github.soundpod.utils.ScreenCache
 import com.github.soundpod.utils.ThumbnailCache
 import com.github.soundpod.utils.asMediaItem
