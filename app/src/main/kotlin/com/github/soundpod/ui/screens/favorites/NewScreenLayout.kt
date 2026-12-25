@@ -185,20 +185,21 @@ fun NewScreenLayout(
                 derivedStateOf { remainingHeaderPx <= (topBarHeightPx + 2f) }
             }
 
-            val topBarScrimAlpha by remember(topBarHeightPx) {
+            val scrimFadeDistancePx = with(density) { 48.dp.toPx() }
+            val topBarScrimAlpha by remember(topBarHeightPx, scrimFadeDistancePx) {
                 derivedStateOf {
-                    if (topBarHeightPx <= 0f) {
-                        0f
+                    if (scrimFadeDistancePx <= 0f) {
+                        if (remainingHeaderPx <= topBarHeightPx) 1f else 0f
                     } else {
-                        ((topBarHeightPx - remainingHeaderPx) / topBarHeightPx).coerceIn(0f, 1f)
+                        (((topBarHeightPx + scrimFadeDistancePx) - remainingHeaderPx) / scrimFadeDistancePx)
+                            .coerceIn(0f, 1f)
                     }
                 }
             }
 
-            val useLightStatusBars by remember(thumbnailUrl, topBarHeightPx) {
+            val useLightStatusBars by remember(thumbnailUrl) {
                 derivedStateOf {
-                    val overThumbnail = (!thumbnailUrl.isNullOrBlank()) &&
-                            (remainingHeaderPx > (topBarHeightPx * 0.5f))
+                    val overThumbnail = (!thumbnailUrl.isNullOrBlank()) && (topBarScrimAlpha < 0.5f)
                     !overThumbnail && !colorPalette.isDark
                 }
             }
@@ -233,25 +234,6 @@ fun NewScreenLayout(
             }
 
             if (topBarHeight > 0.dp) {
-                val blurBarHeight = topBarHeight
-                val fadeStart = remember(statusBarHeight, blurBarHeight) {
-                    (statusBarHeight / blurBarHeight).coerceIn(0.25f, 0.55f)
-                }
-                val topBarFadeBrush = remember(fadeStart) {
-                    val steps = 16
-                    val stops = buildList {
-                        add(0.0f to Color.Black)
-                        add(fadeStart to Color.Black)
-                        for (i in 1..steps) {
-                            val t = i.toFloat() / steps.toFloat()
-                            val smoothT = t * t * (3f - (2f * t))
-                            val stopPos = fadeStart + ((1f - fadeStart) * t)
-                            add(stopPos to Color.Black.copy(alpha = 1f - smoothT))
-                        }
-                    }.toTypedArray()
-                    Brush.verticalGradient(*stops)
-                }
-
                 val topBarBlurStyle = remember(colorPalette.mainBackground, colorPalette.isDark) {
                     CoreBlurStyle(
                         blurRadius = 24.dp,
@@ -270,28 +252,32 @@ fun NewScreenLayout(
                     )
                 }
 
-                Box(
+                val bottomBorderColor = remember(colorPalette.isDark) {
+                    if (colorPalette.isDark) {
+                        Color.White.copy(alpha = 0.24f)
+                    } else {
+                        Color.Black.copy(alpha = 0.10f)
+                    }
+                }
+
+                CoreBlurBackdrop(
+                    shape = RectangleShape,
+                    state = blurState,
+                    style = topBarBlurStyle,
+                    fallbackBackground = colorPalette.mainBackground,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(blurBarHeight)
+                        .height(topBarHeight)
                         .graphicsLayer {
                             alpha = topBarScrimAlpha
-                            compositingStrategy = CompositingStrategy.Offscreen
-                        }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = topBarFadeBrush,
-                                blendMode = BlendMode.DstIn,
-                            )
-                        }
+                        },
                 ) {
-                    CoreBlurBackdrop(
-                        shape = RectangleShape,
-                        state = blurState,
-                        style = topBarBlurStyle,
-                        fallbackBackground = colorPalette.mainBackground,
-                        modifier = Modifier.fillMaxSize(),
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(0.8.dp)
+                            .background(bottomBorderColor),
                     )
                 }
             }
@@ -310,6 +296,7 @@ fun NewScreenLayout(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Transparent,
                         scrolledContainerColor = Color.Transparent,
+                        titleContentColor = colorPalette.text,
                     ),
                     navigationIcon = {
                         onBackClick?.let {

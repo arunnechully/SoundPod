@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -122,6 +123,14 @@ fun FavoriteTracksScreen(
     val headerTitle = stringResource(R.string.favorite_tracks)
 
     NewScreenLayout(
+        title = {
+            Text(
+                text = headerTitle,
+                color = colorPalette.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         thumbnailUrl = firstThumbnailUrl,
         listState = listState,
         onBackClick = onBackClick,
